@@ -81,7 +81,7 @@ class CwdTest(unittest.TestCase):
     # Set cwd — absolute path
     # -------------------------------------------------------------------------
 
-    def test_set_does_not_change_worker_directory(self):
+    def test_set_does_not_change_worker_directory(self) -> None:
         tmp = tempfile.mkdtemp(prefix="ct_cwd_")
         try:
             art = self._art(self._cwd(path=tmp))
@@ -156,7 +156,7 @@ class CwdTest(unittest.TestCase):
     # Idempotency
     # -------------------------------------------------------------------------
 
-    def test_get_uses_the_directory_supplied_by_the_plugin(self):
+    def test_get_uses_the_directory_supplied_by_the_plugin(self) -> None:
         tmp = tempfile.mkdtemp(prefix="ct_cwd_idem_")
         try:
             art_set = self._art(self._cwd(path=tmp))

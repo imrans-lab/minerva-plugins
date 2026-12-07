@@ -153,7 +153,7 @@ func HandleBash(ctx context.Context, w *bridge.Worker, params json.RawMessage) (
 // Cwd is the MCP spec for minerva_codetools_cwd.
 var Cwd = ToolSpec{
 	Name:        "minerva_codetools_cwd",
-	Description: "Get or set the calling chat's current directory. Defaults to its workspace or the home directory. Changing it affects subsequent Codetools calls in this chat.",
+	Description: "Get or set the calling chat's current directory. Defaults to its workspace or the home directory. Setting a directory requires a Minerva chat and affects only calls in that chat.",
 	InputSchema: json.RawMessage(`{
 		"type": "object",
 		"properties": {
@@ -174,7 +174,7 @@ func HandleCwd(ctx context.Context, w *bridge.Worker, params json.RawMessage) (j
 // ListDirectory exposes bounded directory discovery.
 var ListDirectory = ToolSpec{
 	Name:        "minerva_codetools_ls",
-	Description: "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Results include a truncation reason and a lower bound on omitted or unscanned entries.",
+	Description: "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Symbolic links are skipped. Results report truncation, unreadable subdirectories and any known lower bound on omitted or unscanned entries.",
 	InputSchema: json.RawMessage(`{
 	"type": "object",
 	"properties": {

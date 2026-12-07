@@ -42,9 +42,10 @@ def handle_ls(params: dict[str, Any]) -> dict[str, Any]:
     results: list[DirectoryEntry] = []
     scanned = 0
     reason: str | None = None
+    unreadable = 0
 
     def walk(directory: Path, remaining_depth: int) -> None:
-        nonlocal scanned, reason
+        nonlocal scanned, reason, unreadable
         try:
             budget = _MAX_SCANNED - scanned
             with os.scandir(directory) as listing:
@@ -72,9 +73,13 @@ def handle_ls(params: dict[str, Any]) -> dict[str, Any]:
                     if reason is not None:
                         return
         except OSError as exc:
-            raise ToolError(f"Cannot list {directory}: {exc}", kind="unreadable") from exc
+            if directory == root:
+                raise ToolError(f"Cannot list {directory}: {exc}", kind="unreadable") from exc
+            unreadable += 1
 
     walk(root, depth)
+    if reason is None and unreadable:
+        reason = "unreadable"
     artifact = {
         "type": "ls_result",
         "base": str(root),
@@ -83,6 +88,7 @@ def handle_ls(params: dict[str, Any]) -> dict[str, Any]:
         "truncation_reason": reason,
         "omitted_at_least": 1 if reason == "entry_limit" else 0,
         "unscanned_at_least": 1 if reason == "scan_limit" else 0,
+        "unreadable_directories": unreadable,
     }
     summary = f"ls: {len(results)} entries under {root}"
     if reason:

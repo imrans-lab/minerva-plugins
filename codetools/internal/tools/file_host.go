@@ -65,7 +65,7 @@ func HandleFileRead(_ context.Context, _ *bridge.Worker, params json.RawMessage)
 		Path  string          `json:"path"`
 		Start json.RawMessage `json:"start_line,omitempty"`
 		End   json.RawMessage `json:"end_line,omitempty"`
-	}{in.Path, in.Start, in.End})
+	}{in.Path, omitNull(in.Start), omitNull(in.End)})
 	if err != nil {
 		return nil, fmt.Errorf("marshal buffered read: %w", err)
 	}
@@ -86,8 +86,8 @@ func HandleFileWrite(_ context.Context, _ *bridge.Worker, params json.RawMessage
 	}
 	// minerva_doc_write uses "text"; persist to disk with save:true.
 	m := map[string]any{"path": in.Path, "text": in.Content, "save": true}
-	if in.IfMatchVersion != nil {
-		m["if_match_version"] = in.IfMatchVersion // optimistic concurrency (DCR 019ea404ffcd P3)
+	if version := omitNull(in.IfMatchVersion); len(version) > 0 {
+		m["if_match_version"] = version // optimistic concurrency (DCR 019ea404ffcd P3)
 	}
 	docArgs, _ := json.Marshal(m)
 	return proxyDoc("minerva_doc_write", "wrote "+in.Path, docArgs), nil
@@ -114,11 +114,19 @@ func HandleFileEdit(_ context.Context, _ *bridge.Worker, params json.RawMessage)
 		"replace_all": in.ReplaceAll,
 		"save":        true,
 	}
-	if in.IfMatchVersion != nil {
-		m["if_match_version"] = in.IfMatchVersion // optimistic concurrency (DCR 019ea404ffcd P3)
+	if version := omitNull(in.IfMatchVersion); len(version) > 0 {
+		m["if_match_version"] = version // optimistic concurrency (DCR 019ea404ffcd P3)
 	}
 	docArgs, _ := json.Marshal(m)
 	return proxyDoc("minerva_doc_edit", "edited "+in.Path, docArgs), nil
+}
+
+// Optional arguments sent as JSON null have the same meaning as omitted ones.
+func omitNull(value json.RawMessage) json.RawMessage {
+	if string(value) == "null" {
+		return nil
+	}
+	return value
 }
 
 // ── Delegation + envelope helpers ────────────────────────────────────────────

@@ -94,6 +94,9 @@ func (r *Registry) workspaceArguments(name string, params json.RawMessage, scope
 				return nil, fmt.Errorf("%s must be a path string: %w", field, err)
 			}
 		}
+		if name == Cwd.Name && scope.ChatID == "" && (path != "" || (len(args[field]) > 0 && string(args[field]) != "null")) {
+			return nil, fmt.Errorf("setting cwd requires a Minerva chat")
+		}
 		if path != "" {
 			resolved, err := resolveWorkspacePath(path, base)
 			if err != nil {
@@ -129,7 +132,7 @@ func (r *Registry) retainCwd(scope ChatWorkspace, result json.RawMessage) error 
 	}
 	if envelope.Status == "ok" && len(envelope.Artifacts) == 1 {
 		entry := envelope.Artifacts[0]
-		if entry.Action == "set" && filepath.IsAbs(entry.Directory) {
+		if scope.ChatID != "" && entry.Action == "set" && filepath.IsAbs(entry.Directory) {
 			r.cwdOverrides[scope.ChatID] = cwdOverride{scope.Directory, entry.Directory}
 		}
 	}
