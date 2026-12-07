@@ -65,7 +65,7 @@ func (r *Registry) workspaceArguments(name string, params json.RawMessage, scope
 	case Explore.Name, Validate.Name:
 		fields = []string{"root", "path"}
 	case Inspect.Name:
-		fields = []string{"project_path", "root", "path"}
+		fields = []string{"root", "path", "project_path"}
 	case FileRead.Name, FileWrite.Name, FileEdit.Name, Cwd.Name:
 		fields = []string{"path"}
 		defaultPath = false
@@ -100,7 +100,8 @@ func (r *Registry) workspaceArguments(name string, params json.RawMessage, scope
 				return nil, err
 			}
 			args[field] = json.RawMessage(quotedPath(resolved))
-			explicit = true
+			// Inspect may use a project path and a separate inspection store root.
+			explicit = explicit || field != "project_path"
 		}
 	}
 	if defaultPath && !explicit {
