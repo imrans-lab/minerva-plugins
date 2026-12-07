@@ -598,6 +598,10 @@ func buildEnv(pythonPath string) []string {
 		}
 	}
 
+	if dbPath := os.Getenv("CODETOOLS_DB"); dbPath != "" {
+		env = append(env, "CODETOOLS_DB="+dbPath)
+	}
+
 	// Intentionally NOT forwarded (would contaminate the worker's interpreter):
 	//   PYTHONHOME / PYTHONPATH / PYTHONSTARTUP / PYTHONUSERBASE
 	//   VIRTUAL_ENV / CONDA_PREFIX / CONDA_DEFAULT_ENV / CONDA_SHLVL

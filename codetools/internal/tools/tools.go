@@ -31,12 +31,13 @@ type entry struct {
 
 // Registry holds MCP tool registrations.
 type Registry struct {
-	entries []entry
+	entries      []entry
+	cwdOverrides map[string]cwdOverride
 }
 
 // NewRegistry creates an empty Registry.
 func NewRegistry() *Registry {
-	return &Registry{}
+	return &Registry{cwdOverrides: make(map[string]cwdOverride)}
 }
 
 // Register adds a tool with its spec and handler to the registry.
@@ -56,10 +57,17 @@ func (r *Registry) Specs() []ToolSpec {
 
 // Dispatch looks up and calls the handler for the named tool.
 // Returns (nil, nil) if the name is not found (caller should return method-not-found).
-func (r *Registry) Dispatch(ctx context.Context, w *bridge.Worker, name string, params json.RawMessage) (json.RawMessage, error, bool) {
+func (r *Registry) Dispatch(ctx context.Context, w *bridge.Worker, name string, params json.RawMessage, scope ChatWorkspace) (json.RawMessage, error, bool) {
 	for _, e := range r.entries {
 		if e.spec.Name == name {
-			result, err := e.handler(ctx, w, params)
+			scoped, err := r.workspaceArguments(name, params, scope)
+			if err != nil {
+				return errEnvelope(err.Error()), nil, true
+			}
+			result, err := e.handler(ctx, w, scoped)
+			if err == nil && name == Cwd.Name {
+				err = r.retainCwd(scope, result)
+			}
 			return result, err, true
 		}
 	}

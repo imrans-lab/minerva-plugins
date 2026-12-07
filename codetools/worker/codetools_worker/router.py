@@ -22,6 +22,7 @@ from .files.glob_handler import handle_glob
 from .files.grep_handler import handle_grep
 from .files.bash_handler import handle_bash
 from .files.cwd_handler import handle_cwd
+from .files.ls_handler import handle_ls
 
 # method name -> handler(params: dict) -> envelope dict
 ROUTES = {
@@ -44,6 +45,7 @@ ROUTES = {
     "grep": handle_grep,
     "bash": handle_bash,
     "cwd": handle_cwd,
+    "ls": handle_ls,
     # P3.2 — sightline (code-probe) tools: explore, inspect, validate.
     "explore": sightline_probe.explore,
     "inspect": sightline_probe.inspect,

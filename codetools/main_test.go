@@ -69,6 +69,7 @@ func TestHandleToolsListExposesRegisteredTools(t *testing.T) {
 		"minerva_codetools_grep",
 		"minerva_codetools_bash",
 		"minerva_codetools_cwd",
+		"minerva_codetools_ls",
 		// P3.2 — code-probe (vendored sightline)
 		"minerva_codetools_explore",
 		"minerva_codetools_inspect",

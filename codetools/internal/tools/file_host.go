@@ -32,49 +32,62 @@ var Host HostCaller
 var FileRead = ToolSpec{
 	Name:        "minerva_codetools_file_read",
 	Description: "Read a file's current text via Minerva's buffered document store (sees unsaved editor edits). Delegates to core minerva_doc_read. Prefer this over bash `cat` for code you may edit.",
-	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Absolute file path."}},"required":["path"]}`),
+	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"start_line":{"type":"integer","minimum":1,"description":"First buffered line to return, 1-based and inclusive."},"end_line":{"type":"integer","minimum":1,"description":"Last buffered line to return, 1-based and inclusive."}},"required":["path"]}`),
 }
 
 var FileWrite = ToolSpec{
 	Name:        "minerva_codetools_file_write",
 	Description: "Write a file's full content through Minerva's buffered document store and flush to disk. Buffered => journaled (reviewable) + coherent with the live editor/annotations, unlike a raw bash write. Delegates to core minerva_doc_write (save). Creates parent dirs.",
-	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Absolute file path."},"content":{"type":"string","description":"Full file content."},"if_match_version":{"type":"integer","description":"Optimistic concurrency: only write if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the write is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."}},"required":["path","content"]}`),
+	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"content":{"type":"string","description":"Full file content."},"if_match_version":{"type":"integer","description":"Optimistic concurrency: only write if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the write is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."}},"required":["path","content"]}`),
 }
 
 var FileEdit = ToolSpec{
 	Name:        "minerva_codetools_file_edit",
 	Description: "Replace old_string with new_string in a file through Minerva's buffered document store and flush to disk (journaled + editor-coherent). Without replace_all, old_string must be unique. Delegates to core minerva_doc_edit (save).",
-	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Absolute file path."},"old_string":{"type":"string","description":"Text to find (unique unless replace_all)."},"new_string":{"type":"string","description":"Replacement text."},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)."},"if_match_version":{"type":"integer","description":"Optimistic concurrency: only edit if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the edit is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."}},"required":["path","old_string","new_string"]}`),
+	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"old_string":{"type":"string","description":"Text to find (unique unless replace_all)."},"new_string":{"type":"string","description":"Replacement text."},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)."},"if_match_version":{"type":"integer","description":"Optimistic concurrency: only edit if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the edit is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."}},"required":["path","old_string","new_string"]}`),
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────────
 
 func HandleFileRead(_ context.Context, _ *bridge.Worker, params json.RawMessage) (json.RawMessage, error) {
 	var in struct {
-		Path string `json:"path"`
+		Path  string          `json:"path"`
+		Start json.RawMessage `json:"start_line"`
+		End   json.RawMessage `json:"end_line"`
 	}
-	_ = json.Unmarshal(params, &in)
+	if err := json.Unmarshal(params, &in); err != nil {
+		return errEnvelope(fmt.Sprintf("invalid file_read arguments: %v", err)), nil
+	}
 	if in.Path == "" {
 		return errEnvelope("path is required"), nil
 	}
-	docArgs, _ := json.Marshal(map[string]any{"path": in.Path})
+	docArgs, err := json.Marshal(struct {
+		Path  string          `json:"path"`
+		Start json.RawMessage `json:"start_line,omitempty"`
+		End   json.RawMessage `json:"end_line,omitempty"`
+	}{in.Path, in.Start, in.End})
+	if err != nil {
+		return nil, fmt.Errorf("marshal buffered read: %w", err)
+	}
 	return proxyDoc("minerva_doc_read", "read "+in.Path, docArgs), nil
 }
 
 func HandleFileWrite(_ context.Context, _ *bridge.Worker, params json.RawMessage) (json.RawMessage, error) {
 	var in struct {
-		Path           string `json:"path"`
-		Content        string `json:"content"`
-		IfMatchVersion *int64 `json:"if_match_version"`
+		Path           string          `json:"path"`
+		Content        string          `json:"content"`
+		IfMatchVersion json.RawMessage `json:"if_match_version"`
 	}
-	_ = json.Unmarshal(params, &in)
+	if err := json.Unmarshal(params, &in); err != nil {
+		return errEnvelope(fmt.Sprintf("invalid buffered file arguments: %v", err)), nil
+	}
 	if in.Path == "" {
 		return errEnvelope("path is required"), nil
 	}
 	// minerva_doc_write uses "text"; persist to disk with save:true.
 	m := map[string]any{"path": in.Path, "text": in.Content, "save": true}
 	if in.IfMatchVersion != nil {
-		m["if_match_version"] = *in.IfMatchVersion // optimistic concurrency (DCR 019ea404ffcd P3)
+		m["if_match_version"] = in.IfMatchVersion // optimistic concurrency (DCR 019ea404ffcd P3)
 	}
 	docArgs, _ := json.Marshal(m)
 	return proxyDoc("minerva_doc_write", "wrote "+in.Path, docArgs), nil
@@ -82,13 +95,15 @@ func HandleFileWrite(_ context.Context, _ *bridge.Worker, params json.RawMessage
 
 func HandleFileEdit(_ context.Context, _ *bridge.Worker, params json.RawMessage) (json.RawMessage, error) {
 	var in struct {
-		Path           string `json:"path"`
-		OldString      string `json:"old_string"`
-		NewString      string `json:"new_string"`
-		ReplaceAll     bool   `json:"replace_all"`
-		IfMatchVersion *int64 `json:"if_match_version"`
+		Path           string          `json:"path"`
+		OldString      string          `json:"old_string"`
+		NewString      string          `json:"new_string"`
+		ReplaceAll     bool            `json:"replace_all"`
+		IfMatchVersion json.RawMessage `json:"if_match_version"`
 	}
-	_ = json.Unmarshal(params, &in)
+	if err := json.Unmarshal(params, &in); err != nil {
+		return errEnvelope(fmt.Sprintf("invalid buffered file arguments: %v", err)), nil
+	}
 	if in.Path == "" {
 		return errEnvelope("path is required"), nil
 	}
@@ -100,7 +115,7 @@ func HandleFileEdit(_ context.Context, _ *bridge.Worker, params json.RawMessage)
 		"save":        true,
 	}
 	if in.IfMatchVersion != nil {
-		m["if_match_version"] = *in.IfMatchVersion // optimistic concurrency (DCR 019ea404ffcd P3)
+		m["if_match_version"] = in.IfMatchVersion // optimistic concurrency (DCR 019ea404ffcd P3)
 	}
 	docArgs, _ := json.Marshal(m)
 	return proxyDoc("minerva_doc_edit", "edited "+in.Path, docArgs), nil
@@ -125,14 +140,29 @@ func proxyDoc(tool string, summary string, docArgs json.RawMessage) json.RawMess
 		Result  json.RawMessage `json:"result"`
 		ErrMsg  string          `json:"error_message"`
 		ErrCode string          `json:"error_code"`
+		Code    string          `json:"code"`
+		Want    json.RawMessage `json:"want"`
+		Got     json.RawMessage `json:"got"`
 	}
-	_ = json.Unmarshal(payload, &wrap)
+	if err := json.Unmarshal(payload, &wrap); err != nil {
+		return errEnvelope(fmt.Sprintf("%s: invalid host reply: %v", tool, err))
+	}
 	if !wrap.Success {
 		msg := wrap.ErrMsg
 		if msg == "" {
 			msg = fmt.Sprintf("%s failed", tool)
 		}
-		return errEnvelope(msg)
+		if wrap.Code == "" {
+			wrap.Code = wrap.ErrCode
+		}
+		detail := map[string]any{"message": msg, "code": wrap.Code}
+		if len(wrap.Want) > 0 {
+			detail["want"] = wrap.Want
+		}
+		if len(wrap.Got) > 0 {
+			detail["got"] = wrap.Got
+		}
+		return makeErrorEnvelope(msg, detail)
 	}
 	out, _ := json.Marshal(map[string]any{
 		"status":  "ok",
@@ -143,10 +173,14 @@ func proxyDoc(tool string, summary string, docArgs json.RawMessage) json.RawMess
 }
 
 func errEnvelope(summary string) json.RawMessage {
+	return makeErrorEnvelope(summary, map[string]any{"message": summary})
+}
+
+func makeErrorEnvelope(summary string, detail map[string]any) json.RawMessage {
 	out, _ := json.Marshal(map[string]any{
 		"status":  "error",
 		"summary": summary,
-		"error":   map[string]string{"message": summary},
+		"error":   detail,
 	})
 	return out
 }

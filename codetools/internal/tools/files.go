@@ -30,7 +30,7 @@ var Glob = ToolSpec{
 			},
 			"path": {
 				"type": "string",
-				"description": "Base directory to search. Defaults to the worker's current working directory."
+				"description": "Base directory to search. Defaults to the calling chat's current directory."
 			},
 			"limit": {
 				"type": "integer",
@@ -65,7 +65,7 @@ var Grep = ToolSpec{
 			},
 			"path": {
 				"type": "string",
-				"description": "File or directory to search. Defaults to the worker's current working directory."
+				"description": "File or directory to search. Defaults to the calling chat's current directory."
 			},
 			"type": {
 				"type": "string",
@@ -127,7 +127,7 @@ var Bash = ToolSpec{
 			},
 			"cwd": {
 				"type": "string",
-				"description": "Working directory for the command. Defaults to the worker's current working directory."
+				"description": "Working directory for the command. Defaults to the calling chat's current directory."
 			},
 			"timeout": {
 				"type": "integer",
@@ -153,7 +153,7 @@ func HandleBash(ctx context.Context, w *bridge.Worker, params json.RawMessage) (
 // Cwd is the MCP spec for minerva_codetools_cwd.
 var Cwd = ToolSpec{
 	Name:        "minerva_codetools_cwd",
-	Description: "Get or set the worker's current working directory. When 'path' is omitted, returns the current directory. When 'path' is given, validates it exists and performs os.chdir() in the worker process so subsequent tool calls inherit the new directory.",
+	Description: "Get or set the calling chat's current directory. Defaults to its workspace or the home directory. Changing it affects subsequent Codetools calls in this chat.",
 	InputSchema: json.RawMessage(`{
 		"type": "object",
 		"properties": {
@@ -169,4 +169,40 @@ var Cwd = ToolSpec{
 // HandleCwd forwards the call to the worker's "cwd" method.
 func HandleCwd(ctx context.Context, w *bridge.Worker, params json.RawMessage) (json.RawMessage, error) {
 	return w.Call(ctx, "cwd", params)
+}
+
+// ListDirectory exposes bounded directory discovery.
+var ListDirectory = ToolSpec{
+	Name:        "minerva_codetools_ls",
+	Description: "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Results include a truncation reason and a lower bound on omitted or unscanned entries.",
+	InputSchema: json.RawMessage(`{
+	"type": "object",
+	"properties": {
+		"path": {
+			"type": "string",
+			"description": "Directory to list. Defaults to the calling chat's current directory."
+		},
+		"max_depth": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 5,
+			"description": "Directory depth. Default: 1."
+		},
+		"limit": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 1000,
+			"description": "Maximum entries returned. Default: 200."
+		},
+		"include_hidden": {
+			"type": "boolean",
+			"description": "Include hidden entries. Default: false. Common generated directories are always ignored."
+		}
+	},
+	"additionalProperties": false
+}`),
+}
+
+func HandleListDirectory(ctx context.Context, w *bridge.Worker, params json.RawMessage) (json.RawMessage, error) {
+	return w.Call(ctx, "ls", params)
 }

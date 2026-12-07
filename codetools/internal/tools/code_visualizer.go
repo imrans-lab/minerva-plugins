@@ -243,7 +243,7 @@ var GetGraph = ToolSpec{
 	InputSchema: json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"db_path": {"type": "string", "description": "Path to the code-visualizer SQLite store. Required — or set CODETOOLS_DB env var."},
+			"db_path": {"type": "string", "description": "Path to the code-visualizer SQLite store. Optional — falls back to the CODETOOLS_DB env var."},
 			"page": {
 				"type": "object",
 				"description": "Chunked transfer for a caller bounded by the host's 64 KiB webview cap. {\"max_bytes\": n} starts a transfer and returns part 0 plus a token; {\"token\": t, \"part\": k} returns part k. Concatenate every chunk in order and parse: the text is this tool's normal envelope. Omit for the whole reply.",
@@ -255,7 +255,6 @@ var GetGraph = ToolSpec{
 				"additionalProperties": false
 			}
 		},
-		"required": ["db_path"],
 		"additionalProperties": false
 	}`),
 }

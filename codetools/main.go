@@ -55,10 +55,10 @@ type rpcRequest struct {
 }
 
 type rpcResponse struct {
-	JSONRPC string      `json:"jsonrpc"`
+	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id"`
-	Result  interface{} `json:"result,omitempty"`
-	Error   *rpcError   `json:"error,omitempty"`
+	Result  interface{}     `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
 }
 
 type rpcError struct {
@@ -232,6 +232,7 @@ func initRegistry() {
 	registry.Register(tools.Grep, tools.HandleGrep)
 	registry.Register(tools.Bash, tools.HandleBash)
 	registry.Register(tools.Cwd, tools.HandleCwd)
+	registry.Register(tools.ListDirectory, tools.HandleListDirectory)
 
 	// P3.2 — sightline (code-probe) tools: explore, inspect, validate.
 	registry.Register(tools.Explore, tools.HandleExplore)
@@ -318,13 +319,16 @@ func handleToolsCall(id json.RawMessage, params json.RawMessage) rpcResponse {
 	var p struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
+		Meta      struct {
+			Workspace tools.ChatWorkspace `json:"imrans-lab/codetools-workspace"`
+		} `json:"_meta"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		return errResponse(id, -32700, fmt.Sprintf("tools/call: parse params: %v", err))
 	}
 	log.Printf("codetools-plugin: tools/call: %s", p.Name)
 
-	result, err, found := registry.Dispatch(context.Background(), worker, p.Name, p.Arguments)
+	result, err, found := registry.Dispatch(context.Background(), worker, p.Name, p.Arguments, p.Meta.Workspace)
 	if !found {
 		return errResponse(id, -32601, fmt.Sprintf("method not found: %s", p.Name))
 	}

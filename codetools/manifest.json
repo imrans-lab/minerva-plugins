@@ -305,7 +305,7 @@
         "properties": {
           "db_path": {
             "type": "string",
-            "description": "Path to the code-visualizer SQLite store. Required — or set CODETOOLS_DB env var."
+            "description": "Path to the code-visualizer SQLite store. Optional — falls back to the CODETOOLS_DB env var."
           },
           "page": {
             "type": "object",
@@ -327,9 +327,6 @@
             "additionalProperties": false
           }
         },
-        "required": [
-          "db_path"
-        ],
         "additionalProperties": false
       }
     },
@@ -345,7 +342,7 @@
           },
           "path": {
             "type": "string",
-            "description": "Base directory to search. Defaults to the worker's current working directory."
+            "description": "Base directory to search. Defaults to the calling chat's current directory."
           },
           "limit": {
             "type": "integer",
@@ -371,7 +368,7 @@
           },
           "path": {
             "type": "string",
-            "description": "File or directory to search. Defaults to the worker's current working directory."
+            "description": "File or directory to search. Defaults to the calling chat's current directory."
           },
           "type": {
             "type": "string",
@@ -424,7 +421,7 @@
           },
           "cwd": {
             "type": "string",
-            "description": "Working directory for the command. Defaults to the worker's current working directory."
+            "description": "Working directory for the command. Defaults to the calling chat's current directory."
           },
           "timeout": {
             "type": "integer",
@@ -440,8 +437,38 @@
       }
     },
     {
+      "name": "minerva_codetools_ls",
+      "description": "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Results include a truncation reason and a lower bound on omitted or unscanned entries.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Directory to list. Defaults to the calling chat's current directory."
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Directory depth. Default: 1."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Maximum entries returned. Default: 200."
+          },
+          "include_hidden": {
+            "type": "boolean",
+            "description": "Include hidden entries. Default: false. Common generated directories are always ignored."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "minerva_codetools_cwd",
-      "description": "Get or set the worker's current working directory. When 'path' is omitted, returns the current directory. When 'path' is given, validates it exists and performs os.chdir() in the worker process so subsequent tool calls inherit the new directory.",
+      "description": "Get or set the calling chat's current directory. Defaults to its workspace or the home directory. Changing it affects subsequent Codetools calls in this chat.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -477,7 +504,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Root directory of the repo to search. Defaults to the worker's current working directory."
+            "description": "Root directory of the repo to search. Defaults to the calling chat's current directory."
           },
           "limit": {
             "type": "integer",
@@ -568,7 +595,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Root directory for the inspection store (.sightline/). Defaults to the worker's current working directory."
+            "description": "Root directory for the inspection store (.sightline/). Defaults to the calling chat's current directory."
           },
           "surface_kind": {
             "type": "string",
@@ -674,7 +701,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Root directory for the sightline stores. Defaults to the worker's current working directory."
+            "description": "Root directory for the sightline stores. Defaults to the calling chat's current directory."
           },
           "code_result_ids": {
             "type": "array",
@@ -730,7 +757,17 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Absolute file path."
+            "description": "File path, absolute or relative to the calling chat directory."
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "First buffered line to return, 1-based and inclusive."
+          },
+          "end_line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Last buffered line to return, 1-based and inclusive."
           }
         },
         "required": [
@@ -746,7 +783,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Absolute file path."
+            "description": "File path, absolute or relative to the calling chat directory."
           },
           "content": {
             "type": "string",
@@ -771,7 +808,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Absolute file path."
+            "description": "File path, absolute or relative to the calling chat directory."
           },
           "old_string": {
             "type": "string",
@@ -806,7 +843,7 @@
       "system_prompt": "You are doing small, self-contained coding to answer a concrete request — typically a short script of a few dozen to a few hundred lines, almost never a multi-file project or an existing repository. Do not index, explore, or navigate a codebase; that is a different, larger mode of work. Work the loop: write the script to a file, execute it, read its output, fix-and-rerun if it errors, then deliver the result (and the script) to the user. Keep it to the smallest thing that answers the request. If the task turns out to need an existing codebase — navigating it, running a semantic index over it, or coordinating changes across many files — stop and hand off to the larger codebase-coding mode.",
       "preconditions": "The user wants a small, standalone coding task done now (a script or a quick computation). No existing repository or code index is assumed or required.",
       "outcome": "A small script is written and executed; its output/result is verified and delivered to the user, with the script left in the editor.",
-      "steps": "0. Scope: confirm the task is small and standalone; pick a language and a scratch file path.\n1. Write: minerva_codetools_file_write {path, text} — the script lands in a buffered editor tab the user can see.\n2. Run: minerva_codetools_bash to execute it (e.g. python3 <path>, bash <path>); capture stdout + stderr.\n3. Iterate: if it errors or the output is wrong, minerva_codetools_file_edit {path, old_string, new_string} and re-run until it works.\n4. (optional) minerva_codetools_file_read {path} to read back any files the script produced.\n5. Deliver: report the result; the script stays in the editor for the user.",
+      "steps": "0. Scope: confirm the task is small and standalone; pick a language and a scratch file path.\n1. Write: minerva_codetools_file_write {path, content} — the script lands in a buffered editor tab the user can see.\n2. Run: minerva_codetools_bash to execute it (e.g. python3 <path>, bash <path>); capture stdout + stderr.\n3. Iterate: if it errors or the output is wrong, minerva_codetools_file_edit {path, old_string, new_string} and re-run until it works.\n4. (optional) minerva_codetools_file_read {path} to read back any files the script produced.\n5. Deliver: report the result; the script stays in the editor for the user.",
       "tool_deps": [
         "minerva_codetools_file_write",
         "minerva_codetools_file_edit",

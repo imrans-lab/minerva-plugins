@@ -81,15 +81,13 @@ class CwdTest(unittest.TestCase):
     # Set cwd — absolute path
     # -------------------------------------------------------------------------
 
-    def test_set_changes_directory(self):
+    def test_set_does_not_change_worker_directory(self):
         tmp = tempfile.mkdtemp(prefix="ct_cwd_")
         try:
             art = self._art(self._cwd(path=tmp))
             self.assertEqual(art["action"], "set")
-            # Verify the worker actually changed directory.
-            actual = str(Path(os.getcwd()).resolve())
-            expected = str(Path(tmp).resolve())
-            self.assertEqual(actual, expected)
+            self.assertEqual(art["directory"], str(Path(tmp).resolve()))
+            self.assertEqual(str(Path.cwd().resolve()), str(Path(self._original_cwd).resolve()))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -158,11 +156,11 @@ class CwdTest(unittest.TestCase):
     # Idempotency
     # -------------------------------------------------------------------------
 
-    def test_set_then_get_returns_same_path(self):
+    def test_get_uses_the_directory_supplied_by_the_plugin(self):
         tmp = tempfile.mkdtemp(prefix="ct_cwd_idem_")
         try:
-            self._cwd(path=tmp)
-            art_get = self._art(self._cwd())
+            art_set = self._art(self._cwd(path=tmp))
+            art_get = self._art(self._cwd(base_directory=art_set["directory"], base_source="chat_cwd"))
             self.assertEqual(art_get["directory"], str(Path(tmp).resolve()))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
