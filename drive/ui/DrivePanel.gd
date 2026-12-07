@@ -585,8 +585,8 @@ func _on_row_activated() -> void:
 	await _open_project(proj_uuid)
 
 
-## Pull the latest cloud version and open it in Minerva. Refuses when the
-## current project has unsaved changes (backend enforces the same guard).
+## Pull the latest cloud version and open it in Minerva. Never refuses over
+## unsaved changes in the current project.
 func _open_project(proj_uuid: String) -> void:
 	if proj_uuid.is_empty():
 		return
@@ -601,10 +601,7 @@ func _open_project(proj_uuid: String) -> void:
 		return
 	var result: Dictionary = reply.get("result", {}) as Dictionary
 	if not bool(result.get("ok", false)):
-		if bool(result.get("needs_save", false)):
-			_show_status(str(result.get("message", "Save your current project first, then open.")))
-		else:
-			_show_status("Open error: %s" % str(result.get("error", "unknown")))
+		_show_status("Open error: %s" % str(result.get("error", "unknown")))
 		return
 	_show_status("Opened %s" % str(result.get("name", proj_uuid)))
 	await _refresh()

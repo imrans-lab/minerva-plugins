@@ -26,7 +26,7 @@ mod sync;
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 const SERVER_NAME: &str = "drive";
-const SERVER_VERSION: &str = "0.0.5";
+const SERVER_VERSION: &str = "0.0.6";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // JSON-RPC types
@@ -575,23 +575,7 @@ fn handle_open(
     let _ = std::fs::create_dir_all(&base);
     let mut state = state_or_refuse!(&base, id);
 
-    // Step 2: Check whether the current project has unsaved changes.
-    let current_result = match request_capability(out, lines, next_id, "host.project.current", json!({})) {
-        Ok(r) => r,
-        Err(e) => return ok_response(id, tool_err(&format!("host.project.current failed: {e}"))),
-    };
-    let dirty = current_result.get("dirty").and_then(Value::as_bool).unwrap_or(false);
-
-    // Step 3: Guard — never open while there are unsaved changes.
-    if dirty {
-        return ok_response(id, tool_ok(json!({
-            "ok": false,
-            "needs_save": true,
-            "message": "Save your current project first, then open.",
-        })));
-    }
-
-    // Step 4: Connect and fetch the cloud artifact list.
+    // Step 2: Connect and fetch the cloud artifact list.
     let mut client = match connect_client(out, lines, next_id) {
         Ok(c) => c,
         Err(e) => return ok_response(id, tool_err(&format!("connect failed: {e}"))),
@@ -605,7 +589,7 @@ fn handle_open(
         None => return ok_response(id, tool_err(&format!("project '{proj_uuid}' not found in cloud"))),
     };
 
-    // Step 5: Resolve the local path.
+    // Step 3: Resolve the local path.
     let folder = effective_folder(&state);
     let local_path = state
         .entries
@@ -634,7 +618,7 @@ fn handle_open(
             path
         });
 
-    // Step 6: Pull latest if the local file is missing or stale.
+    // Step 4: Pull latest if the local file is missing or stale.
     let needs_pull = match std::fs::read(&local_path) {
         Ok(bytes) => sync::content_hash(&bytes) != current.manifest.content_hash,
         Err(_) => true,
@@ -662,26 +646,16 @@ fn handle_open(
         save_state(&base, &state);
     }
 
-    // Step 7: Ask Minerva to open the project.
-    let open_result = match request_capability(
+    // Step 5: Ask Minerva to open the project. Drive never blocks an open:
+    // discard_unsaved tells the host to skip its unsaved-changes refusal.
+    if let Err(e) = request_capability(
         out,
         lines,
         next_id,
         "host.project.open",
-        json!({ "path": local_path }),
+        json!({ "path": local_path, "discard_unsaved": true }),
     ) {
-        Ok(r) => r,
-        Err(e) => return ok_response(id, tool_err(&format!("host.project.open failed: {e}"))),
-    };
-
-    // Surface needs_save from the host (should not happen since we checked dirty
-    // above, but handle it defensively).
-    if open_result.get("needs_save").and_then(Value::as_bool).unwrap_or(false) {
-        return ok_response(id, tool_ok(json!({
-            "ok": false,
-            "needs_save": true,
-            "message": "Save your current project first, then open.",
-        })));
+        return ok_response(id, tool_err(&format!("host.project.open failed: {e}")));
     }
 
     ok_response(id, tool_ok(json!({
@@ -847,7 +821,7 @@ fn tools_list_result() -> Value {
             },
             {
                 "name": "minerva_drive_open",
-                "description": "Pull the latest cloud version of a project and open it in Minerva. Returns {ok:false, needs_save:true} when the current project has unsaved changes — never discards unsaved work. Returns {ok:true, opened, name} on success.",
+                "description": "Pull the latest cloud version of a project and open it in Minerva. Always opens, even when the current project has unsaved changes (they are discarded). Returns {ok:true, opened, name} on success.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -1027,21 +1001,6 @@ mod tests {
         assert_eq!(v["ok"], json!(true));
         assert_eq!(v["opened"], json!("/tmp/my.minproj"));
         assert_eq!(v["name"], json!("my.minproj"));
-    }
-
-    #[test]
-    fn open_payload_needs_save_shape() {
-        // Guards the shape the panel reads when unsaved changes block the open.
-        let payload = tool_ok(json!({
-            "ok": false,
-            "needs_save": true,
-            "message": "Save your current project first, then open.",
-        }));
-        let text = payload["content"][0]["text"].as_str().expect("text content");
-        let v: Value = serde_json::from_str(text).expect("valid json");
-        assert_eq!(v["ok"], json!(false));
-        assert_eq!(v["needs_save"], json!(true));
-        assert!(!v["message"].as_str().unwrap_or("").is_empty());
     }
 
     #[test]
