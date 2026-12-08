@@ -791,7 +791,7 @@
           },
           "if_match_version": {
             "type": "integer",
-            "description": "Optimistic concurrency: only write if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the write is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."
+            "description": "Only send a version returned by minerva_codetools_file_read; leave the field out for last-write-wins."
           }
         },
         "required": [
@@ -824,7 +824,7 @@
           },
           "if_match_version": {
             "type": "integer",
-            "description": "Optimistic concurrency: only edit if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the edit is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."
+            "description": "Only send a version returned by minerva_codetools_file_read; leave the field out for last-write-wins."
           }
         },
         "required": [

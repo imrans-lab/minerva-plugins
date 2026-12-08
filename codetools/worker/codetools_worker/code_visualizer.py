@@ -432,9 +432,7 @@ def _unified_diff(rel_path, before, after, status):
 
 
 def get_diff(params):
-    base = params.get("base")
-    if base is None or base == "":
-        base = "HEAD"
+    base = params.get("base", "HEAD")
     head = params.get("head", "")
     file = params.get("file", "")
     repo_path = params.get("repo_path", "")
