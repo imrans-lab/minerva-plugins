@@ -22,14 +22,14 @@
     {
       "id": "codetools",
       "name": "Code Tools",
-      "version": "0.3.8",
-      "manifest_version": "0.3.8",
-      "release_tag": "codetools-v0.3.8",
-      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/codetools-v0.3.8/codetools/manifest.json",
+      "version": "0.3.9",
+      "manifest_version": "0.3.9",
+      "release_tag": "codetools-v0.3.9",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/codetools-v0.3.9/codetools/manifest.json",
       "downloads": {
-        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/codetools-v0.3.8/codetools-0.3.8-linux-x86_64.tar.gz",
-        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/codetools-v0.3.8/codetools-0.3.8-macos-universal.tar.gz",
-        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/codetools-v0.3.8/codetools-0.3.8-windows-x86_64.tar.gz"
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/codetools-v0.3.9/codetools-0.3.9-linux-x86_64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/codetools-v0.3.9/codetools-0.3.9-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/codetools-v0.3.9/codetools-0.3.9-windows-x86_64.tar.gz"
       },
       "description": "Code-understanding tools for your AI agent and a code-graph panel for you. It indexes a repository's files and symbols, then lets you search them, see what calls what, spot dead code and duplication, and review git diffs side by side. It also gives the agent file read, write, edit, search, and shell tools. It brings its own Python runtime, so there is nothing else to install.",
       "price": {
