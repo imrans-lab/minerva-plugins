@@ -1,7 +1,7 @@
 {
   "id": "codetools",
   "name": "Code Tools",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Code-understanding tools for your AI agent and a code-graph panel for you. It indexes a repository's files and symbols, then lets you search them, see what calls what, spot dead code and duplication, and review git diffs side by side. It also gives the agent file read, write, edit, search, and shell tools. It brings its own Python runtime, so there is nothing else to install.",
   "price": {"amount_minor": 0, "currency": "USD"},
   "host_api_version": "2",
@@ -438,7 +438,7 @@
     },
     {
       "name": "minerva_codetools_ls",
-      "description": "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Symbolic links are skipped. Results report truncation, unreadable subdirectories and any known lower bound on omitted or unscanned entries.",
+      "description": "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Symbolic links are skipped. The reply size is capped. Results report truncation, unreadable subdirectories and any known lower bound on omitted or unscanned entries. Paths are relative to base, which may be omitted for very long roots.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -456,7 +456,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "Maximum entries returned. Default: 200."
+            "description": "Maximum entries returned. Default: 10. The reply size cap may return fewer."
           },
           "include_hidden": {
             "type": "boolean",

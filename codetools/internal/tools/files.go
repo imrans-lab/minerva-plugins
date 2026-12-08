@@ -174,7 +174,7 @@ func HandleCwd(ctx context.Context, w *bridge.Worker, params json.RawMessage) (j
 // ListDirectory exposes bounded directory discovery.
 var ListDirectory = ToolSpec{
 	Name:        "minerva_codetools_ls",
-	Description: "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Symbolic links are skipped. Results report truncation, unreadable subdirectories and any known lower bound on omitted or unscanned entries.",
+	Description: "List files and directories in a bounded, read-only tree. Defaults to the calling chat’s directory. Symbolic links are skipped. The reply size is capped. Results report truncation, unreadable subdirectories and any known lower bound on omitted or unscanned entries. Paths are relative to base, which may be omitted for very long roots.",
 	InputSchema: json.RawMessage(`{
 	"type": "object",
 	"properties": {
@@ -192,7 +192,7 @@ var ListDirectory = ToolSpec{
 			"type": "integer",
 			"minimum": 1,
 			"maximum": 1000,
-			"description": "Maximum entries returned. Default: 200."
+			"description": "Maximum entries returned. Default: 10. The reply size cap may return fewer."
 		},
 		"include_hidden": {
 			"type": "boolean",
