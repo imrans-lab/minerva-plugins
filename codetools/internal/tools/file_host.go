@@ -38,13 +38,13 @@ var FileRead = ToolSpec{
 var FileWrite = ToolSpec{
 	Name:        "minerva_codetools_file_write",
 	Description: "Write a file's full content through Minerva's buffered document store and flush to disk. Buffered => journaled (reviewable) + coherent with the live editor/annotations, unlike a raw bash write. Delegates to core minerva_doc_write (save). Creates parent dirs.",
-	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"content":{"type":"string","description":"Full file content."},"if_match_version":{"type":"integer","description":"Optimistic concurrency: only write if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the write is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."}},"required":["path","content"]}`),
+	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"content":{"type":"string","description":"Full file content."},"if_match_version":{"type":"integer","description":"Only send a version returned by minerva_codetools_file_read; leave the field out for last-write-wins."}},"required":["path","content"]}`),
 }
 
 var FileEdit = ToolSpec{
 	Name:        "minerva_codetools_file_edit",
 	Description: "Replace old_string with new_string in a file through Minerva's buffered document store and flush to disk (journaled + editor-coherent). Without replace_all, old_string must be unique. Delegates to core minerva_doc_edit (save).",
-	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"old_string":{"type":"string","description":"Text to find (unique unless replace_all)."},"new_string":{"type":"string","description":"Replacement text."},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)."},"if_match_version":{"type":"integer","description":"Optimistic concurrency: only edit if the file buffer's version equals this (from minerva_codetools_file_read). On mismatch the edit is rejected (version_mismatch with want/got) so you can re-read and retry. Omit for last-write-wins."}},"required":["path","old_string","new_string"]}`),
+	InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"File path, absolute or relative to the calling chat directory."},"old_string":{"type":"string","description":"Text to find (unique unless replace_all)."},"new_string":{"type":"string","description":"Replacement text."},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)."},"if_match_version":{"type":"integer","description":"Only send a version returned by minerva_codetools_file_read; leave the field out for last-write-wins."}},"required":["path","old_string","new_string"]}`),
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────────

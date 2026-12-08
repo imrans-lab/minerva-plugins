@@ -332,10 +332,10 @@ def inspect(params: dict) -> dict:
     # ---- attach ----
     if op == "attach":
         root = _resolve_root(params)
-        surface_kind = params.get("surface_kind", "path")
+        surface_kind = params.get("surface_kind") or "path"
         surface_path = params.get("surface_path", "")
-        route = params.get("route")
-        component_hint = params.get("component_hint")
+        route = params.get("route") or None
+        component_hint = params.get("component_hint") or None
         target = _models_mod.SurfaceTarget(
             kind=surface_kind,
             path=surface_path or None,
@@ -665,7 +665,7 @@ def _run_editor_assist(params: dict, project_path: Path) -> dict:
         launch = _godot_plugin._launch_editor_session(
             {
                 "project_path": str(project_path),
-                "godot_bin": params.get("godot_bin", "godot"),
+                "godot_bin": params.get("godot_bin") or "godot",
                 "timeout_seconds": _as_float(params.get("timeout_seconds"), 30.0),
             },
             {"plugin_dir": str(_VENDORED_GODOT), "root": str(project_path)},

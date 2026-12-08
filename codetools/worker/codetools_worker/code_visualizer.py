@@ -215,7 +215,9 @@ def query(params):
     q = params.get("query")
     if not q or not isinstance(q, str):
         raise ToolError("query must be a non-empty string", kind="invalid_args")
-    scope = params.get("scope", "symbols")
+    scope = params.get("scope")
+    if scope is None or scope == "":
+        scope = "symbols"
     if scope not in ("symbols", "files"):
         raise ToolError("scope must be 'symbols' or 'files'", kind="invalid_args")
 
@@ -430,7 +432,9 @@ def _unified_diff(rel_path, before, after, status):
 
 
 def get_diff(params):
-    base = params.get("base", "HEAD")
+    base = params.get("base")
+    if base is None or base == "":
+        base = "HEAD"
     head = params.get("head", "")
     file = params.get("file", "")
     repo_path = params.get("repo_path", "")
@@ -622,7 +626,9 @@ def analyze(params):
 def set_description(params):
     item_id = params.get("id")
     description = params.get("description")
-    entity_type = params.get("entity_type", "symbol")
+    entity_type = params.get("entity_type")
+    if entity_type is None or entity_type == "":
+        entity_type = "symbol"
     if not item_id or not isinstance(item_id, str):
         raise ToolError("id must be a non-empty string", kind="invalid_args")
     if description is None or not isinstance(description, str):
@@ -694,7 +700,9 @@ def describe_symbol(params):
 def set_tags(params):
     item_id = params.get("id")
     tags = params.get("tags", "")
-    entity_type = params.get("entity_type", "symbol")
+    entity_type = params.get("entity_type")
+    if entity_type is None or entity_type == "":
+        entity_type = "symbol"
     if not item_id or not isinstance(item_id, str):
         raise ToolError("id must be a non-empty string", kind="invalid_args")
     if not isinstance(tags, str):
@@ -718,7 +726,9 @@ def set_tags(params):
 # ---------------------------------------------------------------------------
 
 def undescribed(params):
-    entity_type = params.get("entity_type", "symbol")
+    entity_type = params.get("entity_type")
+    if entity_type is None or entity_type == "":
+        entity_type = "symbol"
     limit = params.get("limit", 20)
     if entity_type not in ("symbol", "file"):
         raise ToolError("entity_type must be 'symbol' or 'file'", kind="invalid_args")

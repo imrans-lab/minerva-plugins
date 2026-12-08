@@ -94,8 +94,14 @@ func (r *Registry) workspaceArguments(name string, params json.RawMessage, scope
 				return nil, fmt.Errorf("%s must be a path string: %w", field, err)
 			}
 		}
-		if name == Cwd.Name && scope.ChatID == "" && (path != "" || (len(args[field]) > 0 && string(args[field]) != "null")) {
-			return nil, fmt.Errorf("setting cwd requires a Minerva chat")
+		if name == Cwd.Name {
+			if path == "" {
+				delete(args, field)
+				continue
+			}
+			if scope.ChatID == "" {
+				return nil, fmt.Errorf("setting cwd requires a Minerva chat")
+			}
 		}
 		if path != "" {
 			resolved, err := resolveWorkspacePath(path, base)
