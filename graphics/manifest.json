@@ -1,0 +1,54 @@
+{
+  "id": "graphics",
+  "name": "Graphics Trial",
+  "version": "0.0.1",
+  "description": "Draw and reopen a single raster layer in a Minerva project.",
+  "host_api_version": "2",
+  "release_targets": ["linux-x86_64", "windows-x86_64"],
+  "backend": {
+    "transport": "stdio",
+    "entrypoint": "./graphics-plugin",
+    "args": []
+  },
+  "tools": [],
+  "ui": {
+    "panels": [
+      {
+        "name": "canvas",
+        "kind": "godot_scene",
+        "entry_scene": "ui/GraphicsCanvas.tscn",
+        "scripts": [
+          "ui/GraphicsCanvas.gd",
+          "ui/LayerV2.gd",
+          "ui/BaseTool.gd",
+          "ui/DrawingTool.gd",
+          "ui/GraphicsEditorUndo.gd",
+          "ui/GPUBrushRenderer.gd"
+        ],
+        "file_extensions": [".mgraphic"],
+        "ipc_channels": [],
+        "save_mode": "host_owned"
+      }
+    ],
+    "ipc_messages": []
+  },
+  "editor_items": [
+    {
+      "id": "new_graphics_trial",
+      "name": "New Graphics Trial",
+      "panel": "canvas",
+      "default_filename": "untitled.mgraphic"
+    }
+  ],
+  "capabilities": ["host_owned_save"],
+  "permissions": {
+    "host_capabilities": [],
+    "network": {"mode": "none"},
+    "filesystem": {"mode": "none", "paths": []}
+  },
+  "autostart": false,
+  "setup": {
+    "requires": [{"tool": "go", "min": "1.22"}],
+    "steps": [{"type": "go_build", "package": "./", "output": "graphics-plugin"}]
+  }
+}

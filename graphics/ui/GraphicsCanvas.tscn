@@ -1,0 +1,33 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="GraphicsCanvas.gd" id="1_canvas"]
+[ext_resource type="PackedScene" path="LayerV2.tscn" id="2_layer"]
+
+[node name="GraphicsCanvas" type="VBoxContainer"]
+theme_override_constants/separation = 8
+script = ExtResource("1_canvas")
+
+[node name="Toolbar" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Undo" type="Button" parent="Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Undo Stroke"
+
+[node name="Redo" type="Button" parent="Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Redo Stroke"
+
+[node name="Status" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="LayerV2" parent="." instance=ExtResource("2_layer")]
+unique_name_in_owner = true
+layout_mode = 2
