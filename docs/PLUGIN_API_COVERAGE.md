@@ -194,6 +194,7 @@ they are not additional capability grants. Guide links are checked locally.
 | `host.chat.input` | host_capability | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITIES | [reference](PLUGIN_DEVELOPER_GUIDE.md#42-capability-reference) |
 | `host.core.session` | host_capability | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITIES | [reference](PLUGIN_DEVELOPER_GUIDE.md#42-capability-reference) |
 | `host.notes.create_from_editor` | host_capability | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITIES | [reference](PLUGIN_DEVELOPER_GUIDE.md#42-capability-reference) |
+| `host.notes.create_image` | host_capability | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITIES; PluginEditorNotes.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#42-capability-reference) |
 | `host.notify` | host_capability | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITIES | [reference](PLUGIN_DEVELOPER_GUIDE.md#42-capability-reference) |
 | `host.speech_log` | host_capability | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITIES | [reference](PLUGIN_DEVELOPER_GUIDE.md#42-capability-reference) |
 | `mcp.proxy:` | capability_namespace | yes | yes | — | PluginDefinition.ALLOWED_HOST_CAPABILITY_NAMESPACES | [reference](PLUGIN_DEVELOPER_GUIDE.md#4-host-apis--capabilities-a-plugin-can-call) |
@@ -224,9 +225,12 @@ they are not additional capability grants. Guide links are checked locally.
 | `ui.panels[].write_guidance` | manifest_field | yes | yes | — | PluginDefinition parser/validator | [reference](PLUGIN_DEVELOPER_GUIDE.md#32-field-reference) |
 | `_on_panel_capture_live_state` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_load_request` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
+| `_on_panel_open_image` | panel_hook | yes | n/a | — | PluginScenePanelHost.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
+| `_on_panel_export_image` | panel_hook | yes | n/a | — | PluginScenePanelHost.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_loaded` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_redo_request` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_restore_live_state` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
+| `_on_panel_restore_project_state` | panel_hook | yes | n/a | — | PluginScenePanelHost.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_save_request` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_self_check` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_undo_request` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |

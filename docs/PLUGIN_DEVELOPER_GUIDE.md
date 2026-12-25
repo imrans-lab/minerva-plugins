@@ -594,6 +594,7 @@ Additional capability families in the current host:
 | Capability | Request and result |
 |---|---|
 | `host.notes.create_from_editor` | `{editor_name, thread?, title?}` creates a snapshot note from an editor owned by this plugin. Returns note UUID/title, thread and editor name. Ownership or capture failure refuses; cancellation preserves the call's typed failure. |
+| `host.notes.create_image` | `{editor_name, thread?, title?, uuid?}` takes an image from a scene editor owned by this plugin. The panel receives `kind: "image"` in `_on_panel_create_note_request` and returns `{kind: "image", image: Image, title?}` in process. A UUID updates the picture only if this plugin created the live note in this session. Otherwise the host makes a new note. Returns `{note_uuid, updated}`. Available from the release that ships the graphics plugin. |
 | `host.chat.active` | `{}` returns the visible chat payload, including its chat id. Refuses when the chat pane is unavailable. |
 | `host.chat.input` | `op`: `ensure_chat`, `append` (`text`, optional `expected_chat_id`), `clear`, `submit` (required `expected_chat_id`), or `set_external_ptt_state` (`state`). Submission and transcript append refuse a changed chat; pending submission is not proof of send. |
 | `host.audio` | Device ops: `register` (`device_id`, `label`, boolean `input`/`output`), `availability` (`available`), `unregister`, `output_complete` (`stream_id`, `success`, optional `error_message`). Input uses `input_begin`/`input_chunk`/`input_end`/`input_cancel`; the session id, sequence and selected chat/device are validated. Input begins with mono 16kHz `pcm_s16le` and requires the `voice.transcript` event grant. |
@@ -760,6 +761,9 @@ default behavior. Declare them on the root `Control` script.
 | `_on_panel_unload`() | Panel/tab is closing. | Release timers, threads, file watches. |
 | `_on_panel_save_request() -> Dictionary` | Ctrl+S under `save_mode: "host_owned"`. | Return the document dict; the host serializes and writes the file. |
 | `_on_panel_load_request(document)` | Opening a bound file, and on `.minproj` restore. | Rebuild the scene from the document. |
+| `_on_panel_restore_project_state`(state: Dictionary) -> bool | Optional project snapshot restore, including Retry. | Return true to accept. False leaves a Retry tab that keeps the original entry. File opening still uses the file-load hook. |
+| `_on_panel_open_image`(image: Image, title: String) -> bool | Optional in-process picture handoff. | The panel must also provide the export hook. Return true after accepting the picture or false to keep an existing tab as it was. A newly opened tab closes on refusal. The host attaches the viewer's file and note link after accepting the picture. |
+| `_on_panel_export_image`() -> Image | Optional PNG export and image file saving. | Return the current picture synchronously, without awaiting. Null or an empty image refuses export. Save and Save As support PNG, JPEG and WebP. Project saves still use `_on_panel_save_request()`. |
 | `_on_panel_apply_sync`(document) -> Dictionary | An MCP write tool applied a document and wants the *result* of your per-apply work (e.g. a re-evaluate round-trip) in its reply. | **May `await`.** Return at least `{ok: bool}`; extra fields pass through verbatim. Not implementing it is normal — the host falls back to `_on_panel_load_request` + buffer-only behavior. |
 | `receive(channel: String, payload)` | Backend→panel push. | Channel is the **raw event name** for events and the literal `"state"` for state (see below). |
 | `handle_tool(tool_name, args) -> Dictionary` | An `executor: "panel"` tool targets this panel. | See the panel-tools section below. Return `{}` for names you don't own. |
@@ -773,6 +777,9 @@ default behavior. Declare them on the root `Control` script.
 | `_on_panel_render_for_llm`(ctx) -> Array | Your panel's content is being injected into a chat. | Return a canonical multimodal payload: an Array of `{"type":"text","text":String}` and/or `{"type":"image","image":Image,"alt":String}` parts. Return `[]` / omit the hook to fall back to the note's preview image. |
 | `_on_panel_inject_toggle_changed`(enabled: bool) | User toggles chat injection for this tab. | Fire-and-forget; the host's bookkeeping happens regardless. |
 | `get_annotation_host() -> RefCounted` | The editor is mounting the shared annotation toolbar/dock. | Return your `AnnotationHost` subclass — see [§18](#18-annotations). |
+
+The picture and project-restore hooks are available from the release that ships the graphics plugin. They are optional and are intentionally absent from the base class.
+That release also provides `MinervaPluginPanel.start_push_to_talk(target: Control, button: Button)` for dictation into a field inside the panel. It returns an `Error` value, and the host stops capture if the panel is released while its field is the active target.
 
 ### Opt-in scene live reload
 
