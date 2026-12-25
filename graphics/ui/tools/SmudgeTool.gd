@@ -164,7 +164,17 @@ func _perform_smudge(event: InputEvent) -> void:
 	_last_pressure = _smoothed_pressure
 	editor.queue_redraw()
 
+func discard_stroke() -> void:
+	smudging = false
+	_single_click = false
+	current_stroke_command = null
+	_brush_buffer.clear()
+	_brush_buffer_size = 0
+
+
 func _end_smudge(_event: InputEvent) -> void:
+	if not smudging:
+		return
 	# Handle single click - apply one smudge stamp
 	if _single_click:
 		_apply_smudge_stamp(

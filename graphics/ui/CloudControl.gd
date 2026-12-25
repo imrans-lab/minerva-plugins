@@ -176,7 +176,8 @@ class Tail:
 				points_.append(p)
 			
 			elif p is int:
-				points_.append(control.bubble_poly[p])
+				if p >= 0 and p < control.bubble_poly.size():
+					points_.append(control.bubble_poly[p])
 			
 			elif p is float:
 				var total_distance: = control.get_point_distance(control.bubble_poly, control.bubble_poly.size()-1)
@@ -319,37 +320,39 @@ func _on_visibility_changed() -> void:
 func _draw() -> void:
 	if editing:
 		_draw_editing()
-		return
-		
-	# Create a ellipse thats contained within the given rectangle
+	else:
+		paint_picture(get_canvas_item())
+
+
+func _picture_polygons() -> Array[PackedVector2Array]:
 	bubble_poly = _create_tail()
-	
-	var polys := Geometry2D.merge_polygons(bubble_poly, tail.get_polygon())
-	for poly in polys:
-		# *** Draw outline of the bubble ***
+	if bubble_poly.size() < 3:
+		return []
+	var tail_polygon := tail.get_polygon()
+	if tail_polygon.size() < 3:
+		return [bubble_poly]
+	return Geometry2D.merge_polygons(bubble_poly, tail_polygon)
 
-		# Expand bubble and tail combined shape by 3 pixels
-		var outline = Geometry2D.offset_polygon(poly, 3)[0]
 
-		# Fraw outline
-		draw_colored_polygon(outline, Color.BLACK)
+func picture_bounds() -> Rect2:
+	var bounds := Rect2(Vector2.ZERO, size)
+	for polygon: PackedVector2Array in _picture_polygons():
+		for point: Vector2 in polygon:
+			bounds = bounds.expand(point)
+	return bounds.grow(3)
 
-		# *** Fill inside in the bubble ***
-		draw_colored_polygon(poly, Color.WHITE)
-		
-	# draw_polyline(ellipse, Color.BLACK, 7, true)
-	
-	# tail.draw()
-	
-	# Get the rectangle thats completely within the speech bubble ellipse
-	# and defines the area there text can be in
-	var text_rect: = get_rectangle_in_ellipse(get_rect())
-	
-	# Draw the text from the text edit
-	draw_multiline_string(
-		font,
+
+func paint_picture(item: RID) -> void:
+	for polygon: PackedVector2Array in _picture_polygons():
+		for outline: PackedVector2Array in Geometry2D.offset_polygon(polygon, 3):
+			RenderingServer.canvas_item_add_polygon(item, outline, PackedColorArray([Color.BLACK]))
+		RenderingServer.canvas_item_add_polygon(item, polygon, PackedColorArray([Color.WHITE]))
+
+	var text_rect := get_rectangle_in_ellipse(get_rect())
+	font.draw_multiline_string(
+		item,
 		text_rect.position + Vector2(0, font.get_ascent()),
-		text,
+		_text_edit.text if editing else text,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		text_rect.size.x,
 		font_size,

@@ -30,7 +30,10 @@ signal compose_progress_updated(progress: float)
 signal compose_finished(image: Image)
 signal delete_layer(layer: GfxLayerV2)
 signal selection_changed()
-const STATE_VERSION := 1
+const GfxGraphicsPicture = preload("GraphicsPicture.gd")
+const GfxGraphicsProjectState = preload("GraphicsProjectState.gd")
+const GfxGraphicsProjectRestore = preload("GraphicsProjectRestore.gd")
+var _retained_legacy_source: Variant
 const DATA_DIRECTORY := "user://plugins/data/graphics"
 const HISTORY_PATH := DATA_DIRECTORY + "/gen_ai_history.csv"
 static var _active_picture_jobs: Dictionary = {}
@@ -313,7 +316,7 @@ func _get_layers_info() -> Array[Dictionary]:
 			_:
 				type_name = "unknown"
 		result.append({
-			"name": layer.name,  # Node.name property
+			"name": layer.layer_title,
 			"type": type_name
 		})
 	return result
@@ -330,7 +333,7 @@ func _find_model_by_id(model_id: String) -> Dictionary:
 ## Find a layer by name
 func _find_layer_by_name(layer_name: String) -> GfxLayerV2:
 	for layer in layers:
-		if layer.name == layer_name:  # Node.name property
+		if layer.layer_title == layer_name:
 			return layer
 	return null
 
@@ -678,7 +681,17 @@ var _selection_bbox: Rect2i = Rect2i()  # Bounding box of selection for optimize
 
 var active_tool: GfxBaseTool:
 	set(value):
+		var previous := active_tool
 		active_tool = value
+		if previous != null and previous != value:
+			if previous == diagram_shape_tool:
+				diagram_shape_tool.commit_diagram_text()
+			elif previous == select_tool:
+				select_tool.commit_diagram_text()
+			elif previous == connector_tool:
+				connector_tool.commit_connector_text()
+			elif previous == text_tool:
+				text_tool.commit_for_project_save()
 		# reset the cursor here,
 		# so it happends before the signal is consumed by selected tool which may change it
 		set_custom_cursor(null)
@@ -963,7 +976,10 @@ func _run_generation(folder: String, arguments: Dictionary) -> void:
 
 
 func _copy_picture() -> void:
-	var picture := _on_panel_export_image()
+	var result := GfxGraphicsPicture.compose(GfxGraphicsPicture.collect(layers))
+	if _report_picture_failure(result):
+		return
+	var picture: Image = result["image"]
 	if picture.is_empty():
 		notify("There is no picture to copy.", "warning")
 		return
@@ -1036,6 +1052,7 @@ func _on_panel_create_note_request(ctx: Dictionary) -> Variant:
 
 ## Used by layers and tools whose edits do not go through canvas input.
 func mark_content_changed() -> void:
+	_compose_revision += 1
 	_compose_result_expired = true
 	saved = false
 	graphics_editor_changed.emit()
@@ -1046,24 +1063,37 @@ func _report_content_change() -> void:
 		content_changed.emit()
 
 
-func _on_panel_open_image(picture: Image, title: String) -> bool:
-	if picture == null or picture.is_empty():
-		return false
+func begin_document_replacement() -> void:
 	_replacing_document = true
-	deselect_layers()
+	drawing_tool.discard_stroke()
+	eraser_tool.discard_stroke()
+	smudge_tool.discard_stroke()
+	text_tool.cancel_editing()
+	select_tool.cancel_diagram_text()
+	diagram_shape_tool.cancel_diagram_text()
+	connector_tool.cancel_connector_text()
+	dragging = false
+	_retained_legacy_source = null
 	clear_selection()
-	for layer: GfxLayerV2 in layers:
-		var card := layer.get_meta("layer_card", null) as GfxLayerCard
-		if is_instance_valid(card):
-			card.get_parent().remove_child(card)
-			card.queue_free()
-		layers_container.remove_child(layer)
-		layer.queue_free()
-	layers.clear()
+	for layer: GfxLayerV2 in layers.duplicate():
+		_remove_document_layer(layer)
 	_commands.clear()
 	_command_idx = -1
 	_compose_result_image = null
 	_compose_result_expired = true
+	_compose_revision += 1
+
+
+func finish_document_replacement() -> void:
+	_replacing_document = false
+	_update_active_layer_category()
+	saved = true
+
+
+func _on_panel_open_image(picture: Image, title: String) -> bool:
+	if picture == null or picture.is_empty():
+		return false
+	begin_document_replacement()
 	var raster := picture.duplicate() as Image
 	raster.convert(Image.FORMAT_RGBA8)
 	canvas_size = raster.get_size()
@@ -1074,45 +1104,74 @@ func _on_panel_open_image(picture: Image, title: String) -> bool:
 	layer.pivot_offset = layer.size / 2
 	layer.restore_project_image(raster, raster.duplicate() as Image)
 	layer.queue_redraw()
-	_replacing_document = false
-	saved = true
+	finish_document_replacement()
 	return true
 
 
 func _on_panel_save_request() -> Dictionary:
-	var raster := _on_panel_export_image()
-	if raster.is_empty():
-		raster = Image.create(canvas_size.x, canvas_size.y, false, Image.FORMAT_RGBA8)
-	return {"version": STATE_VERSION, "layer_png": Marshalls.raw_to_base64(raster.save_png_to_buffer())}
+	text_tool.commit_for_project_save()
+	select_tool.commit_diagram_text()
+	diagram_shape_tool.commit_diagram_text()
+	connector_tool.commit_connector_text()
+	var result := GfxGraphicsPicture.compose(GfxGraphicsPicture.collect(layers))
+	var preview: Image = result["image"]
+	if result.has("error"):
+		notify("Saved the Graphics layers without a preview. " + result["error"], "warning")
+	elif preview.is_empty():
+		preview = Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	return GfxGraphicsProjectState.capture(self, preview, _retained_legacy_source)
 
 
 func _on_panel_restore_project_state(state: Dictionary) -> bool:
 	var version: Variant = state.get("version")
-	var encoded: Variant = state.get("layer_png")
-	var field_count := state.size() - int(state.get("file_path") is String)
-	if not (version is int or version is float) or version != STATE_VERSION or field_count != 2:
+	if not state.has("version"):
+		return restore_legacy_project(state.get("legacy_graphics_content", state))
+	if version is int or version is float:
+		if version == GfxGraphicsProjectState.VERSION:
+			return GfxGraphicsProjectState.restore(self, state)
+		if version == 1 and state.size() - int(state.get("file_path") is String) == 2:
+			var raster := GfxGraphicsProjectRestore.read_png(state.get("layer_png"))
+			return _on_panel_open_image(raster, "Picture")
+	return false
+
+
+func restore_legacy_project(content: Variant) -> bool:
+	var result := GfxGraphicsProjectRestore.read_legacy(content)
+	if result.is_empty():
 		return false
-	if not encoded is String or encoded.is_empty():
-		return false
-	var raster := Image.new()
-	if raster.load_png_from_buffer(Marshalls.base64_to_raw(str(encoded))) != OK:
-		return false
-	return _on_panel_open_image(raster, "Picture")
+	begin_document_replacement()
+	GfxGraphicsProjectRestore.apply_legacy(self, result)
+	finish_document_replacement()
+	var skipped: int = result["skipped"]
+	if skipped > 0 or result["damaged"]:
+		_retained_legacy_source = content.duplicate(true)
+		var details := "Some layer data could not be read."
+		if skipped > 0:
+			details = "%d saved layers could not be read." % skipped
+		notify(details + " The original data will be kept with the project.", "warning")
+	return true
+
+
+func retain_legacy_source(source: Variant) -> void:
+	_retained_legacy_source = source
 
 
 func _on_panel_load_request(state: Dictionary) -> void:
 	if not _on_panel_restore_project_state(state):
-		display_message("Graphics", "This version could not read the saved picture.")
+		display_message("Graphics", "This version could not read the saved Graphics layers.")
 
 
 func _on_panel_export_image() -> Image:
-	var data := _visible_layer_data()
-	if data.size() == 1:
-		var only := data[0]
-		var raster: Image = only.image
-		if raster != null and not raster.is_empty() and only.rotation == 0.0 and only.size == Vector2(raster.get_size()):
-			return raster.duplicate() as Image
-	return _compose_final_image_worker(data, false)
+	var result := GfxGraphicsPicture.compose(GfxGraphicsPicture.collect(layers))
+	_report_picture_failure(result)
+	return result["image"]
+
+
+func _report_picture_failure(result: Dictionary) -> bool:
+	if not result.has("error"):
+		return false
+	notify(result["error"], "warning")
+	return true
 
 
 func _on_panel_undo_request() -> bool:
@@ -1198,7 +1257,8 @@ func create_new_mask_layer(layer_name: String, dimensions: Vector2i, color: Colo
 
 
 func add_mask_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
-	layer.tree_exiting.connect(_on_mask_layer_tree_exiting.bind(layer))
+	_number_new_layer_title(layer)
+	layer.tree_exiting.connect(_on_layer_tree_exiting.bind(layer))
 
 	var layer_card: = GfxLayerCard.create(self, layer)
 
@@ -1228,7 +1288,8 @@ func create_new_control_layer(layer_name: String, dimensions: Vector2i, control_
 
 
 func add_control_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
-	layer.tree_exiting.connect(_on_control_layer_tree_exiting.bind(layer))
+	_number_new_layer_title(layer)
+	layer.tree_exiting.connect(_on_layer_tree_exiting.bind(layer))
 
 	var layer_card: = GfxLayerCard.create(self, layer)
 
@@ -1250,6 +1311,7 @@ func add_control_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
 
 
 func add_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
+	_number_new_layer_title(layer)
 	layer.tree_exiting.connect(_on_layer_tree_exiting.bind(layer))
 
 	# Invalidate compose cache when new layer is added (needed for iterative generation)
@@ -1274,70 +1336,76 @@ func add_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
 	
 	return layer
 
+func _number_new_layer_title(layer: GfxLayerV2) -> void:
+	if _replacing_document:
+		return
+	var title := layer.layer_title
+	var number: int = 2
+	while _find_layer_by_name(layer.layer_title) != null:
+		layer.layer_title = "%s %d" % [title, number]
+		number += 1
+
+
 # Closing a tab detaches its subtree; Undo reattaches the same layers.
 func _on_layer_tree_exiting(layer: GfxLayerV2) -> void:
-	if layer.is_queued_for_deletion():
-		selected_layers.erase(layer)
-		layers.erase(layer)
+	if layer.is_queued_for_deletion() and layers.has(layer):
+		_forget_document_layer(layer)
 
 
-func _on_mask_layer_tree_exiting(layer: GfxLayerV2) -> void:
-	if layer.is_queued_for_deletion():
-		selected_mask_layers.erase(layer)
-		layers.erase(layer)
+func _remove_document_layer(layer: GfxLayerV2) -> void:
+	text_tool.cancel_editing_layer(layer)
+	select_tool.cancel_diagram_text(layer)
+	diagram_shape_tool.cancel_diagram_text(layer)
+	connector_tool.cancel_connector_text(layer)
+	_forget_document_layer(layer)
+	var card := layer.get_meta("layer_card") as GfxLayerCard
+	if is_instance_valid(card):
+		card.get_parent().remove_child(card)
+		card.queue_free()
+	layers_container.remove_child(layer)
+	layer.queue_free()
 
 
-func _on_control_layer_tree_exiting(layer: GfxLayerV2) -> void:
-	if layer.is_queued_for_deletion():
-		selected_control_layers.erase(layer)
-		layers.erase(layer)
+func _forget_document_layer(layer: GfxLayerV2) -> void:
+	layers.erase(layer)
+	for index: int in range(_commands.size() - 1, -1, -1):
+		if _commands[index].get_target_layer() == layer:
+			_commands.remove_at(index)
+			if index <= _command_idx:
+				_command_idx -= 1
+	_deselect_document_layer(layer)
 
 
-func _on_layer_card_selected(layer: GfxLayerV2, _layer_card: GfxLayerCard):
-	if not selected_layers.has(layer) and (GfxLayerV2.Type.DRAWING == layer.type or GfxLayerV2.Type.IMAGE == layer.type):
-		selected_layers.append(layer)
-	if not selected_mask_layers.has(layer) and GfxLayerV2.Type.MASK == layer.type:
-		selected_mask_layers.append(layer)
-	if not selected_control_layers.has(layer) and GfxLayerV2.Type.CONTROL == layer.type:
-		selected_control_layers.append(layer)
-
-	# Determine which layer type is now active
-	is_active_layer_control = false
-	is_active_layer_mask = false
-	if selected_control_layers.size() > 0 and selected_control_layers[0].type == GfxLayerV2.Type.CONTROL:
-		is_active_layer_control = true
-		active_layer_is_control_layer.emit(true)
-		active_layer_is_mask_layer.emit(false)
-	elif selected_mask_layers.size() > 0 and selected_mask_layers[0].type == GfxLayerV2.Type.MASK:
-		is_active_layer_mask = true
-		active_layer_is_mask_layer.emit(true)
-		active_layer_is_control_layer.emit(false)
-	elif selected_layers.size() > 0:
-		active_layer_is_mask_layer.emit(false)
-		active_layer_is_control_layer.emit(false)
-
-
-
-func _on_layer_card_deselected(layer: GfxLayerV2, _layer_card: GfxLayerCard):
+func _deselect_document_layer(layer: GfxLayerV2) -> void:
 	selected_layers.erase(layer)
 	selected_mask_layers.erase(layer)
 	selected_control_layers.erase(layer)
+	_update_active_layer_category()
 
-	# Determine which layer type is now active
-	is_active_layer_control = false
-	is_active_layer_mask = false
-	if selected_control_layers.size() > 0 and selected_control_layers[0].type == GfxLayerV2.Type.CONTROL:
-		is_active_layer_control = true
+
+func _update_active_layer_category() -> void:
+	if _replacing_document:
+		return
+	if not selected_control_layers.is_empty():
+		active_layer_is_mask_layer.emit(false)
 		active_layer_is_control_layer.emit(true)
-		active_layer_is_mask_layer.emit(false)
-	elif selected_mask_layers.size() > 0 and selected_mask_layers[0].type == GfxLayerV2.Type.MASK:
-		is_active_layer_mask = true
-		active_layer_is_mask_layer.emit(true)
+	else:
 		active_layer_is_control_layer.emit(false)
-	elif selected_layers.size() > 0:
-		active_layer_is_mask_layer.emit(false)
-		active_layer_is_control_layer.emit(false)
+		active_layer_is_mask_layer.emit(not selected_mask_layers.is_empty())
 
+
+func _on_layer_card_selected(layer: GfxLayerV2, _layer_card: GfxLayerCard) -> void:
+	if not selected_layers.has(layer) and layer.type in [GfxLayerV2.Type.DRAWING, GfxLayerV2.Type.IMAGE]:
+		selected_layers.append(layer)
+	if not selected_mask_layers.has(layer) and layer.type == GfxLayerV2.Type.MASK:
+		selected_mask_layers.append(layer)
+	if not selected_control_layers.has(layer) and layer.type == GfxLayerV2.Type.CONTROL:
+		selected_control_layers.append(layer)
+	_update_active_layer_category()
+
+
+func _on_layer_card_deselected(layer: GfxLayerV2, _layer_card: GfxLayerCard) -> void:
+	_deselect_document_layer(layer)
 
 
 func _on_layer_card_clicked(button_index: int, layer_card: GfxLayerCard):
@@ -1886,8 +1954,20 @@ func _on_copy_layer_button_pressed() -> void:
 		add_layer(j, false)
 
 
+func selected_picture_layers() -> Array[GfxLayerV2]:
+	var selected: Array[GfxLayerV2] = []
+	for card: GfxLayerCard in layer_cards_container.get_children():
+		if card.selected and card.layer.visible and not card.layer.is_queued_for_deletion():
+			selected.append(card.layer)
+	return selected
+
+
+func merge_selected_picture_layers() -> GfxLayerV2:
+	return merge_layers(selected_picture_layers())
+
+
 func _on_merge_layers_button_pressed() -> void:
-	merge_layers(selected_layers.duplicate())
+	merge_selected_picture_layers()
 
 
 func _on_delete_layer_button_pressed() -> void:
@@ -1960,9 +2040,10 @@ func image_file_dialog(destination :String) -> void:
 		#"image3_button":
 			#add_image_destination = "image3_texture" # this is for adding the image to image3
 	add_image_destination = destination
-	if !add_image_fd.files_selected.is_connected(_on_file_selected):
+	if not add_image_fd.file_selected.is_connected(_on_file_selected):
 		add_image_fd.file_selected.connect(_on_file_selected)
-	add_child(add_image_fd)
+	if add_image_fd.get_parent() == null:
+		add_child(add_image_fd)
 	add_image_fd.popup_centered()
 
 var image1_image: Image
@@ -1975,9 +2056,14 @@ var image3_layer_type: GfxLayerV2.Type = GfxLayerV2.Type.IMAGE
 
 
 func _on_file_selected(fp: String) -> void:
-	var image: = Image.load_from_file(fp)
-	
-	match add_image_destination:
+	var destination := add_image_destination
+	add_image_destination = ""
+	var image := Image.load_from_file(fp)
+	if image == null or image.is_empty():
+		display_message("Graphics", "Could not read the selected image.")
+		return
+
+	match destination:
 		"new_layer":
 			var l: = GfxLayerV2.create_image_layer(fp.get_file(), image)
 			add_layer(l)
@@ -1995,8 +2081,6 @@ func _on_file_selected(fp: String) -> void:
 			image_3_texture_rect.texture = ImageTexture.create_from_image(image)
 			image_3_texture_rect.texture.set_size_override(Vector2i(64, 36))
 	
-	add_image_destination = ""
-	add_image_fd.file_selected.disconnect(_on_file_selected)
 	add_image_fd.queue_free()
 	add_image_fd = null
 
@@ -2016,179 +2100,42 @@ func _on_graphics_editor_mouse_exited() -> void:
 
 
 func merge_layers(to_merge: Array[GfxLayerV2]) -> GfxLayerV2:
-	if to_merge.is_empty():
-		push_error("Cannot merge empty array of layers")
-		return null
-	
-	if to_merge.size() == 1:
-		return to_merge[0]  # Nothing to merge
-	
-	# Calculate the bounding rectangle for all layers
-	var bounds := Rect2()
-	var first_layer := true
-	
-	for layer in to_merge:
-		if not layer.visible:
-			continue  # Skip invisible layers
-			
-		# Get the layer's bounding rect in global space
-		var layer_rect = Rect2(layer.position, layer.size)
-		
-		# Handle rotation by getting rotated corners
-		if layer.rotation != 0:
-			var corners = _get_rotated_corners(layer)
-			for corner in corners:
-				if first_layer:
-					bounds = Rect2(corner, Vector2.ZERO)
-					first_layer = false
-				else:
-					bounds = bounds.expand(corner)
-		else:
-			if first_layer:
-				bounds = layer_rect
-				first_layer = false
-			else:
-				bounds = bounds.merge(layer_rect)
-	
-	if bounds.size.x <= 0 or bounds.size.y <= 0:
-		push_error("Invalid bounds calculated for merged layers")
-		return null
-	
-	# Create a new image with the calculated bounds size
-	var merged_image := Image.create(int(bounds.size.x), int(bounds.size.y), false, Image.FORMAT_RGBA8)
-	merged_image.fill(Color(0, 0, 0, 0))  # Transparent background
-	
-	# Sort layers by their z-index (drawing order) - top layers first (higher index = on top)
-	var sorted_layers: = to_merge.duplicate()
-	sorted_layers.sort_custom(func(a: GfxLayerV2, b: GfxLayerV2): 
-		return layers_container.get_children().find(a) < layers_container.get_children().find(b)
-	)
-	
-	progress_window.show()
-	progress_window_label.text = "Merging Layers"
-	# Calculate total pixels for progress reporting
-	var width: = int(bounds.size.x)
-	var height: = int(bounds.size.y)
-	var total_pixels: int = width * height * to_merge.size()
-	var processed_pixels: int = 0
-	var progress_update_interval: int = 100#max(1000, int(total_pixels / 100.0))
-	
-	
-	# Blend each layer onto the merged image
-	for layer in sorted_layers:
-		if not layer.visible or not layer.image or layer.image.is_empty():
-			continue
-			
-		var layer_image = layer.image
-		var layer_pos = layer.position
-		var rotation_rad = layer.rotation
-		var pivot = layer.pivot_offset
-		
-		# For each pixel in the merged image
-		for y in range(int(bounds.size.y)):
-			for x in range(int(bounds.size.x)):
-				# Convert merged image coordinates to global coordinates
-				# var global_pos = Vector2(x, y) + bounds.position
-				var global_pos = bounds.position + Vector2(x, y)
-				
-				# Convert global position to layer's local space
-				var local_pos: = _global_to_layer_space(global_pos, layer_pos, rotation_rad, pivot)
-				
-				# Check if the point is within the layer's image bounds
-				var img_x = int(local_pos.x)
-				var img_y = int(local_pos.y)
-				
-				if img_x >= 0 and img_x < layer_image.get_width() and img_y >= 0 and img_y < layer_image.get_height():
-					var src_color = layer_image.get_pixel(img_x, img_y)
-					
-					# Skip fully transparent pixels
-					if src_color.a <= 0.01:
-						continue
-					
-					# Blend with existing pixel
-					var dst_color = merged_image.get_pixel(x, y)
-					var blended: Color
-					
-					# Use the drawing tool's blend function if available, otherwise use our own
-					if drawing_tool and drawing_tool.has_method("_blend_colors"):
-						blended = drawing_tool._blend_colors(dst_color, src_color)
-					else:
-						blended = _blend_colors(dst_color, src_color)
-					
-					merged_image.set_pixel(x, y, blended)
-				
-				processed_pixels += 1
-		
-				if processed_pixels % 2000 == 0:
-					await get_tree().process_frame # let the UI update
-					#processed_pixels = 0
-				# Update progress periodically
-				if processed_pixels % progress_update_interval == 0:
-					var progress = float(processed_pixels) / float(total_pixels)
-					call_deferred("_emit_progress", progress)
-					#await get_tree().process_frame # let the UI update
-	
-	progress_window.hide()
-	
-	notify("Merged Layers", "success")
-	
-	if to_merge[0].type == GfxLayerV2.Type.MASK:
-		var merged_layer: = GfxLayerV2.create_image_layer("Merged Mask Layer", merged_image)
-		merged_layer.type = GfxLayerV2.Type.MASK
-		add_mask_layer(merged_layer)
-		merged_layer.position = bounds.position
-		# Remove original layers and their cards
-		for layer in to_merge:
-			# Find and remove the layer card
-			for card in mask_layer_cards_container.get_children():
-				if card is GfxLayerCard and card.layer == layer:
-					card.queue_free()
-					#break
-			# Remove from layers array
-			layers.erase(layer)
-			selected_mask_layers.erase(layer)
-			# Remove from scene
-			layer.queue_free()
-		
-		return merged_layer
-	else:
-		var merged_layer = GfxLayerV2.create_image_layer("Merged Layer", merged_image)
-		# Add the merged layer to the editor
-		add_layer(merged_layer)
-		# We need to set the position here, after the add_layer
-		# because that function resets this property, not sure where exactly
-		merged_layer.position = bounds.position
-		# Remove original layers and their cards
-		for layer in to_merge:
-			# Find and remove the layer card
-			for card in layer_cards_container.get_children():
-				if card is GfxLayerCard and card.layer == layer:
-					card.queue_free()
-					#break
-			# Remove from layers array
-			layers.erase(layer)
-			selected_layers.erase(layer)
-			# Remove from scene
-			layer.queue_free()
-			
-		return merged_layer
+	var visible: Array[GfxLayerV2] = []
+	for layer: GfxLayerV2 in to_merge:
+		if layer.visible and not layer.is_queued_for_deletion():
+			visible.append(layer)
+	if visible.size() < 2:
+		return visible.front() if not visible.is_empty() else null
 
-# Helper function for color blending (alpha compositing)
-func _blend_colors(dst: Color, src: Color) -> Color:
-	if src.a == 0.0:
-		return dst
-	if dst.a == 0.0:
-		return src
-	
-	var alpha: float = src.a + dst.a * (1.0 - src.a)
-	if alpha == 0.0:
-		return Color.TRANSPARENT
-	
-	var r: float = (src.r * src.a + dst.r * dst.a * (1.0 - src.a)) / alpha
-	var g: float = (src.g * src.a + dst.g * dst.a * (1.0 - src.a)) / alpha
-	var b: float = (src.b * src.a + dst.b * dst.a * (1.0 - src.a)) / alpha
-	
-	return Color(r, g, b, alpha)
+	for layer: GfxLayerV2 in layers:
+		if layer.type == GfxLayerV2.Type.DIAGRAM_CONNECTOR and not visible.has(layer):
+			var source: Variant = layer._source_layer_ref.get_ref() if layer._source_layer_ref else null
+			var target: Variant = layer._target_layer_ref.get_ref() if layer._target_layer_ref else null
+			if visible.has(source) or visible.has(target):
+				notify("Select the connector along with its shapes before merging.", "warning")
+				return null
+	var result := GfxGraphicsPicture.compose(GfxGraphicsPicture.collect(layers, visible))
+	if _report_picture_failure(result):
+		return null
+	var image: Image = result["image"]
+	if image.is_empty():
+		return null
+	var is_mask := visible[0].type == GfxLayerV2.Type.MASK
+	var layer_type := GfxLayerV2.Type.MASK if is_mask else GfxLayerV2.Type.IMAGE
+	var title := "Merged Mask Layer" if is_mask else "Merged Layer"
+	var merged := GfxLayerV2.create_raster_layer(title, layer_type)
+	for layer: GfxLayerV2 in visible:
+		_remove_document_layer(layer)
+	if is_mask:
+		add_mask_layer(merged)
+	else:
+		add_layer(merged)
+	merged.size = Vector2(image.get_size())
+	merged.pivot_offset = merged.size / 2
+	merged.position = result["position"]
+	merged.restore_project_image(image, image.duplicate() as Image)
+	notify("Merged Layers", "success")
+	return merged
 
 
 func _show_layer_cards_popup_below_toggle() -> void:
@@ -2240,7 +2187,7 @@ func undo_command() -> void:
 
 	cmd.undo()
 
-	_command_idx = clampi(_command_idx-1, 0, _commands.size()-1)
+	_command_idx -= 1
 	mark_content_changed()
 
 
@@ -2307,13 +2254,13 @@ func _on_tools_option_button_item_selected(index: int) -> void:
 var _compose_result_image: Image
 var _compose_result_expired: = false
 var _current_compose_thread: Thread = null
+var _compose_revision: int = 0
 
 func _on_compose_progress(progress: float):
 	progress_window_bar.set_value_no_signal(progress * 100)
 
 func _on_compose_complete(_image: Image):
 	progress_window.hide()
-	_compose_result_expired = false
 
 
 func compose_final_image(show_dialog: = true) -> Image:
@@ -2322,16 +2269,8 @@ func compose_final_image(show_dialog: = true) -> Image:
 		return _compose_result_image
 
 
-	# Don't start if already running
-	if _current_compose_thread != null and _current_compose_thread.is_alive():
-		print("Compose already running, ignoring request")
-		return Image.new()
-	
-	# Clean up previous thread if it exists
 	if _current_compose_thread != null:
-		if _current_compose_thread.is_alive():
-			_current_compose_thread.wait_to_finish()
-		_current_compose_thread = null
+		return Image.new()
 	
 	if show_dialog:
 		# Show progress window
@@ -2340,177 +2279,42 @@ func compose_final_image(show_dialog: = true) -> Image:
 		progress_window_bar.value = 0
 	
 	_current_compose_thread = Thread.new()
-	_current_compose_thread.start(_compose_image_thread_worker.bind(_visible_layer_data()))
-
-	var img = await compose_finished
+	_current_compose_thread.start(_compose_image_thread_worker.bind(GfxGraphicsPicture.collect(layers), Rect2(), _compose_revision))
+	var image: Image = await compose_finished
 	saved = true
-	return img
+	return image
 
 
-func _visible_layer_data() -> Array[Dictionary]:
-	var layer_data: Array[Dictionary] = []
-	for child: Node in layers_container.get_children():
-		if child is GfxLayerV2 and not child.is_queued_for_deletion():
-			var layer := child as GfxLayerV2
-			if not layer.visible:
-				continue
-			layer_data.append({
-				"image": layer.image,
-				"position": layer.position,
-				"rotation": layer.rotation,
-				"pivot_offset": layer.pivot_offset,
-				"size": layer.size
-			})
-	return layer_data
+func _compose_image_thread_worker(data: Dictionary, region: Rect2, revision: int) -> void:
+	var report := func(progress: float) -> void: call_deferred("_emit_progress", progress)
+	var result := GfxGraphicsPicture.compose(data, region, report)
+	call_deferred("_on_compose_finished", result, revision, not region.has_area())
 
-# Replace your thread worker with this simpler version:
-func _compose_image_thread_worker(layer_data: Array[Dictionary]):
-	print("Starting compose worker thread")
-	
-	var result_image = _compose_final_image_worker(layer_data)
-	
-	# Signal completion back to main thread
-	call_deferred("_on_compose_finished", result_image)
 
-# Keep your existing _compose_final_image_worker function as is, but update progress reporting:
-func _compose_final_image_worker(layer_data: Array, report_progress: bool = true) -> Image:
-	# If no layers, return empty image
-	if layer_data.is_empty():
-		return Image.new()
-	
-	# Determine the bounding rectangle for all layers
-	var bounds := Rect2()
-	var first_layer := true
-	
-	for data in layer_data:
-		var corners = _get_rotated_corners_static(data.position, data.size, data.rotation, data.pivot_offset)
-		for corner in corners:
-			if first_layer:
-				bounds = Rect2(corner, Vector2.ZERO)
-				first_layer = false
-			else:
-				bounds = bounds.expand(corner)
-	
-	# Create output image
-	var width = int(bounds.size.x)
-	var height = int(bounds.size.y)
-	if width <= 0 or height <= 0:
-		return Image.new()
-	var output_image := Image.create(width, height, false, Image.FORMAT_RGBA8)
-	output_image.fill(Color(0, 0, 0, 0))
-	
-	# Calculate total pixels for progress reporting
-	var total_pixels = width * height * layer_data.size()
-	var processed_pixels = 0
-	var progress_update_interval: int = max(1000, int(total_pixels / 100.0))  # Update progress every 1% or 1000 pixels
-	
-	# Blend all layers onto the output image
-	for layer_idx in range(layer_data.size()):
-		var data = layer_data[layer_idx]
-		var layer_image = data.image
-		
-		# Skip empty layers
-		if not layer_image or layer_image.is_empty():
-			processed_pixels += width * height  # Skip this layer's pixels
-			continue
-		
-		var rotation_rad = data.rotation
-		var pivot = data.pivot_offset
-		var layer_pos = data.position
-		
-		# Process each pixel in the output image space
-		for out_y in range(height):
-			for out_x in range(width):
-				# Get position in global space
-				var global_pos = Vector2(out_x, out_y) + bounds.position
-				
-				# Convert to layer local space (accounting for rotation)
-				var local_pos = _global_to_layer_space_static(global_pos, layer_pos, rotation_rad, pivot)
-				
-				# Check if the point is within the layer's image
-				var img_x = int(local_pos.x)
-				var img_y = int(local_pos.y)
-				
-				if img_x >= 0 and img_x < layer_image.get_width() and img_y >= 0 and img_y < layer_image.get_height():
-					var src_color = layer_image.get_pixel(img_x, img_y)
-					
-					# Skip fully transparent pixels
-					if src_color.a > 0.01:
-						var dst_color = output_image.get_pixel(out_x, out_y)
-						var blended = _blend_colors(dst_color, src_color)
-						output_image.set_pixel(out_x, out_y, blended)
-				
-				processed_pixels += 1
-				
-				# Update progress periodically
-				if report_progress and processed_pixels % progress_update_interval == 0:
-					var progress = float(processed_pixels) / float(total_pixels)
-					call_deferred("_emit_progress", progress)
-	
-	return output_image
-
-# Keep your existing helper functions:
 func _emit_progress(progress: float):
 	compose_progress_updated.emit(progress)
 
-func _on_compose_finished(image: Image):
-	_compose_result_image = image
+func _on_compose_finished(result: Dictionary, revision: int, full_picture: bool) -> void:
+	if _current_compose_thread != null:
+		_current_compose_thread.wait_to_finish()
+		_current_compose_thread = null
+	if revision != _compose_revision:
+		compose_finished.emit(Image.new())
+		return
+	var image: Image = result["image"]
+	if not _report_picture_failure(result) and full_picture:
+		_compose_result_image = image
+		_compose_result_expired = false
 	compose_finished.emit(image)
-	
-	# Clean up the thread
-	if _current_compose_thread != null and _current_compose_thread.is_alive():
-		_current_compose_thread.wait_to_finish()
-		_current_compose_thread = null
-	else:
-		_current_compose_thread.wait_to_finish()
-		_current_compose_thread = null
 
-# Add this to handle cleanup when the node is being destroyed:
+
 func _exit_tree() -> void:
-	if _current_compose_thread != null and _current_compose_thread.is_alive():
+	if _current_compose_thread != null:
 		_current_compose_thread.wait_to_finish()
 	_current_compose_thread = null
 
 	if drawing_area_sub_viewport:
 		drawing_area_sub_viewport = null
-
-# Static helper functions that don't access node properties
-static func _get_rotated_corners_static(position_: Vector2, size_: Vector2, rotation_: float, pivot_offset_: Vector2) -> Array[Vector2]:
-	var corners: Array[Vector2] = []
-	var pivot = pivot_offset_
-	var pos = position_
-	var rotation_rad = rotation_
-	
-	# Calculate the four corners in local space
-	var local_corners = [
-		Vector2(0, 0) - pivot,           # Top-left
-		Vector2(size_.x, 0) - pivot,      # Top-right
-		Vector2(size_.x, size_.y) - pivot, # Bottom-right
-		Vector2(0, size_.y) - pivot       # Bottom-left
-	]
-	
-	# Transform to global space
-	for corner in local_corners:
-		# Rotate
-		var rotated = corner.rotated(rotation_rad)
-		# Translate to global position
-		var global_corner = rotated + pivot + pos
-		corners.append(global_corner)
-	
-	return corners
-
-static func _global_to_layer_space_static(global_pos: Vector2, layer_pos: Vector2, rotation_rad: float, pivot: Vector2) -> Vector2:
-	# Translate to layer's origin
-	var relative_pos = global_pos - layer_pos
-	# Adjust for pivot point
-	relative_pos -= pivot
-	# Apply inverse rotation
-	relative_pos = relative_pos.rotated(-rotation_rad)
-	# Re-adjust for pivot
-	relative_pos += pivot
-	
-	return relative_pos
-
 
 func _on_prompt_button_pressed() -> void:
 	if !image_gen_window.visible:
@@ -2885,13 +2689,9 @@ func _on_mask_color_option_button_item_selected(index: int) -> void:
 
 
 func _on_delete_layer(layer: GfxLayerV2) -> void:
-	if layer.tree_exited.is_connected(_on_layer_tree_exiting):
-		layer.tree_exited.disconnect(_on_layer_tree_exiting)
-	layers.erase(layer)
-	selected_layers.erase(layer)
-	selected_mask_layers.erase(layer)
-	layer.queue_free()
-	mark_content_changed()
+	if layers.has(layer):
+		_remove_document_layer(layer)
+		mark_content_changed()
 
 
 func _on_positive_prompt_mic_button_pressed() -> void:
@@ -3221,105 +3021,19 @@ func compose_region_image(region: Rect2, show_dialog: = true) -> Image:
 		push_error("Cannot compose image for an empty or invalid region: %s" % region)
 		return Image.new()
 
-	if _current_compose_thread != null and _current_compose_thread.is_alive():
-		print("Compose already running, ignoring request for region")
-		return Image.new()
-
 	if _current_compose_thread != null:
-		if _current_compose_thread.is_alive():
-			_current_compose_thread.wait_to_finish()
-		_current_compose_thread = null
+		return Image.new()
 
 	if show_dialog:
 		progress_window.popup_centered()
 		progress_window_label.text = "Composing region image..."
 		progress_window_bar.value = 0
 
-	var layer_data: Array[Dictionary] = []
-	var layer_nodes = layers_container.get_children().filter(func(n): return n is GfxLayerV2)
-
-	for layer in layer_nodes:
-		if layer is GfxLayerV2 and layer.visible and layer.image and not layer.image.is_empty():
-			layer_data.append({
-				"image": layer.image,
-				"position": layer.position,
-				"rotation": layer.rotation,
-				"pivot_offset": layer.pivot_offset,
-				"size": layer.size
-			})
-
 	_current_compose_thread = Thread.new()
-	_current_compose_thread.start(_compose_image_region_thread_worker.bind(layer_data, region))
-
-	var img = await compose_finished # This signal currently emits _compose_result_image
+	_current_compose_thread.start(_compose_image_thread_worker.bind(GfxGraphicsPicture.collect(layers), region, _compose_revision))
+	var image: Image = await compose_finished
 	saved = true
-	return img
-
-func _compose_image_region_thread_worker(layer_data: Array[Dictionary], region: Rect2):
-	print("Starting compose region worker thread for region: %s" % region)
-	var result_image = _compose_final_image_worker_for_region(layer_data, region)
-	call_deferred("_on_compose_finished", result_image) # Use existing signal
-
-
-func _compose_final_image_worker_for_region(layer_data: Array[Dictionary], region: Rect2) -> Image:
-	if layer_data.is_empty() or region.size.x <= 0 or region.size.y <= 0:
-		return Image.new()
-
-	var width = int(region.size.x)
-	var height = int(region.size.y)
-	var output_image := Image.create(width, height, false, Image.FORMAT_RGBA8)
-	output_image.fill(Color(0, 0, 0, 0)) # Transparent background
-
-	# Estimate total pixels for progress reporting more accurately
-	# Only layers that potentially intersect the region will contribute significantly
-	var estimated_pixels_per_layer = width * height # Max possible contribution
-	var total_pixels = estimated_pixels_per_layer * layer_data.size()
-	var processed_pixels = 0
-	# Update progress every 1% or 1000 pixels, whichever is larger
-	var progress_update_interval: int = max(1000, int(total_pixels / 100.0))
-	if progress_update_interval == 0: progress_update_interval = 1 # Avoid division by zero
-
-	# Blend all layers onto the output image
-	for layer_idx in range(layer_data.size()):
-		var data = layer_data[layer_idx]
-		var layer_image = data.image
-		
-		if not layer_image or layer_image.is_empty():
-			processed_pixels += width * height # Assume full region skipped for progress
-			continue
-		
-		var rotation_rad = data.rotation
-		var pivot = data.pivot_offset
-		var layer_pos = data.position
-		
-		# Process each pixel in the output image space
-		for out_y in range(height):
-			for out_x in range(width):
-				# Get global position corresponding to output_image pixel
-				var global_pos = Vector2(out_x, out_y) + region.position
-				
-				# Convert to layer local space (accounting for rotation)
-				var local_pos = _global_to_layer_space_static(global_pos, layer_pos, rotation_rad, pivot)
-				
-				# Check if the point is within the layer's image
-				var img_x = int(local_pos.x)
-				var img_y = int(local_pos.y)
-				
-				if img_x >= 0 and img_x < layer_image.get_width() and img_y >= 0 and img_y < layer_image.get_height():
-					var src_color = layer_image.get_pixel(img_x, img_y)
-					
-					if src_color.a > 0.01: # Skip fully transparent pixels
-						var dst_color = output_image.get_pixel(out_x, out_y)
-						var blended = _blend_colors(dst_color, src_color)
-						output_image.set_pixel(out_x, out_y, blended)
-				
-				processed_pixels += 1
-				
-				if processed_pixels % progress_update_interval == 0:
-					var progress = float(processed_pixels) / float(total_pixels)
-					call_deferred("_emit_progress", progress)
-	
-	return output_image
+	return image
 
 
 ## Activate the export region tool (called from Editor.gd ExportAreaButton)

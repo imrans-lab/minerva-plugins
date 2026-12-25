@@ -313,7 +313,24 @@ func _add_stroke_point(event: InputEvent) -> void:
 		_update_visual_preview()
 		editor.queue_redraw()
 
+func discard_stroke() -> void:
+	drawing = false
+	_single_click = false
+	current_stroke_command = null
+	_stroke_buffer = null
+	_layer_backup = null
+	_stroke_dirty_rect = Rect2i()
+	if _gpu_renderer:
+		_gpu_renderer.cleanup()
+		_gpu_renderer = null
+	_using_gpu = false
+	_waiting_for_motion = false
+	_saw_motion = false
+
+
 func _end_stroke(event: InputEvent) -> void:
+	if not drawing:
+		return
 	# Handle single click - draw one dot
 	if _single_click:
 		# Clicks/taps with no motion: use full pressure for mouse, touch pressure if available

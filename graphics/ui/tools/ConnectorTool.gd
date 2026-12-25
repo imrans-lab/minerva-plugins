@@ -61,7 +61,7 @@ func _handle_mouse_down(event: InputEventMouseButton, pos: Vector2) -> bool:
 
 	# If clicking elsewhere while editing connector text, commit the edit
 	if _editing_connector != null:
-		_commit_connector_text()
+		commit_connector_text()
 
 	# First, check if clicking directly on an anchor point (precise mode)
 	var hit = _get_anchor_at_position(pos)
@@ -362,8 +362,8 @@ func _update_connector_text_edit_style() -> void:
 	_connector_text_edit.add_theme_color_override("caret_color", text_color)
 
 
-func _commit_connector_text() -> void:
-	if _editing_connector == null or _connector_text_edit == null:
+func commit_connector_text() -> void:
+	if not is_instance_valid(_editing_connector) or _connector_text_edit == null:
 		return
 
 	# Update the connector's text content
@@ -380,11 +380,17 @@ func _commit_connector_text() -> void:
 	if text_changed:
 		editor.mark_content_changed()
 
-	# Cleanup
-	_connector_text_edit.visible = false
-	_connector_text_edit.text = ""
+	cancel_connector_text()
+
+
+func cancel_connector_text(layer: GfxLayerV2 = null) -> void:
+	if layer != null and layer != _editing_connector:
+		return
+	if _connector_text_edit != null:
+		_connector_text_edit.visible = false
+		_connector_text_edit.text = ""
 	_editing_connector = null
 
 
 func _on_connector_text_submitted(_text: String) -> void:
-	_commit_connector_text()
+	commit_connector_text()

@@ -69,7 +69,7 @@ func _handle_mouse_down(event: InputEventMouseButton) -> bool:
 
 	# If clicking elsewhere while editing diagram shape text, commit the edit
 	if _editing_diagram_shape != null:
-		_commit_diagram_text()
+		commit_diagram_text()
 
 	# Check for segment handle click on selected connectors (for adjusting bends)
 	var segment_hit = _get_segment_at_position()
@@ -360,8 +360,8 @@ func _center_diagram_text_edit(layer: GfxLayerV2) -> void:
 		_diagram_text_edit.position = center_pos - edit_size / 2
 
 
-func _commit_diagram_text() -> void:
-	if _editing_diagram_shape == null or _diagram_text_edit == null:
+func commit_diagram_text() -> void:
+	if not is_instance_valid(_editing_diagram_shape) or _diagram_text_edit == null:
 		return
 
 	# Update the layer's text
@@ -370,14 +370,20 @@ func _commit_diagram_text() -> void:
 		_editing_diagram_shape.queue_redraw()
 		editor.mark_content_changed()
 
-	# Cleanup
-	_diagram_text_edit.visible = false
-	_diagram_text_edit.text = ""
+	cancel_diagram_text()
+
+
+func cancel_diagram_text(layer: GfxLayerV2 = null) -> void:
+	if layer != null and layer != _editing_diagram_shape:
+		return
+	if _diagram_text_edit != null:
+		_diagram_text_edit.visible = false
+		_diagram_text_edit.text = ""
 	_editing_diagram_shape = null
 
 
 func _on_diagram_text_submitted(_text: String) -> void:
-	_commit_diagram_text()
+	commit_diagram_text()
 
 
 ## Check if mouse is over an endpoint handle (source or target) on any selected connector
@@ -554,15 +560,6 @@ func _start_segment_drag(connector: GfxLayerV2, segment_index: int, is_horizonta
 	_segment_index = segment_index
 	_segment_is_horizontal = is_horizontal
 
-	# Initialize manual waypoints if this is the first edit
-	if connector.connector_manual_waypoints.size() == 0:
-		# Copy current auto-calculated path (excluding source/target endpoints)
-		var path = connector.get_connector_path()
-		var manual: PackedVector2Array = []
-		for i in range(1, path.size() - 1):
-			manual.append(path[i])
-		connector.connector_manual_waypoints = manual
-
 	if is_horizontal:
 		editor.set_custom_cursor(null, Input.CURSOR_VSIZE)
 	else:
@@ -585,17 +582,13 @@ func _move_segment(delta: Vector2) -> void:
 	if constrained_delta == Vector2.ZERO:
 		return
 
-	var manual = _segment_connector.connector_manual_waypoints
-	#var path = _segment_connector.get_connector_path()
+	var manual := _segment_connector.connector_manual_waypoints
+	if manual.is_empty():
+		var path := _segment_connector.get_connector_path()
+		for index: int in range(1, path.size() - 1):
+			manual.append(path[index])
 
-	# Segment i connects path[i] to path[i+1]
-	# Manual waypoints are the middle points: path[1] to path[size-2]
-	# So manual[j] = path[j+1], meaning path index = manual index + 1
-
-	# For segment i:
-	#   start = path[i], end = path[i+1]
-	#   If i > 0, start is manual[i-1]
-	#   If i+1 < path.size()-1, end is manual[i]
+	# Manual waypoints omit the two endpoints.
 
 	var wp_start_idx = _segment_index - 1  # Index in manual waypoints for segment start
 	var wp_end_idx = _segment_index        # Index in manual waypoints for segment end
@@ -616,9 +609,6 @@ func _move_segment(delta: Vector2) -> void:
 
 ## Finish segment drag
 func _finish_segment_drag() -> void:
-	if _segment_connector:
-		_segment_connector._update_connector_bounds()
-
 	_dragging_segment = false
 	_segment_connector = null
 	_segment_index = -1

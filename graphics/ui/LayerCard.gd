@@ -100,7 +100,7 @@ func _draw() -> void:
 	if not is_node_ready():
 		await ready
 
-	name_line_edit.text = layer.name
+	name_line_edit.text = layer.layer_title
 	_update_preview_texture()
 
 
@@ -210,14 +210,19 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 	
 	if layer.type == GfxLayerV2.Type.IMAGE or layer.type == GfxLayerV2.Type.DRAWING:
 		if data.layer.type == GfxLayerV2.Type.MASK:
-			self.set_meta("linked_mask_layercard", data)
-			layer.set_meta("linked_mask_layer", data.layer)
-			layer_card.tooltip_text = "Linked Mask: " + data.layer.name
+			link_mask(data)
+			editor.mark_content_changed()
 			return
 	if at_position.y < size.y / 2:
 		data.reorder.emit(get_index())
 	else:
 		data.reorder.emit(get_index()+1)
+
+func link_mask(mask_card: GfxLayerCard) -> void:
+	set_meta("linked_mask_layercard", mask_card)
+	layer.set_meta("linked_mask_layer", mask_card.layer)
+	layer_card.tooltip_text = "Linked Mask: " + mask_card.layer.layer_title
+
 
 
 func _on_visibility_check_button_toggled(toggled_on: bool) -> void:
@@ -274,7 +279,7 @@ func _on_context_menu_id_pressed(id: int) -> void:
 		ContextMenuItem.REMOVE:
 			delete_layer()
 		ContextMenuItem.MERGE:
-			editor.merge_layers(editor.selected_layers.duplicate())
+			editor.merge_selected_picture_layers()
 		ContextMenuItem.SAVE_PNG:
 			_on_save_button_pressed()
 		ContextMenuItem.SEND_NOTE_NEW:
@@ -282,7 +287,7 @@ func _on_context_menu_id_pressed(id: int) -> void:
 
 
 func _on_context_menu_about_to_popup() -> void:
-	context_menu.set_item_disabled(ContextMenuItem.MERGE, editor.selected_layers.size() < 2)
+	context_menu.set_item_disabled(ContextMenuItem.MERGE, editor.selected_picture_layers().size() < 2)
 	context_menu.set_item_disabled(ContextMenuItem.REMOVE, layer.locked)
 
 
@@ -292,12 +297,11 @@ func _on_name_text_submitted(_new_text: String) -> void:
 
 func _on_name_focus_exited() -> void:
 	if not is_instance_valid(layer): return
-	var previous_name := layer.name
-	layer.name = name_line_edit.text
+	var previous_name := layer.layer_title
+	layer.layer_title = name_line_edit.text
 
-	# godot will change the name is already taken and append a number to it, so update the line edit
-	name_line_edit.text = layer.name
-	if layer.name != previous_name:
+	name_line_edit.text = layer.layer_title
+	if layer.layer_title != previous_name:
 		editor.mark_content_changed()
 
 
@@ -339,7 +343,7 @@ func _on_save_button_pressed() -> void:
 	fd.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	fd.access = FileDialog.ACCESS_FILESYSTEM
 	fd.add_filter("*.png", "PNG Image")
-	fd.current_file = layer.name + ".png"
+	fd.current_file = layer.layer_title + ".png"
 
 	editor.add_child(fd)
 	fd.popup_centered(Vector2i(800, 600))
@@ -387,8 +391,8 @@ func _push_layer_to_note(force_new: bool) -> void:
 
 ## A note title for this layer — its name, falling back to a generic label.
 func _note_title() -> String:
-	if layer and not String(layer.name).is_empty():
-		return String(layer.name)
+	if layer and not layer.layer_title.is_empty():
+		return layer.layer_title
 	return "Layer"
 
 

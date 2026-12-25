@@ -2,86 +2,122 @@ extends RefCounted
 const GfxCloudControl = preload("CloudControl.gd")
 const GfxGraphicsEditorV2 = preload("GraphicsEditorV2.gd")
 const GfxLayerV2 = preload("LayerV2.gd")
-## Applies saved graphics data once the editor and its canvas have entered the scene tree.
+const LEGACY_ENUM_FIELDS := {
+	GfxLayerV2.Type.SPEECH_BUBBLE: {"speech_bubble_type": GfxCloudControl.Type},
+	GfxLayerV2.Type.DIAGRAM_SHAPE: {"diagram_shape_type": GfxLayerV2.DiagramShapeType},
+	GfxLayerV2.Type.DIAGRAM_CONNECTOR: {
+		"connector_source_anchor": GfxLayerV2.AnchorPoint,
+		"connector_target_anchor": GfxLayerV2.AnchorPoint,
+		"connector_arrow_head": GfxLayerV2.ArrowHeadType,
+		"connector_routing": GfxLayerV2.ConnectorRouting,
+	},
+}
 
 
-static func apply(graphics: GfxGraphicsEditorV2, saved_content: Variant) -> bool:
+## Reads both unversioned formats using the built-in editor's per-record rules.
+static func read_legacy(saved_content: Variant) -> Dictionary:
 	var content: Dictionary
 	if saved_content is Dictionary:
+		for key: String in ["version", "canvas_size", "selected_layers", "preview_png", "retained_legacy_source"]:
+			if saved_content.has(key):
+				return {}
 		content = saved_content
 	elif saved_content is Array:
 		content = {"layers": saved_content}
 
 	var saved_layers: Variant = content.get("layers")
 	if not saved_layers is Array:
-		return false
+		return {}
 
-	var records: Array = saved_layers
-	graphics.canvas_size = Vector2i(
-		int(_number(content, "canvas_size_x", 1000)),
-		int(_number(content, "canvas_size_y", 1000))
-	)
-	var saved_selection: Variant = content.get("selected_layer_names", [])
-	var selected_names: Array = saved_selection if saved_selection is Array else []
-	var issues := PackedStringArray()
-	var unreadable: bool = false
-	var by_name: Dictionary[String, GfxLayerV2] = {}
-	var connector_records: Dictionary[GfxLayerV2, Dictionary] = {}
-	for i: int in range(records.size()):
-		var entry: Variant = records[i]
+	var records: Array[Dictionary] = []
+	var skipped: int = 0
+	var damaged: bool = false
+	var dimensions := Vector2i(1000, 1000)
+	var axes: Array[String] = ["canvas_size_x", "canvas_size_y"]
+	for axis: int in range(axes.size()):
+		var key := axes[axis]
+		if content.has(key):
+			var value := _number(content, key, NAN)
+			if is_finite(value) and value >= 1.0 and value < 2147483648.0:
+				dimensions[axis] = int(value)
+			else:
+				damaged = true
+
+	for entry: Variant in saved_layers:
 		if not entry is Dictionary:
-			unreadable = true
+			skipped += 1
 			continue
-		var record: Dictionary = entry
-		var layer_name: String = str(record.get("name", "Layer"))
+		var record: Dictionary = entry.duplicate()
 		var default_type: float = NAN if record.has("type") else float(GfxLayerV2.Type.DRAWING)
-		var raw_type: float = _number(record, "type", default_type)
+		var raw_type := _number(record, "type", default_type)
 		if not is_finite(raw_type) or raw_type != floorf(raw_type) or int(raw_type) not in GfxLayerV2.Type.values():
-			unreadable = true
+			skipped += 1
 			continue
 		var layer_type := int(raw_type) as GfxLayerV2.Type
+		var enum_fields: Dictionary = LEGACY_ENUM_FIELDS.get(layer_type, {})
+		for field: String in enum_fields:
+			if record.has(field):
+				var value := _number(record, field, NAN)
+				if not is_finite(value) or int(value) not in enum_fields[field].values():
+					record.erase(field)
+					damaged = true
+		var image := read_png(record.get("layer_img"))
+		if image == null and requires_raster(layer_type):
+			skipped += 1
+			continue
+		var original := read_png(record.get("base_img"))
+		if (image == null and record.has("layer_img")) or (original == null and record.has("base_img")):
+			damaged = true
+		records.append({"record": record, "type": layer_type, "image": image, "base": original})
 
-		var image: Image = _read_png(record.get("layer_img"))
-		var raster: bool = layer_type in [GfxLayerV2.Type.IMAGE, GfxLayerV2.Type.DRAWING, GfxLayerV2.Type.MASK, GfxLayerV2.Type.CONTROL]
-		if image == null and (raster or record.has("layer_img")):
-			unreadable = true
-			if raster:
-				continue
-		var original: Image = _read_png(record.get("base_img"))
-		if original == null and record.has("base_img"):
-			unreadable = true
+	if records.is_empty() and skipped > 0:
+		return {}
+	return {"content": content, "canvas_size": dimensions, "records": records, "skipped": skipped, "damaged": damaged}
 
-		var layer: GfxLayerV2 = _create_layer(record, layer_name, layer_type)
+
+static func apply_legacy(graphics: GfxGraphicsEditorV2, decoded: Dictionary) -> void:
+	var content: Dictionary = decoded["content"]
+	graphics.canvas_size = decoded["canvas_size"]
+	var saved_selection: Variant = content.get("selected_layer_names", [])
+	var selected_names: Array = saved_selection if saved_selection is Array else []
+	var by_name: Dictionary[String, GfxLayerV2] = {}
+	var connector_records: Dictionary[GfxLayerV2, Dictionary] = {}
+	for entry: Dictionary in decoded["records"]:
+		var record: Dictionary = entry["record"]
+		var layer_name := str(record.get("name", "Layer"))
+		var layer_type: GfxLayerV2.Type = entry["type"]
+		var layer := _create_layer(record, layer_name, layer_type)
 		layer.locked = _flag(record, "locked", false)
-		var select_layer: bool = selected_names.has(layer_name)
-		match layer.type:
-			GfxLayerV2.Type.MASK:
-				graphics.add_mask_layer(layer, select_layer)
-			GfxLayerV2.Type.CONTROL:
-				graphics.add_control_layer(layer, select_layer)
-			_:
-				graphics.add_layer(layer, select_layer)
+		attach_layer(graphics, layer, selected_names.has(layer_name))
+		layer.layer_title = str(layer.name)
 
-		# The scene and layer card can set geometry and outline during attachment.
-		_apply_geometry(layer, record, image)
-		layer.restore_project_image(image, original)
+		_apply_geometry(layer, record, entry["image"])
+		layer.restore_project_image(entry["image"], entry["base"])
 		by_name[layer_name] = layer
 		if layer.type == GfxLayerV2.Type.DIAGRAM_CONNECTOR:
 			connector_records[layer] = record
 
 	for layer: GfxLayerV2 in connector_records:
 		var record: Dictionary = connector_records[layer]
-		var source_name: String = str(record.get("connector_source_layer_name", ""))
-		var target_name: String = str(record.get("connector_target_layer_name", ""))
-		var source: GfxLayerV2 = by_name.get(source_name)
-		var target: GfxLayerV2 = by_name.get(target_name)
+		var source: GfxLayerV2 = by_name.get(str(record.get("connector_source_layer_name", "")))
+		var target: GfxLayerV2 = by_name.get(str(record.get("connector_target_layer_name", "")))
 		layer.connect_shape_layers(source, target)
 		if source == null or target == null:
-			issues.append("A saved diagram connector could not find both layers.")
+			graphics.notify("A saved diagram connector could not find both layers.", "warning")
 
-	if not unreadable and not issues.is_empty():
-		_show_issues(graphics, issues)
-	return not unreadable
+
+static func attach_layer(graphics: GfxGraphicsEditorV2, layer: GfxLayerV2, selected: bool) -> void:
+	match layer.type:
+		GfxLayerV2.Type.MASK:
+			graphics.add_mask_layer(layer, selected)
+		GfxLayerV2.Type.CONTROL:
+			graphics.add_control_layer(layer, selected)
+		_:
+			graphics.add_layer(layer, selected)
+
+
+static func requires_raster(layer_type: GfxLayerV2.Type) -> bool:
+	return layer_type in [GfxLayerV2.Type.IMAGE, GfxLayerV2.Type.DRAWING, GfxLayerV2.Type.MASK, GfxLayerV2.Type.CONTROL]
 
 
 static func _create_layer(record: Dictionary, layer_name: String, layer_type: GfxLayerV2.Type) -> GfxLayerV2:
@@ -155,14 +191,17 @@ static func _apply_geometry(layer: GfxLayerV2, record: Dictionary, image: Image)
 	layer.queue_redraw()
 
 
-static func _read_png(encoded: Variant) -> Image:
+static func read_png(encoded: Variant) -> Image:
 	if not encoded is String:
 		return null
 	var pixels: String = encoded
-	if pixels.is_empty():
+	if not pixels.begins_with("iVBORw0KGgo"):
+		return null
+	var buffer := Marshalls.base64_to_raw(pixels)
+	if buffer.is_empty():
 		return null
 	var image := Image.new()
-	return image if image.load_png_from_buffer(Marshalls.base64_to_raw(pixels)) == OK else null
+	return image if image.load_png_from_buffer(buffer) == OK and not image.is_empty() else null
 
 
 static func _number(record: Dictionary, key: String, fallback: float) -> float:
@@ -192,12 +231,3 @@ static func _read_color(record: Dictionary, key: String, fallback: Color) -> Col
 		_number(record, key + "_b", fallback.b),
 		_number(record, key + "_a", fallback.a)
 	)
-
-
-static func _show_issues(graphics: GfxGraphicsEditorV2, issues: PackedStringArray) -> void:
-	var message := Label.new()
-	message.text = "Graphics restore: " + " ".join(issues)
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var container: Node = graphics.get_parent()
-	container.add_child(message)
-	container.move_child(message, graphics.get_index())

@@ -2,6 +2,9 @@
 const GfxLayerV2 = preload("LayerV2.gd")
 # Base command class
 class Command extends RefCounted:
+	func get_target_layer() -> GfxLayerV2:
+		return null
+
 	func execute() -> void:
 		pass
 	

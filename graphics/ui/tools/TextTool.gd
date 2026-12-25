@@ -54,7 +54,7 @@ func handle_input_event(event: InputEvent) -> bool:
 	# Handle Escape to cancel editing
 	if event is InputEventKey and event.keycode == KEY_ESCAPE and event.is_pressed():
 		if _is_editing:
-			_cancel_editing()
+			cancel_editing()
 			return true
 
 	if !editor.layers_container.get_rect().has_point(canvas_local_mouse_pos):
@@ -165,8 +165,8 @@ func _commit_text() -> void:
 		var stroke_width = int(stroke_width_slider.value) if stroke_width_slider else 2
 
 		_editing_layer.set_text_properties(text, font, font_size, fill_color, stroke_color, stroke_width)
-		_editing_layer.name = "Text: " + text.left(20)
-		_editing_layer.visible = true  # Restore visibility
+		_editing_layer.layer_title = "Text: " + text.left(20)
+		_editing_layer.inline_text_editing = false
 		_editing_layer = null
 		editor.mark_content_changed()
 	else:
@@ -174,15 +174,28 @@ func _commit_text() -> void:
 		_create_text_layer(text)
 
 
-func _cancel_editing() -> void:
+func cancel_editing() -> void:
 	if _inline_edit:
 		_inline_edit.visible = false
 		_inline_edit.text = ""
 	_is_editing = false
-	# Restore visibility of layer being edited
-	if _editing_layer:
-		_editing_layer.visible = true
-		_editing_layer = null
+	if is_instance_valid(_editing_layer):
+		_editing_layer.inline_text_editing = false
+	_editing_layer = null
+
+
+func cancel_editing_layer(layer: GfxLayerV2) -> void:
+	if _editing_layer == layer:
+		cancel_editing()
+
+
+func commit_for_project_save() -> void:
+	if not _is_editing or _inline_edit == null:
+		return
+	if _inline_edit.text.strip_edges().is_empty():
+		cancel_editing()
+	else:
+		_commit_text()
 
 
 ## Find a TEXT layer at the given position (in layers_container local coords)
@@ -202,17 +215,15 @@ func _get_text_layer_at_position(pos: Vector2) -> GfxLayerV2:
 
 ## Start editing an existing TEXT layer
 func _edit_existing_layer(layer: GfxLayerV2) -> void:
-	# Cancel any current editing first (from the single-click before double-click)
-	if _is_editing and _inline_edit:
-		_inline_edit.visible = false
-		_inline_edit.text = ""
-		_is_editing = false
-
+	cancel_editing()
 	_editing_layer = layer
 	# Position at the layer's top-left (where text starts with padding)
 	_placement_position = layer.position
 
-	# Pre-populate options from layer
+	# Pre-populate options from layer.
+	if font_option_button:
+		var path := layer.text_font.resource_path if layer.text_font != null else ""
+		font_option_button.select(FONTS.find(path))
 	if font_size_spin_box:
 		font_size_spin_box.value = layer.text_font_size
 	if fill_color_picker:
@@ -224,8 +235,7 @@ func _edit_existing_layer(layer: GfxLayerV2) -> void:
 
 	_start_inline_edit()
 	_inline_edit.text = layer.text_content
-	# Hide the original layer while editing so we don't see double text
-	layer.visible = false
+	layer.inline_text_editing = true
 
 
 func _create_text_layer(text: String) -> void:
@@ -240,20 +250,9 @@ func _create_text_layer(text: String) -> void:
 	var layer = GfxLayerV2.create_text_layer("Text: " + text.left(20), text, font,
 										  font_size, fill_color, stroke_color, stroke_width)
 
-	# Calculate size BEFORE adding to tree
-	var padding = stroke_width + 4
-	var handle_space = 14.0  # Space for underline handle
-	var text_size = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var layer_size = text_size + Vector2(padding * 2, padding * 2 + handle_space)
-
-	# Add to editor first (this triggers _ready which sets anchors)
+	var layer_size: Vector2 = layer.size
 	editor.add_layer(layer)
-
-	# Wait for tree to be ready
-	await editor.get_tree().process_frame
-
-	# Now set position and size AFTER _ready() has run
-	layer.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	# Adding the layer has already run _ready(). Project Save can capture it now.
 	layer.size = layer_size
 	layer.position = _placement_position
 	layer.pivot_offset = layer_size / 2
@@ -264,4 +263,6 @@ func _get_selected_font() -> Font:
 	var idx = font_option_button.selected if font_option_button else 0
 	if idx >= 0 and idx < FONTS.size():
 		return load(FONTS[idx])
+	if is_instance_valid(_editing_layer) and _editing_layer.text_font != null:
+		return _editing_layer.text_font
 	return ThemeDB.fallback_font

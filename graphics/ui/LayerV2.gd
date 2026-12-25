@@ -80,6 +80,7 @@ var image_zoom_factor: float:
 
 
 var type: Type
+@export_storage var layer_title: String
 
 # Unscaled image that will be used to create scaled versions of the image
 var base_image: Image = null
@@ -136,8 +137,7 @@ var mask_color: Color = Color.WHITE
 var mask_color_name: String = "blue"
 
 ## UUID of the Note this layer has been pushed to, for update-in-place re-pushes.
-## Session-scoped (not serialized into the project): empty until the layer is
-## first sent to a note. Cleared implicitly when the linked note no longer exists.
+## Empty until the layer is first sent to a note.
 var linked_note_uuid: String = ""
 
 # Control layer properties
@@ -146,6 +146,10 @@ var control_strength: float = 1.0
 
 # Text layer properties
 var text_content: String = ""
+var inline_text_editing: bool = false:
+	set(value):
+		inline_text_editing = value
+		queue_redraw()
 var text_font: Font = null
 var text_font_size: int = 48
 var text_fill_color: Color = Color.BLACK
@@ -226,6 +230,7 @@ static func create_speech_bubble_layer(name_: String, type_: GfxCloudControl.Typ
 	
 	layer.speech_bubble = GfxCloudControl.create(type_)
 
+	layer.layer_title = name_
 	layer.name = name_
 	layer.type = Type.SPEECH_BUBBLE
 
@@ -261,6 +266,7 @@ static func create_text_layer(name_: String, text: String, font: Font,
 							  stroke_color: Color, stroke_width: int) -> GfxLayerV2:
 	var layer: GfxLayerV2 = _scene.instantiate()
 
+	layer.layer_title = name_
 	layer.name = name_
 	layer.type = Type.TEXT
 	layer.text_content = text
@@ -285,6 +291,7 @@ static func create_diagram_shape(name_: String, shape_type: DiagramShapeType,
 								  stroke_width: int = 2) -> GfxLayerV2:
 	var layer: GfxLayerV2 = _scene.instantiate()
 
+	layer.layer_title = name_
 	layer.name = name_
 	layer.type = Type.DIAGRAM_SHAPE
 	layer.diagram_shape_type = shape_type
@@ -323,6 +330,7 @@ static func create_diagram_connector(name_: String, source_layer: GfxLayerV2,
 
 static func create_connector_layer(name_: String) -> GfxLayerV2:
 	var layer: GfxLayerV2 = _scene.instantiate()
+	layer.layer_title = name_
 	layer.name = name_
 	layer.type = Type.DIAGRAM_CONNECTOR
 	layer.connector_text_font = ThemeDB.get_fallback_font()
@@ -345,6 +353,7 @@ func connect_shape_layers(source_layer: GfxLayerV2, target_layer: GfxLayerV2) ->
 
 static func create_raster_layer(name_: String, type_: Type) -> GfxLayerV2:
 	var layer: GfxLayerV2 = _scene.instantiate()
+	layer.layer_title = name_
 	layer.name = name_
 	layer.type = type_
 	return layer
@@ -370,11 +379,25 @@ func _draw() -> void:
 		Type.CONTROL:
 			_update_texture_from_image()
 		Type.TEXT:
-			_draw_text_layer()
+			if not inline_text_editing:
+				_paint_text(get_canvas_item())
+				if not text_content.is_empty() and text_font != null:
+					_draw_text_underline_handle()
+					if transform_rect_visible:
+						_draw_transform_handles()
 		Type.DIAGRAM_SHAPE:
-			_draw_diagram_shape()
+			_paint_shape(get_canvas_item())
+			_draw_anchor_points()
+			if transform_rect_visible:
+				_draw_transform_handles()
+			elif outline_visible:
+				draw_rect(Rect2(Vector2.ZERO, size), outline_color, false)
 		Type.DIAGRAM_CONNECTOR:
-			_draw_diagram_connector()
+			_paint_connector(get_canvas_item())
+			if transform_rect_visible:
+				var path := _connector_local_path()
+				if path.size() >= 2:
+					_draw_waypoint_handles(path)
 
 
 ## Update texture from image, reusing existing ImageTexture if possible
@@ -399,29 +422,62 @@ func _refresh_image_texture() -> void:
 
 
 
-## Draw text layer content using draw_string
-func _draw_text_layer() -> void:
+## Bounds in layer coordinates, including committed marks that extend beyond the layer handles.
+func picture_bounds() -> Rect2:
+	var bounds := Rect2(Vector2.ZERO, size)
+	match type:
+		Type.TEXT:
+			if text_content.is_empty() or text_font == null:
+				return Rect2()
+			var text_size := text_font.get_string_size(text_content, HORIZONTAL_ALIGNMENT_LEFT, -1, text_font_size)
+			var padding := text_stroke_width + 4
+			return Rect2(Vector2.ZERO, text_size + Vector2.ONE * (padding * 2))
+		Type.DIAGRAM_SHAPE:
+			if not diagram_text_content.is_empty() and diagram_text_font:
+				var text_width := diagram_text_font.get_string_size(diagram_text_content, HORIZONTAL_ALIGNMENT_LEFT, -1, diagram_text_font_size).x
+				var label_size := Vector2(text_width + diagram_text_font_size, diagram_text_font_size * 2)
+				bounds = bounds.merge(Rect2((size - label_size) / 2, label_size))
+			return bounds
+		Type.DIAGRAM_CONNECTOR:
+			var path := _connector_local_path()
+			if path.size() < 2:
+				return Rect2()
+			bounds = Rect2(path[0], Vector2.ZERO)
+			for point: Vector2 in path:
+				bounds = bounds.expand(point)
+			bounds = bounds.grow(maxf(connector_line_width / 2.0, 12.0))
+			if not connector_text_content.is_empty() and connector_text_font:
+				var label_size := connector_text_font.get_string_size(connector_text_content, HORIZONTAL_ALIGNMENT_LEFT, -1, connector_text_font_size)
+				label_size += Vector2(8, 4)
+				bounds = bounds.merge(Rect2(_get_path_midpoint(path) - label_size / 2, label_size))
+			return bounds
+		Type.SPEECH_BUBBLE:
+			return speech_bubble.picture_bounds()
+	return bounds
+
+
+func paint_picture(item: RID) -> void:
+	match type:
+		Type.TEXT:
+			_paint_text(item)
+		Type.DIAGRAM_SHAPE:
+			_paint_shape(item)
+		Type.DIAGRAM_CONNECTOR:
+			_paint_connector(item)
+		Type.SPEECH_BUBBLE:
+			speech_bubble.paint_picture(item)
+
+
+func _paint_text(item: RID) -> void:
 	if text_content.is_empty() or text_font == null:
 		return
-
-	var padding = text_stroke_width + 4
-	var pos = Vector2(padding, padding + text_font.get_ascent(text_font_size))
-
-	# Draw stroke (outline) first
+	var padding := text_stroke_width + 4
+	var origin := Vector2(padding, padding + text_font.get_ascent(text_font_size))
 	if text_stroke_width > 0:
-		draw_string_outline(text_font, pos, text_content, HORIZONTAL_ALIGNMENT_LEFT,
-						   -1, text_font_size, text_stroke_width, text_stroke_color)
-
-	# Draw fill on top
-	draw_string(text_font, pos, text_content, HORIZONTAL_ALIGNMENT_LEFT,
-				-1, text_font_size, text_fill_color)
-
-	# Always draw underline handle for TEXT layers (used for dragging)
-	_draw_text_underline_handle()
-
-	# Draw transform handles if visible
-	if transform_rect_visible:
-		_draw_transform_handles()
+		text_font.draw_string_outline(
+			item, origin, text_content, HORIZONTAL_ALIGNMENT_LEFT, -1, text_font_size, text_stroke_width, text_stroke_color
+		)
+	text_font.draw_string(item, origin, text_content, HORIZONTAL_ALIGNMENT_LEFT, -1, text_font_size, text_fill_color)
 
 
 ## Draw an underline handle beneath text (used for dragging)
@@ -493,44 +549,41 @@ func set_text_properties(text: String, font: Font = null, font_size: int = -1,
 
 
 ## Draw diagram shape layer
-func _draw_diagram_shape() -> void:
-	var rect = Rect2(Vector2.ZERO, size)
-
+func _paint_shape(item: RID) -> void:
+	var rect := Rect2(Vector2.ZERO, size)
 	match diagram_shape_type:
 		DiagramShapeType.RECTANGLE:
-			_draw_diagram_rectangle(rect)
+			_paint_diagram_rectangle(item, rect)
 		DiagramShapeType.ELLIPSE:
-			_draw_diagram_ellipse(rect)
+			_paint_diagram_ellipse(item, rect)
 		DiagramShapeType.DIAMOND:
-			_draw_diagram_diamond(rect)
-
-	# Draw centered text if present
+			_paint_diagram_diamond(item, rect)
 	if not diagram_text_content.is_empty() and diagram_text_font:
-		_draw_diagram_centered_text(rect)
-
-	# Always draw anchor points on diagram shapes for connector tool
-	_draw_anchor_points()
-
-	# Draw transform handles when selected
-	if transform_rect_visible:
-		_draw_transform_handles()
-	elif outline_visible:
-		# Draw outline when not in transform mode
-		draw_rect(rect, outline_color, false)
+		_paint_diagram_centered_text(item, rect)
 
 
-func _draw_diagram_rectangle(rect: Rect2) -> void:
+func _paint_diagram_rectangle(item: RID, rect: Rect2) -> void:
 	# Inset by half stroke width so stroke stays inside bounds
 	var inset = diagram_stroke_width / 2.0
 	var draw_rect_ = rect.grow(-inset)
 
 	if diagram_fill_color.a > 0:
-		draw_rect(draw_rect_, diagram_fill_color, true)
+		RenderingServer.canvas_item_add_rect(item, draw_rect_, diagram_fill_color)
 	if diagram_stroke_width > 0 and diagram_stroke_color.a > 0:
-		draw_rect(draw_rect_, diagram_stroke_color, false, diagram_stroke_width)
+		var half_width := diagram_stroke_width / 2.0
+		var outer: Rect2 = draw_rect_.grow(half_width)
+		var inner: Rect2 = draw_rect_.grow(-half_width)
+		var strips: Array[Rect2] = [
+			Rect2(outer.position, Vector2(outer.size.x, diagram_stroke_width)),
+			Rect2(Vector2(outer.position.x, inner.end.y), Vector2(outer.size.x, diagram_stroke_width)),
+			Rect2(Vector2(outer.position.x, inner.position.y), Vector2(diagram_stroke_width, inner.size.y)),
+			Rect2(Vector2(inner.end.x, inner.position.y), Vector2(diagram_stroke_width, inner.size.y)),
+		]
+		for strip: Rect2 in strips:
+			RenderingServer.canvas_item_add_rect(item, strip, diagram_stroke_color)
 
 
-func _draw_diagram_ellipse(rect: Rect2) -> void:
+func _paint_diagram_ellipse(item: RID, rect: Rect2) -> void:
 	var center = rect.size / 2
 	var radius = rect.size / 2 - Vector2(diagram_stroke_width / 2.0, diagram_stroke_width / 2.0)
 
@@ -544,12 +597,12 @@ func _draw_diagram_ellipse(rect: Rect2) -> void:
 		points.append(point)
 
 	if diagram_fill_color.a > 0:
-		draw_colored_polygon(points, diagram_fill_color)
+		RenderingServer.canvas_item_add_polygon(item, points, PackedColorArray([diagram_fill_color]))
 	if diagram_stroke_width > 0 and diagram_stroke_color.a > 0:
-		draw_polyline(points, diagram_stroke_color, diagram_stroke_width)
+		RenderingServer.canvas_item_add_polyline(item, points, PackedColorArray([diagram_stroke_color]), diagram_stroke_width)
 
 
-func _draw_diagram_diamond(rect: Rect2) -> void:
+func _paint_diagram_diamond(item: RID, rect: Rect2) -> void:
 	var inset = diagram_stroke_width / 2.0
 	var points = PackedVector2Array([
 		Vector2(rect.size.x / 2, inset),                    # Top
@@ -559,15 +612,15 @@ func _draw_diagram_diamond(rect: Rect2) -> void:
 	])
 
 	if diagram_fill_color.a > 0:
-		draw_colored_polygon(points, diagram_fill_color)
+		RenderingServer.canvas_item_add_polygon(item, points, PackedColorArray([diagram_fill_color]))
 	if diagram_stroke_width > 0 and diagram_stroke_color.a > 0:
 		# Close the polyline by adding the first point again
 		var closed_points = points.duplicate()
 		closed_points.append(points[0])
-		draw_polyline(closed_points, diagram_stroke_color, diagram_stroke_width)
+		RenderingServer.canvas_item_add_polyline(item, closed_points, PackedColorArray([diagram_stroke_color]), diagram_stroke_width)
 
 
-func _draw_diagram_centered_text(rect: Rect2) -> void:
+func _paint_diagram_centered_text(item: RID, rect: Rect2) -> void:
 	if not diagram_text_font:
 		return
 
@@ -588,19 +641,19 @@ func _draw_diagram_centered_text(rect: Rect2) -> void:
 		(rect.size.y + draw_font.get_ascent(diagram_text_font_size)) / 2
 	)
 
-	draw_string(draw_font, text_pos, diagram_text_content, HORIZONTAL_ALIGNMENT_LEFT,
+	draw_font.draw_string(item, text_pos, diagram_text_content, HORIZONTAL_ALIGNMENT_LEFT,
 				-1, diagram_text_font_size, diagram_text_color)
 
 	# Draw underline
 	if diagram_text_underline:
 		var underline_y = text_pos.y + draw_font.get_descent(diagram_text_font_size) * 0.5
-		draw_line(Vector2(text_pos.x, underline_y), Vector2(text_pos.x + text_size.x, underline_y),
+		RenderingServer.canvas_item_add_line(item, Vector2(text_pos.x, underline_y), Vector2(text_pos.x + text_size.x, underline_y),
 				  diagram_text_color, 1.0)
 
 	# Draw strikethrough
 	if diagram_text_strikethrough:
 		var strike_y = text_pos.y - draw_font.get_ascent(diagram_text_font_size) * 0.3
-		draw_line(Vector2(text_pos.x, strike_y), Vector2(text_pos.x + text_size.x, strike_y),
+		RenderingServer.canvas_item_add_line(item, Vector2(text_pos.x, strike_y), Vector2(text_pos.x + text_size.x, strike_y),
 				  diagram_text_color, 1.0)
 
 
@@ -772,59 +825,24 @@ func _draw_anchor_points() -> void:
 
 
 ## Draw diagram connector layer
-func _draw_diagram_connector() -> void:
-	var source = _source_layer_ref.get_ref() if _source_layer_ref else null
-	var target = _target_layer_ref.get_ref() if _target_layer_ref else null
+func _connector_local_path() -> PackedVector2Array:
+	var path := get_connector_path()
+	for index: int in range(path.size()):
+		path[index] -= position
+	return path
 
-	if not source or not target:
+
+func _paint_connector(item: RID) -> void:
+	var path := _connector_local_path()
+	if path.size() < 2:
 		return
-
-	# Get anchor positions in layers_container local space
-	var source_pos = source.position + source.get_anchor_position(connector_source_anchor)
-	var target_pos = target.position + target.get_anchor_position(connector_target_anchor)
-
-	# Convert to this layer's local space (subtract our position)
-	var source_local = source_pos - position
-	var target_local = target_pos - position
-
-	# Get the path to draw (manual waypoints or auto-calculated)
-	var path = get_connector_path()
-
-	# Convert path to local space
-	var local_path: PackedVector2Array = []
-	for point in path:
-		local_path.append(point - position)
-
-	if local_path.size() >= 2:
-		# Draw polyline
-		draw_polyline(local_path, connector_line_color, connector_line_width)
-
-		# Draw arrow head at target (using last segment direction)
-		if connector_arrow_head == ArrowHeadType.SINGLE or connector_arrow_head == ArrowHeadType.DOUBLE:
-			var last_idx = local_path.size() - 1
-			_draw_arrow_head(local_path[last_idx], local_path[last_idx - 1])
-		if connector_arrow_head == ArrowHeadType.DOUBLE:
-			_draw_arrow_head(local_path[0], local_path[1])
-
-		# Draw text at path midpoint
-		if not connector_text_content.is_empty() and connector_text_font:
-			var mid_point = _get_path_midpoint(local_path)
-			_draw_connector_text_at(mid_point)
-
-		# Draw waypoint handles when selected
-		if transform_rect_visible:
-			_draw_waypoint_handles(local_path)
-	elif connector_routing == ConnectorRouting.STRAIGHT or local_path.size() < 2:
-		# Fallback to straight line
-		draw_line(source_local, target_local, connector_line_color, connector_line_width)
-
-		if connector_arrow_head == ArrowHeadType.SINGLE or connector_arrow_head == ArrowHeadType.DOUBLE:
-			_draw_arrow_head(target_local, source_local)
-		if connector_arrow_head == ArrowHeadType.DOUBLE:
-			_draw_arrow_head(source_local, target_local)
-
-		if not connector_text_content.is_empty() and connector_text_font:
-			_draw_connector_text(source_local, target_local)
+	RenderingServer.canvas_item_add_polyline(item, path, PackedColorArray([connector_line_color]), connector_line_width)
+	if connector_arrow_head in [ArrowHeadType.SINGLE, ArrowHeadType.DOUBLE]:
+		_paint_arrow_head(item, path[-1], path[-2])
+	if connector_arrow_head == ArrowHeadType.DOUBLE:
+		_paint_arrow_head(item, path[0], path[1])
+	if not connector_text_content.is_empty() and connector_text_font:
+		_paint_connector_label(item, _get_path_midpoint(path))
 
 
 ## Get the connector path (always auto-calculated based on anchors)
@@ -909,7 +927,7 @@ func _get_path_midpoint(path: PackedVector2Array) -> Vector2:
 
 
 ## Draw connector text at a specific position
-func _draw_connector_text_at(midpoint: Vector2) -> void:
+func _paint_connector_label(item: RID, midpoint: Vector2) -> void:
 	var text_size = connector_text_font.get_string_size(
 		connector_text_content, HORIZONTAL_ALIGNMENT_CENTER, -1, connector_text_font_size
 	)
@@ -920,7 +938,7 @@ func _draw_connector_text_at(midpoint: Vector2) -> void:
 		midpoint - text_size / 2 - padding,
 		text_size + padding * 2
 	)
-	draw_rect(bg_rect, Color(1, 1, 1, 0.85))
+	RenderingServer.canvas_item_add_rect(item, bg_rect, Color(1, 1, 1, 0.85))
 
 	# Position text centered at midpoint
 	var text_pos = Vector2(
@@ -928,11 +946,11 @@ func _draw_connector_text_at(midpoint: Vector2) -> void:
 		midpoint.y + connector_text_font.get_ascent(connector_text_font_size) / 2
 	)
 
-	draw_string(connector_text_font, text_pos, connector_text_content,
+	connector_text_font.draw_string(item, text_pos, connector_text_content,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, connector_text_font_size, connector_text_color)
 
 
-func _draw_arrow_head(tip: Vector2, from: Vector2) -> void:
+func _paint_arrow_head(item: RID, tip: Vector2, from: Vector2) -> void:
 	var direction = (tip - from).normalized()
 	if direction.length_squared() < 0.001:
 		return
@@ -943,34 +961,7 @@ func _draw_arrow_head(tip: Vector2, from: Vector2) -> void:
 	var left = tip - direction.rotated(arrow_angle) * arrow_size
 	var right = tip - direction.rotated(-arrow_angle) * arrow_size
 
-	draw_colored_polygon(PackedVector2Array([tip, left, right]), connector_line_color)
-
-
-func _draw_connector_text(source_local: Vector2, target_local: Vector2) -> void:
-	# Calculate midpoint
-	var midpoint = (source_local + target_local) / 2
-
-	# Get text size
-	var text_size = connector_text_font.get_string_size(
-		connector_text_content, HORIZONTAL_ALIGNMENT_CENTER, -1, connector_text_font_size
-	)
-
-	# Draw background for readability
-	var padding = Vector2(4, 2)
-	var bg_rect = Rect2(
-		midpoint - text_size / 2 - padding,
-		text_size + padding * 2
-	)
-	draw_rect(bg_rect, Color(1, 1, 1, 0.85))
-
-	# Position text centered at midpoint
-	var text_pos = Vector2(
-		midpoint.x - text_size.x / 2,
-		midpoint.y + connector_text_font.get_ascent(connector_text_font_size) / 2
-	)
-
-	draw_string(connector_text_font, text_pos, connector_text_content,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, connector_text_font_size, connector_text_color)
+	RenderingServer.canvas_item_add_polygon(item, PackedVector2Array([tip, left, right]), PackedColorArray([connector_line_color]))
 
 
 ## Called when a connected shape moves - update connector

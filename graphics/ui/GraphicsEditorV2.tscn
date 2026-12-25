@@ -1143,14 +1143,6 @@ layout_mode = 2
 tooltip_text = "AI Image Generation Menu"
 icon = SubResource("19_tml0f")
 
-[node name="HSeparator" type="HSeparator" parent="h/MainHSplitContainer/v" unique_id=55866650]
-layout_mode = 2
-
-[node name="ProjectSaveFormat" type="Label" parent="h/MainHSplitContainer/v"]
-layout_mode = 2
-autowrap_mode = 3
-text = "Projects, exports and Copy keep only visible painted and image layers. Text, shapes, connectors and hidden layers are left out in this preview."
-
 [node name="MarginContainer" type="PanelContainer" parent="h/MainHSplitContainer/v" unique_id=582233991]
 material = SubResource("ShaderMaterial_u8jc2")
 layout_mode = 2

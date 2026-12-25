@@ -138,7 +138,15 @@ func _continue_erase(event: InputEvent) -> void:
 	_last_drawing_position = event.position
 	editor.queue_redraw()
 
+func discard_stroke() -> void:
+	drawing = false
+	_single_click = false
+	current_stroke_command = null
+
+
 func _end_erase(_event: InputEvent) -> void:
+	if not drawing:
+		return
 	# Handle single click - already erased in _start_erase
 	# No additional action needed for single click
 	

@@ -2,7 +2,7 @@
   "id": "graphics",
   "name": "Graphics",
   "version": "0.0.1",
-  "description": "Draw and edit images. Projects save one flattened image.",
+  "description": "Draw and edit layered images.",
   "host_api_version": "2",
   "release_targets": [
     "linux-x86_64",
@@ -26,7 +26,9 @@
           "ui/GPUBrushRenderer.gd",
           "ui/GraphicsEditorUndo.gd",
           "ui/GraphicsEditorV2.gd",
+          "ui/GraphicsPicture.gd",
           "ui/GraphicsProjectRestore.gd",
+          "ui/GraphicsProjectState.gd",
           "ui/LayerCard.gd",
           "ui/LayerV2.gd",
           "ui/LayersContainer.gd",

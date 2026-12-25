@@ -115,7 +115,7 @@ func _handle_mouse_down(event: InputEventMouseButton, pos: Vector2) -> bool:
 
 	# If clicking elsewhere while editing diagram shape text, commit the edit
 	if _editing_diagram_shape != null:
-		_commit_diagram_text()
+		commit_diagram_text()
 
 	# Check if clicking on an existing diagram shape (for selection/dragging)
 	var clicked_layer = _get_diagram_shape_at_position()
@@ -346,8 +346,8 @@ func _update_diagram_text_edit_style() -> void:
 	_diagram_text_edit.add_theme_color_override("caret_color", text_color)
 
 
-func _commit_diagram_text() -> void:
-	if _editing_diagram_shape == null or _diagram_text_edit == null:
+func commit_diagram_text() -> void:
+	if not is_instance_valid(_editing_diagram_shape) or _diagram_text_edit == null:
 		return
 
 	# Update the layer's text content
@@ -372,14 +372,20 @@ func _commit_diagram_text() -> void:
 	if text_changed:
 		editor.mark_content_changed()
 
-	# Cleanup
-	_diagram_text_edit.visible = false
-	_diagram_text_edit.text = ""
+	cancel_diagram_text()
+
+
+func cancel_diagram_text(layer: GfxLayerV2 = null) -> void:
+	if layer != null and layer != _editing_diagram_shape:
+		return
+	if _diagram_text_edit != null:
+		_diagram_text_edit.visible = false
+		_diagram_text_edit.text = ""
 	_editing_diagram_shape = null
 
 
 func _on_diagram_text_submitted(_text: String) -> void:
-	_commit_diagram_text()
+	commit_diagram_text()
 
 
 # Selection and dragging functions
