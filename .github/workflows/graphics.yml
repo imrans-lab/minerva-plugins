@@ -1,0 +1,52 @@
+name: Graphics archives
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Graphics (${{ matrix.target }})
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: linux-x86_64, runner: ubuntu-22.04, suffix: ""}
+          - {target: linux-arm64, runner: ubuntu-22.04-arm, suffix: ""}
+          - {target: macos-universal, runner: macos-15, suffix: ""}
+          - {target: windows-x86_64, runner: windows-2022, suffix: ".exe"}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build native executable
+        if: matrix.target != 'macos-universal'
+        run: cargo build --manifest-path graphics/Cargo.toml --release --locked
+      - name: Build universal macOS executable
+        if: matrix.target == 'macos-universal'
+        working-directory: graphics
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin
+          mkdir -p target/release
+          lipo -create target/x86_64-apple-darwin/release/graphics-plugin \
+            target/aarch64-apple-darwin/release/graphics-plugin -output target/release/graphics-plugin
+          lipo -verify_arch x86_64 arm64 target/release/graphics-plugin
+      - name: Pack release archive
+        run: python scripts/package-graphics.py '${{ matrix.target }}' 'graphics/target/release/graphics-plugin${{ matrix.suffix }}' dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graphics-${{ matrix.target }}
+          path: dist/graphics-*-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 14
