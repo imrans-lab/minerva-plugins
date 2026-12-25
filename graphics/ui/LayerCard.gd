@@ -1,6 +1,5 @@
 extends PanelContainer
 const GfxGraphicsEditorV2 = preload("GraphicsEditorV2.gd")
-const GfxHost = preload("graphics_host.gd")
 const GfxLayerCard = preload("LayerCard.gd")
 const GfxLayerV2 = preload("LayerV2.gd")
 const GFX_SELF = preload("LayerCard.gd")
@@ -379,37 +378,11 @@ func _push_layer_to_note(force_new: bool) -> void:
 
 	var img: Image = await _resolve_layer_image()
 	if img == null:
-		GfxHost.GfxSingletonObject.create_toast_notification(
-			"This layer has no image to send to a note.", GfxHost.GfxToastNotification.Type.WARNING)
+		editor.notify("This layer has no image to send to a note.", "warning")
 		return
 
-	# Update path: re-push to the linked note if it still exists.
-	if not force_new and not layer.linked_note_uuid.is_empty():
-		var existing = GfxHost.GfxSingletonObject.get_registered_object(layer.linked_note_uuid)
-		if existing and existing is GfxHost.GfxNote:
-			var controls = existing.get_controls_container()
-			if controls is GfxHost.GfxNoteImageControls:
-				controls.image = img
-				GfxHost.GfxSingletonObject.create_toast_notification(
-					"Updated note: %s" % existing.title, GfxHost.GfxToastNotification.Type.SUCCESS)
-				_update_note_button_state()
-				return
-		# Linked note is gone — fall through and create a fresh one.
-
-	# Create path: new image note, linked back to this layer.
-	var note: GfxHost.GfxNote = GfxHost.GfxNote.create_image_note(_note_title(), img)
-	if note == null:
-		GfxHost.GfxSingletonObject.create_toast_notification(
-			"Failed to create a note for this layer.", GfxHost.GfxToastNotification.Type.ERROR)
-		return
-	GfxHost.GfxSingletonObject.notes_container.add_note(note)
-	layer.linked_note_uuid = note.uuid
-
-	await get_tree().process_frame
-	GfxHost.GfxSingletonObject.UpdateUnsavedTabIcon.emit()
-	GfxHost.GfxSingletonObject.create_toast_notification(
-		"Sent layer to note: %s" % note.title, GfxHost.GfxToastNotification.Type.SUCCESS)
-	_update_note_button_state()
+	if await editor.send_layer_to_note(layer, img, _note_title(), force_new):
+		_update_note_button_state()
 
 
 ## A note title for this layer — its name, falling back to a generic label.
@@ -423,9 +396,6 @@ func _note_title() -> String:
 func _update_note_button_state() -> void:
 	if not note_button:
 		return
-	var linked := false
-	if layer and not layer.linked_note_uuid.is_empty():
-		var n = GfxHost.GfxSingletonObject.get_registered_object(layer.linked_note_uuid)
-		linked = n != null and n is GfxHost.GfxNote
+	var linked := is_instance_valid(layer) and not layer.linked_note_uuid.is_empty()
 	note_button.tooltip_text = "Update linked note" if linked else "Send layer to a note"
 	note_button.modulate = Color(0.6, 1.0, 0.6) if linked else Color.WHITE

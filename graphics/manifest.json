@@ -34,7 +34,6 @@
           "ui/PoseEditorPanel.gd",
           "ui/PoseSkeleton3D.gd",
           "ui/SelectionOverlay.gd",
-          "ui/graphics_host.gd",
           "ui/icon_texture.gd",
           "ui/render_view_control.gd",
           "ui/tools/BaseTool.gd",
@@ -61,11 +60,21 @@
         "file_extensions": [
           ".mgraphic"
         ],
-        "ipc_channels": [],
+        "ipc_channels": [
+          "capability:host.notes.create_image",
+          "capability:host.notify",
+          "minerva_graphics_generate_picture_file",
+          "minerva_graphics_copy_picture_file"
+        ],
         "save_mode": "host_owned"
       }
     ],
-    "ipc_messages": []
+    "ipc_messages": [
+      "capability:host.notes.create_image",
+      "capability:host.notify",
+      "minerva_graphics_generate_picture_file",
+      "minerva_graphics_copy_picture_file"
+    ]
   },
   "editor_items": [
     {
@@ -79,7 +88,11 @@
     "host_owned_save"
   ],
   "permissions": {
-    "host_capabilities": [],
+    "host_capabilities": [
+      "host.core.session",
+      "host.notes.create_image",
+      "host.notify"
+    ],
     "network": {
       "mode": "none"
     },
@@ -93,7 +106,7 @@
     "requires": [
       {
         "tool": "cargo",
-        "min": "1.83"
+        "min": "1.89"
       }
     ],
     "steps": [

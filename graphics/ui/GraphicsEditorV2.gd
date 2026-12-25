@@ -1,11 +1,10 @@
-extends PanelContainer
+extends MinervaPluginPanel
 const GfxBaseTool = preload("tools/BaseTool.gd")
 const GfxBucketTool = preload("tools/BucketTool.gd")
 const GfxDrawingTool = preload("tools/DrawingTool.gd")
 const GfxEraserTool = preload("tools/EraserTool.gd")
 const GfxEyedropperTool = preload("tools/EyedropperTool.gd")
 const GfxGraphicsEditorUndo = preload("GraphicsEditorUndo.gd")
-const GfxHost = preload("graphics_host.gd")
 const GfxLassoSelectTool = preload("tools/LassoSelectTool.gd")
 const GfxLayerCard = preload("LayerCard.gd")
 const GfxLayerV2 = preload("LayerV2.gd")
@@ -31,10 +30,15 @@ signal compose_progress_updated(progress: float)
 signal compose_finished(image: Image)
 signal delete_layer(layer: GfxLayerV2)
 signal selection_changed()
-signal content_changed
-
 const STATE_VERSION := 1
+const DATA_DIRECTORY := "user://plugins/data/graphics"
+const HISTORY_PATH := DATA_DIRECTORY + "/gen_ai_history.csv"
+static var _active_picture_jobs: Dictionary = {}
 var _replacing_document := false
+var _panel_key := ""
+var _data_directory := ""
+var _request_number := 0
+var _image_note_payload: Dictionary = {}
 
 @export_category("Editor Canvas parameters")
 @export_range(0.01, 0.9) var MIN_ZOOM: = 0.07
@@ -369,8 +373,7 @@ func execute_ai_action(params: Dictionary) -> Dictionary:
 	# Route to appropriate handler based on action
 	match action_id:
 		"create":
-			_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_gen_request(gen_params)
-			return {"success": true, "request_id": _current_image_gen_request_id, "message": "Image generation started"}
+			return _queue_generation("image_generation", gen_params, [])
 
 		"edit":
 			var source_layer_name: String = params.get("source_layer", "")
@@ -382,8 +385,9 @@ func execute_ai_action(params: Dictionary) -> Dictionary:
 
 			# Get image buffer from layer
 			var image_buffer: PackedByteArray = source_layer.image.save_png_to_buffer()
-			_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_edit_request(gen_params, image_buffer)
-			return {"success": true, "request_id": _current_image_gen_request_id, "message": "Image edit started"}
+			return _queue_generation("image_editing", gen_params, [
+				{"filename": "input_image.png", "buffer": image_buffer, "role": "image"},
+			])
 
 		"mask_edit":
 			var source_layer_name: String = params.get("source_layer", "")
@@ -403,14 +407,13 @@ func execute_ai_action(params: Dictionary) -> Dictionary:
 
 			# Get image and mask buffers
 			var image_buffer: PackedByteArray = source_layer.image.save_png_to_buffer()
-			var mask_buffer: PackedByteArray = GfxHost.GfxMediaGen.generate_mask_bytes(mask_layer.image, Color.WHITE, "white")
+			var mask_buffer: PackedByteArray = _mask_png(mask_layer.image)
 
-			var images_dir: Array = [
-				{"filename": "input_image.png", "buffer": image_buffer},
-				{"filename": "mask.png", "buffer": mask_buffer}
-			]
-			_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_selective_edit_request(gen_params, images_dir)
-			return {"success": true, "request_id": _current_image_gen_request_id, "message": "Mask edit started"}
+			gen_params["mask_channel"] = mask_layer.mask_color_name
+			return _queue_generation("image_selective_editing", gen_params, [
+				{"filename": "input_image.png", "buffer": image_buffer, "role": "image"},
+				{"filename": "mask.png", "buffer": mask_buffer, "role": "mask"},
+			])
 
 	return {"error": "Unknown action: %s" % action_id, "success": false}
 
@@ -486,8 +489,7 @@ func request_flex_compose_two(gen_params: Dictionary, image1_layer_name: String,
 		{"buffer": image1_layer.image.save_png_to_buffer(), "role": "image1", "filename": "image1.png"},
 		{"buffer": image2_layer.image.save_png_to_buffer(), "role": "image2", "filename": "image2.png"}
 	]
-	_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_flex_request(gen_params, images)
-	return {"success": true, "request_id": _current_image_gen_request_id, "message": "Flex 2-image composition started"}
+	return _queue_generation("qwen_2511_flex", gen_params, images)
 
 
 ## Run flex 3-image composition (image1 + image2 + pose editor texture as image3). Returns result dict.
@@ -527,8 +529,10 @@ func request_flex_compose_three_with_pose(gen_params: Dictionary, image1_layer_n
 		img2_for_export.convert(Image.FORMAT_RGBA8)
 	var image1_dict: Dictionary = {"buffer": img1_for_export.save_png_to_buffer(), "role": "image1", "filename": "image1.png"}
 	var image2_dict: Dictionary = {"buffer": img2_for_export.save_png_to_buffer(), "role": "image2", "filename": "image2.png"}
-	_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_flex_request_three_with_pose(gen_params, image1_dict, image2_dict, pose_buffer)
-	return {"success": true, "request_id": _current_image_gen_request_id, "message": "Flex 2 layers + pose composition started"}
+	return _queue_generation("qwen_2511_flex", gen_params, [
+		image1_dict, image2_dict,
+		{"buffer": pose_buffer, "role": "image3", "filename": "pose_control.png"},
+	])
 
 
 ## Execute a flex workflow action (qwen_2511_flex)
@@ -623,22 +627,8 @@ func _execute_flex_action(action_id: String, gen_params: Dictionary, original_pa
 		_:
 			return {"error": "Unknown flex action: %s" % action_id, "success": false}
 
-	# Send the flex request (create, edit, compose_2, compose_3)
-	_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_flex_request(gen_params, images)
+	return _queue_generation("qwen_2511_flex", gen_params, images)
 
-	var action_messages: Dictionary = {
-		"create": "Flex image generation started",
-		"edit": "Flex image edit started",
-		"compose_2": "Flex 2-image composition started",
-		"compose_3": "Flex 3-image composition started",
-		"compose_3_with_pose": "Flex 2 layers + pose composition started"
-	}
-
-	return {
-		"success": true,
-		"request_id": _current_image_gen_request_id,
-		"message": action_messages.get(action_id, "Flex action started")
-	}
 
 #endregion
 
@@ -728,10 +718,6 @@ func _ready() -> void:
 	# Connect selection changed signal to update UI
 	selection_changed.connect(_on_selection_changed)
 	_setup_selection_popup_menu()
-	# Connect media generation signal to receive generated images
-	GfxHost.GfxMediaGen.pass_image_to_editor.connect(_on_image_received)
-	GfxHost.GfxMediaGen.lock_media_gen_ui.connect(_on_lock_media_gen_ui)
-	GfxHost.GfxMediaGen.media_gen_request_timeout.connect(_on_media_gen_request_timeout)
 	
 	var temp_res: = MIN_IMAGE_RES
 	var id_to_select: = 0
@@ -754,25 +740,8 @@ func _ready() -> void:
 	var viewport_texture := ViewportTexture.new()
 	viewport_texture.viewport_path = drawing_area_sub_viewport.get_path()
 	
-	if GfxHost.GfxCore.connected:
-		enable_ai_features()
-	else:
-		disable_ai_features(1)
-	
-	GfxHost.GfxCore.client.connection_established.connect(enable_ai_features)
-	
-	GfxHost.GfxCore.client.connection_error.connect(disable_ai_features)
-	
-	GfxHost.GfxCore.client.connection_closed.connect(disable_ai_features)
-	
-	GfxHost.GfxCore.http_connection_changed.connect(
-		func(_active: bool):
-			if not GfxHost.GfxCore.connected:
-				disable_ai_features(1)
-			else:
-				enable_ai_features()
-	)
-	
+	connection_label.hide()
+
 	input_area_camera.position = layers_container.get_global_rect().get_center()
 	input_area_camera.offset = Vector2.ZERO
 	
@@ -794,6 +763,275 @@ func _ready() -> void:
 	setup()
 	_replacing_document = false
 	graphics_editor_changed.connect(_report_content_change)
+
+
+func _on_panel_loaded(ctx: Dictionary) -> void:
+	_panel_key = str(ctx.get("panel_key", ""))
+	_data_directory = ProjectSettings.globalize_path(DATA_DIRECTORY)
+	if not FileAccess.file_exists(HISTORY_PATH) and FileAccess.file_exists("user://gen_ai_history.csv"):
+		DirAccess.copy_absolute("user://gen_ai_history.csv", HISTORY_PATH)
+	_collect_kept_pictures.call_deferred()
+
+
+func _call_panel_service(channel: String, arguments: Dictionary, timeout_ms: int = 10000) -> Dictionary:
+	var ipc := get_node_or_null("_MinervaIPC") as MinervaIPC
+	if ipc == null:
+		return {"success": false, "error_message": "The Graphics panel is disconnected."}
+	_request_number += 1
+	var reply_id := str(_request_number)
+	request.emit(channel, arguments, reply_id)
+	return await ipc.await_reply(reply_id, timeout_ms)
+
+
+func notify(message: String, level: String = "info") -> void:
+	await _call_panel_service("capability:host.notify", {"message": message, "level": level})
+
+
+func _on_panel_unload() -> void:
+	_active_picture_jobs.erase(_current_image_gen_request_id)
+	_panel_key = ""
+
+
+func _new_picture_job() -> String:
+	if _data_directory.is_empty():
+		return ""
+	var id := "%d-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec(), randi()]
+	var path := _data_directory.path_join("picture-requests").path_join(id)
+	return path if DirAccess.make_dir_recursive_absolute(path) == OK else ""
+
+
+func _clear_picture_job(path: String) -> void:
+	var directory := DirAccess.open(path)
+	if directory == null:
+		return
+	for index: int in range(8):
+		var filename := "input-%d.png" % index
+		if directory.file_exists(filename):
+			directory.remove(filename)
+	for filename: String in ["result.png", "result.partial"]:
+		if directory.file_exists(filename):
+			directory.remove(filename)
+	if directory.get_files().is_empty() and directory.get_directories().is_empty():
+		DirAccess.remove_absolute(path)
+
+
+func _is_picture_job_id(job: String) -> bool:
+	var parts := job.split("-")
+	if parts.size() != 3:
+		return false
+	for part: String in parts:
+		if not part.is_valid_int() or part != str(part.to_int()):
+			return false
+	return true
+
+
+func _collect_kept_pictures() -> void:
+	if _panel_key.is_empty():
+		return
+	var jobs := _data_directory.path_join("picture-requests")
+	var data_directory := DirAccess.open(_data_directory)
+	if data_directory == null or data_directory.is_link("picture-requests") or data_directory.is_link("kept-pictures"):
+		return
+	var job_directory := DirAccess.open(jobs)
+	if job_directory == null:
+		return
+	var kept := _data_directory.path_join("kept-pictures")
+	var count := 0
+	for job: String in job_directory.get_directories():
+		if not _is_picture_job_id(job) or _active_picture_jobs.has(job) or job_directory.is_link(job):
+			continue
+		var folder := jobs.path_join(job)
+		var source := folder.path_join("result.png")
+		var request := DirAccess.open(folder)
+		if request == null or request.is_link("result.png") or not request.file_exists("result.png"):
+			continue
+		var destination := kept.path_join(job + ".png")
+		if DirAccess.make_dir_recursive_absolute(kept) != OK or FileAccess.file_exists(destination):
+			continue
+		if DirAccess.rename_absolute(source, destination) == OK:
+			_clear_picture_job(folder)
+			count += 1
+	if count == 0:
+		return
+
+	var message := AcceptDialog.new()
+	message.title = "Kept Graphics pictures"
+	var summary := "A finished picture was kept in:" if count == 1 else "%d finished pictures were kept in:" % count
+	message.dialog_text = summary + "\n" + kept
+	message.add_button("Copy folder path", true, "copy")
+	message.custom_action.connect(func(action: StringName) -> void:
+		if action == &"copy":
+			DisplayServer.clipboard_set(kept)
+	)
+	message.confirmed.connect(message.queue_free)
+	message.canceled.connect(message.queue_free)
+	add_child(message)
+	message.popup_centered()
+
+
+func _prepare_picture_job(path: String, files: Array) -> Array[Dictionary]:
+	var prepared: Array[Dictionary] = []
+	for index: int in range(files.size()):
+		var input: Dictionary = files[index]
+		var buffer: PackedByteArray = input.get("buffer", PackedByteArray())
+		var filename := "input-%d.png" % index
+		var output := FileAccess.open(path.path_join(filename), FileAccess.WRITE)
+		if output == null or buffer.is_empty():
+			return []
+		output.store_buffer(buffer)
+		if output.get_error() != OK:
+			return []
+		output.close()
+		prepared.append({"file": filename, "role": input["role"], "filename": input["filename"]})
+	return prepared
+
+
+func _queue_generation(workflow: String, parameters: Dictionary, files: Array) -> Dictionary:
+	if not _current_image_gen_request_id.is_empty():
+		var busy_message := "This Graphics tab is still waiting for a picture."
+		notify(busy_message, "warning")
+		return {"success": false, "error": busy_message}
+	var folder := _new_picture_job()
+	if folder.is_empty():
+		notify("Could not prepare the picture request folder.", "error")
+		return {"success": false, "error": "Could not prepare the picture request folder."}
+	var params := parameters.duplicate()
+	var inputs := files.duplicate()
+	var include_pose := workflow in ["z_turbo_image_generate", "image_generation", "image_editing"]
+	if workflow == "qwen_2511_flex":
+		include_pose = files.is_empty() or (files.size() == 1 and not params.get("use_empty_latent", true))
+	if include_pose:
+		inputs.append_array(params.get("files", []))
+	params.erase("files")
+	params.erase("workflow")
+	params.erase("topic")
+	if workflow == "image_selective_editing":
+		var channel := str(params.get("mask_channel", ""))
+		params["mask_channel"] = "alpha" if channel.is_empty() else channel
+		params["channel"] = params["mask_channel"]
+	var prepared := _prepare_picture_job(folder, inputs)
+	if prepared.size() != inputs.size():
+		_clear_picture_job(folder)
+		notify("Could not prepare an input picture.", "error")
+		return {"success": false, "error": "Could not prepare an input picture."}
+	_current_image_gen_request_id = folder.get_file()
+	_active_picture_jobs[_current_image_gen_request_id] = true
+	_reset_edit_ui_buttons()
+	save_prompt_to_history(str(params.get("positive_prompt", "")), str(params.get("negative_prompt", "")))
+	_run_generation(folder, {
+		"job": _current_image_gen_request_id,
+		"data_directory": _data_directory,
+		"topic": "media_gen/" + workflow,
+		"workflow": workflow,
+		"parameters": params,
+		"files": prepared,
+	})
+	return {"success": true, "request_id": _current_image_gen_request_id, "message": "Image request started"}
+
+
+func _run_generation(folder: String, arguments: Dictionary) -> void:
+	notify("Sending image request…")
+	var response := await _call_panel_service("minerva_graphics_generate_picture_file", arguments, 380000)
+	_active_picture_jobs.erase(folder.get_file())
+	if _panel_key.is_empty() or is_queued_for_deletion() or not is_inside_tree():
+		return
+	_current_image_gen_request_id = ""
+	_reset_edit_ui_buttons()
+	var result_path := folder.path_join("result.png")
+	if not response.get("success", false):
+		var code := str(response.get("error_code", ""))
+		var message := str(response.get("error_message", "Graphics could not generate a picture."))
+		if code == "output_unavailable" or FileAccess.file_exists(result_path):
+			message += "\nRequest folder: " + folder
+		elif code in ["invalid_request", "invalid_job", "invalid_image", "image_too_large", "input_cleanup_failed", "busy", "account_unavailable", "account_timeout", "connection_failed", "service_refused", "generation_timeout", "generation_failed", "no_picture", "plugin_not_running"]:
+			_clear_picture_job(folder)
+		else:
+			message = "Graphics lost contact with the backend before it received a result. The picture may have been made and charged for."
+		display_message("Graphics", message)
+		return
+
+	var picture := Image.new()
+	if picture.load(result_path) != OK or picture.is_empty():
+		display_message("Graphics", "The generated picture could not be read. The request files are in " + folder)
+		return
+	var result: Dictionary = response.get("result", response)
+	var filename := str(result.get("filename", "Generated Picture")).get_file()
+	add_layer(GfxLayerV2.create_image_layer(filename, picture))
+	if prompt_text_edit.text == str(arguments.parameters.get("positive_prompt", "")):
+		prompt_text_edit.clear()
+	_clear_picture_job(folder)
+
+
+func _copy_picture() -> void:
+	var picture := _on_panel_export_image()
+	if picture.is_empty():
+		notify("There is no picture to copy.", "warning")
+		return
+	var folder := _new_picture_job()
+	if folder.is_empty():
+		notify("Could not prepare the picture for Copy.", "error")
+		return
+	if picture.save_png(folder.path_join("input-0.png")) != OK:
+		_clear_picture_job(folder)
+		notify("Could not prepare the picture for Copy.", "error")
+		return
+	var response := await _call_panel_service("minerva_graphics_copy_picture_file", {
+		"job": folder.get_file(),
+		"data_directory": _data_directory,
+	}, 10000)
+	_clear_picture_job(folder)
+	if response.get("success", false):
+		notify("Copied picture.", "success")
+	else:
+		notify(str(response.get("error_message", "Graphics could not copy the picture.")), "error")
+
+
+func _mask_png(source: Image) -> PackedByteArray:
+	if source == null or source.is_empty():
+		return PackedByteArray()
+	var mask := Image.create(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+	mask.fill(Color.BLACK)
+	for y: int in range(source.get_height()):
+		for x: int in range(source.get_width()):
+			if source.get_pixel(x, y).a > 0.0:
+				mask.set_pixel(x, y, Color.WHITE)
+	return mask.save_png_to_buffer()
+
+
+func send_layer_to_note(layer: GfxLayerV2, picture: Image, title: String, force_new: bool) -> bool:
+	if not _image_note_payload.is_empty():
+		notify("Wait for the current layer note to finish.", "warning")
+		return false
+	_image_note_payload = {"kind": "image", "image": picture.duplicate(), "title": title}
+	var arguments := {"editor_name": _panel_key, "title": title}
+	if not force_new and not layer.linked_note_uuid.is_empty():
+		arguments["uuid"] = layer.linked_note_uuid
+	var response := await _call_panel_service("capability:host.notes.create_image", arguments)
+	_image_note_payload.clear()
+	if not is_inside_tree():
+		return false
+	if not response.get("success", false):
+		notify(str(response.get("error_message", "The layer could not be sent to a note.")), "error")
+		return false
+	var note: Dictionary = response.get("result", {})
+	var uuid := str(note.get("note_uuid", ""))
+	if uuid.is_empty():
+		notify("The host did not return the layer note.", "error")
+		return false
+	if is_instance_valid(layer) and not layer.is_queued_for_deletion() and layer.linked_note_uuid != uuid:
+		layer.linked_note_uuid = uuid
+		mark_content_changed()
+	notify(("Updated note: " if note.get("updated", false) else "Sent layer to note: ") + title, "success")
+	return true
+
+
+func _on_panel_create_note_request(ctx: Dictionary) -> Variant:
+	if ctx.get("kind") == "image":
+		return null if _image_note_payload.is_empty() else _image_note_payload.duplicate()
+	var picture := _on_panel_export_image()
+	if picture.is_empty():
+		return null
+	return {"kind": "image", "image": picture}
 
 
 ## Used by layers and tools whose edits do not go through canvas input.
@@ -1078,7 +1316,6 @@ func _on_layer_card_selected(layer: GfxLayerV2, _layer_card: GfxLayerCard):
 		active_layer_is_mask_layer.emit(false)
 		active_layer_is_control_layer.emit(false)
 
-	check_ai_buttons_toggle()
 
 
 func _on_layer_card_deselected(layer: GfxLayerV2, _layer_card: GfxLayerCard):
@@ -1101,7 +1338,6 @@ func _on_layer_card_deselected(layer: GfxLayerV2, _layer_card: GfxLayerCard):
 		active_layer_is_mask_layer.emit(false)
 		active_layer_is_control_layer.emit(false)
 
-	check_ai_buttons_toggle()
 
 
 func _on_layer_card_clicked(button_index: int, layer_card: GfxLayerCard):
@@ -1894,9 +2130,7 @@ func merge_layers(to_merge: Array[GfxLayerV2]) -> GfxLayerV2:
 	
 	progress_window.hide()
 	
-	var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.SUCCESS, "Merging Layers Completed")
-	
-	GfxHost.GfxSingletonObject.main_scene.add_child(toast)
+	notify("Merged Layers", "success")
 	
 	if to_merge[0].type == GfxLayerV2.Type.MASK:
 		var merged_layer: = GfxLayerV2.create_image_layer("Merged Mask Layer", merged_image)
@@ -2057,9 +2291,6 @@ func _on_tools_option_button_item_selected(index: int) -> void:
 		7: active_tool = rectangle_select_tool
 		8: active_tool = lasso_select_tool
 		9: active_tool = pan_tool
-		10:
-			add_image_destination = "new_layer"
-			_on_open_pose_editor_button_pressed()
 		12: active_tool = text_tool
 		13: active_tool = select_tool
 		14: active_tool = rectangle_tool
@@ -2067,6 +2298,7 @@ func _on_tools_option_button_item_selected(index: int) -> void:
 		16: active_tool = diagram_shape_tool
 		17: active_tool = connector_tool
 		20: activate_export_region_tool()
+		21: _copy_picture()
 		_: pass
 	
 
@@ -2234,25 +2466,7 @@ func _on_compose_finished(image: Image):
 		_current_compose_thread = null
 
 # Add this to handle cleanup when the node is being destroyed:
-func _exit_tree():
-	if GfxHost.GfxMediaGen.pass_image_to_editor.is_connected(_on_image_received):
-		GfxHost.GfxMediaGen.pass_image_to_editor.disconnect(_on_image_received)
-	
-	if GfxHost.GfxMediaGen.lock_media_gen_ui.is_connected(_on_lock_media_gen_ui):
-		GfxHost.GfxMediaGen.lock_media_gen_ui.disconnect(_on_lock_media_gen_ui)
-	
-	if GfxHost.GfxMediaGen.media_gen_request_timeout.is_connected(_on_media_gen_request_timeout):
-		GfxHost.GfxMediaGen.media_gen_request_timeout.disconnect(_on_media_gen_request_timeout)
-	
-	if GfxHost.GfxCore.client.connection_established.is_connected(enable_ai_features):
-		GfxHost.GfxCore.client.connection_established.disconnect(enable_ai_features)
-	
-	if GfxHost.GfxCore.client.connection_error.is_connected(disable_ai_features):
-		GfxHost.GfxCore.client.connection_error.disconnect(disable_ai_features)
-	
-	if GfxHost.GfxCore.client.connection_closed.is_connected(disable_ai_features):
-		GfxHost.GfxCore.client.connection_closed.disconnect(disable_ai_features)
-	
+func _exit_tree() -> void:
 	if _current_compose_thread != null and _current_compose_thread.is_alive():
 		_current_compose_thread.wait_to_finish()
 	_current_compose_thread = null
@@ -2299,8 +2513,6 @@ static func _global_to_layer_space_static(global_pos: Vector2, layer_pos: Vector
 
 
 func _on_prompt_button_pressed() -> void:
-	if not GfxHost.GfxServiceAccountPrompt.require_account():
-		return
 	if !image_gen_window.visible:
 		image_gen_window.position = Vector2(
 			(
@@ -2316,73 +2528,30 @@ func _on_prompt_button_pressed() -> void:
 
 
 func _on_send_prompt_button_pressed() -> void:
-	if not GfxHost.GfxServiceAccountPrompt.require_account():
-		return
-	image_gen_window.hide()
-	var params : Dictionary = get_params_image_gen()
-	var toast: GfxHost.GfxToastNotification
-	send_prompt_button.modulate = Color.LIME_GREEN
-	send_prompt_button.disabled = true
-	edit_img_button.disabled = true
-	send_mask_edit_button.disabled = true
+	var params := get_params_image_gen()
 	if params.is_empty():
-		toast =GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.WARNING, "Please enter a valid prompt for image generation")
-	
-	else:
-		toast =GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending Image Gen request...")
-		_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_gen_request(params)
+		notify("Please enter a prompt for image generation.", "warning")
+		return
+	if current_workflow == Workflow.QWEN_2511_FLEX:
+		params.merge(_build_flex_switches("create"), true)
+	var workflow := str(WORKFLOW_TOPICS[current_workflow]).get_file()
+	if _queue_generation(workflow, params, []).get("success", false):
 		image_gen_window.hide()
 		layer_cards_popup_panel.hide()
-	GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-	save_prompt_to_history(params["positive_prompt"], params["negative_prompt"])
-	prompt_text_edit.text = ""
 
 
 ## Re-enable edit/send UI buttons (modulate and disabled state) after cancel, error, or completion.
 func _reset_edit_ui_buttons() -> void:
 	send_prompt_button.modulate = Color.WHITE
-	send_prompt_button.disabled = false
+	var busy := not _current_image_gen_request_id.is_empty()
+	send_prompt_button.disabled = busy
 	edit_img_button.modulate = Color.WHITE
-	edit_img_button.disabled = false
+	edit_img_button.disabled = busy or current_workflow == Workflow.Z_TURBO
 	send_mask_edit_button.modulate = Color.WHITE
-	send_mask_edit_button.disabled = false
+	send_mask_edit_button.disabled = busy or current_workflow != Workflow.QWEN
 	three_image_workflow_button.modulate = Color.WHITE
-	three_image_workflow_button.disabled = false
-
-
-func _on_media_gen_request_timeout(request_id: String) -> void:
-	if request_id != _current_image_gen_request_id:
-		return
-	_reset_edit_ui_buttons()
-	if progress_window.visible:
-		progress_window.hide()
-	_current_image_gen_request_id = ""
-	var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.WARNING, "Image generation timed out. The backend may be unavailable.")
-	GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-
-
-func _on_image_received(filename:String, request_id: String, buffer: PackedByteArray) -> void:
-	if request_id != _current_image_gen_request_id:
-		return
-	_reset_edit_ui_buttons()
-	if progress_window.visible:
-		progress_window.hide()
-
-	if buffer.is_empty():
-		display_message("Error", "Received empty image data from media generation service")
-		return
-
-	var image: = Image.new()
-	var err = image.load_png_from_buffer(buffer)
-
-	if err != OK:
-		display_message("Error", "Failed to load generated image (error: %s)" % err)
-		return
-
-	var l: = GfxLayerV2.create_image_layer(filename, image)
-
-	add_layer(l)
-	_current_image_gen_request_id = ""
+	three_image_workflow_button.disabled = busy
+	send_action_button.disabled = busy
 
 
 enum AI_REQUEST {
@@ -2400,21 +2569,21 @@ var ai_request_type: AI_REQUEST = AI_REQUEST.EDIT_IMAGE
 ## - Image 1 + Image 2 + Image 3 (all image layers) → 3-image compose (Qwen 2511 Flex only).
 func _on_edit_from_texture_rects_pressed() -> void:
 	if current_workflow == Workflow.Z_TURBO:
+		notify("Choose Qwen or Qwen 2511 Flex for image editing.", "warning")
 		return
 	if image1_image == null or image1_image.is_empty():
+		notify("Choose Image 1 before editing.", "warning")
 		return
 	var params: Dictionary = get_params_image_gen()
 	if params.is_empty():
-		var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.WARNING, "Enter a positive prompt for image editing.")
-		GfxHost.GfxSingletonObject.main_scene.add_child(toast)
+		notify("Enter a prompt for image editing.", "warning")
 		return
 	var image_for_export: Image = image1_image.duplicate()
 	if image_for_export.get_format() != Image.FORMAT_RGBA8:
 		image_for_export.convert(Image.FORMAT_RGBA8)
 	var image_buffer: PackedByteArray = image_for_export.save_png_to_buffer()
 	if image_buffer.is_empty():
-		var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.ERROR, "Failed to convert Image 1 to PNG buffer.")
-		GfxHost.GfxSingletonObject.main_scene.add_child(toast)
+		notify("Could not prepare Image 1.", "error")
 		return
 	if !seed_line_edit.text.is_empty():
 		params["seed"] = seed_line_edit.text
@@ -2423,6 +2592,7 @@ func _on_edit_from_texture_rects_pressed() -> void:
 	var has_image3: bool = image3_image != null and not image_3_texture_rect.texture is PlaceholderTexture2D
 	var image2_is_mask: bool = has_image2 and image2_layer_type == GfxLayerV2.Type.MASK
 
+	var queued: Dictionary
 	if has_image2 and not image2_is_mask and current_workflow == Workflow.QWEN_2511_FLEX:
 		# Compose mode: image2 is an image layer on Qwen 2511 Flex
 		var img2_for_export: Image = image2_image.duplicate()
@@ -2441,40 +2611,39 @@ func _on_edit_from_texture_rects_pressed() -> void:
 			var switches: Dictionary = _build_flex_switches("compose_3")
 			for key in switches:
 				params[key] = switches[key]
-			var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending 3-image composition...")
-			GfxHost.GfxSingletonObject.main_scene.add_child(toast)
 		else:
 			# 2-image compose
 			var switches: Dictionary = _build_flex_switches("compose_2")
 			for key in switches:
 				params[key] = switches[key]
-			var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending 2-image composition...")
-			GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-		_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_flex_request(params, images)
+		queued = _queue_generation("qwen_2511_flex", params, images)
 	elif has_image2 and image2_is_mask:
 		# Mask (selective) edit: process mask through generate_mask_bytes()
 		var img2_for_export: Image = image2_image.duplicate()
 		if img2_for_export.get_format() != Image.FORMAT_RGBA8:
 			img2_for_export.convert(Image.FORMAT_RGBA8)
-		var mask_buffer: PackedByteArray = GfxHost.GfxMediaGen.generate_mask_bytes(img2_for_export, Color.WHITE, image2_mask_color_name)
+		var mask_buffer: PackedByteArray = _mask_png(img2_for_export)
 		if mask_buffer.is_empty():
 			display_message("Error", "Failed to generate mask from Image 2.")
 			return
 		var images_dir: Array = [
-			{"filename": "image1.png", "role": "image", "data": Marshalls.raw_to_base64(image_buffer), "content_type": "image/png"},
-			{"filename": "mask.png", "role": "mask", "data": Marshalls.raw_to_base64(mask_buffer), "content_type": "image/png"}
+			{"filename": "image1.png", "role": "image", "buffer": image_buffer},
+			{"filename": "mask.png", "role": "mask", "buffer": mask_buffer}
 		]
 		params["mask_channel"] = image2_mask_color_name
-		var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending image and mask for selective editing...")
-		GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-		_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_selective_edit_request(params, images_dir)
+		queued = _queue_generation("image_selective_editing", params, images_dir)
 	else:
-		# Single-image edit
-		var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending image edit request...")
-		GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-		_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_edit_request(params, image_buffer, "image1.png")
-	image_gen_window.hide()
-	prompt_text_edit.text = ""
+		if current_workflow == Workflow.QWEN_2511_FLEX:
+			params.merge(_build_flex_switches("edit"), true)
+			queued = _queue_generation("qwen_2511_flex", params, [
+				{"filename": "image1.png", "role": "image1", "buffer": image_buffer},
+			])
+		else:
+			queued = _queue_generation("image_editing", params, [
+				{"filename": "image1.png", "role": "image", "buffer": image_buffer},
+			])
+	if queued.get("success", false):
+		image_gen_window.hide()
 
 ## 3-image compose (Qwen 2511 Flex): build request from Image 1, Image 2, Image 3 texture rects, same as regular Qwen edit flow.
 func _on_three_image_compose_from_texture_rects_pressed() -> void:
@@ -2519,12 +2688,9 @@ func _on_three_image_compose_from_texture_rects_pressed() -> void:
 		{"buffer": buf2, "role": "image2", "filename": "image2.png"},
 		{"buffer": buf3, "role": "image3", "filename": "image3.png"}
 	]
-	var toast: GfxHost.GfxToastNotification = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending 3-image composition...")
-	GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-	_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_flex_request(params, images)
-	image_gen_window.hide()
-	layer_cards_popup_panel.hide()
-	prompt_text_edit.text = ""
+	if _queue_generation("qwen_2511_flex", params, images).get("success", false):
+		image_gen_window.hide()
+		layer_cards_popup_panel.hide()
 
 # Commented out: previous behavior opened the layer panel to choose a layer, then Send to AI sent the request.
 # func _on_edit_button_pressed() -> void:
@@ -2575,8 +2741,6 @@ func _on_edit_button_pressed() -> void:
 
 
 func _on_edit_img_button_pressed() -> void:
-	if not GfxHost.GfxServiceAccountPrompt.require_account():
-		return
 	if ai_request_type == AI_REQUEST.EDIT_IMAGE or ai_request_type == AI_REQUEST.MASK_EDIT:
 		_on_edit_from_texture_rects_pressed()
 		return
@@ -2584,111 +2748,8 @@ func _on_edit_img_button_pressed() -> void:
 		# 3-image compose: images come from Image 1, Image 2, Image 3 texture rects (same as Qwen edit flow)
 		_on_three_image_compose_from_texture_rects_pressed()
 		return
-	elif ai_request_type == AI_REQUEST.MASK_EDIT:
-		if selected_layers.size() < 1 or current_workflow == Workflow.Z_TURBO:
-			if current_workflow == Workflow.Z_TURBO:
-				display_message("Workflow", "Mask edit is not available for Z-Turbo.")
-			else:
-				display_message("Selection", "Select an image layer to edit.")
-			return
-		if !selected_layers[0].has_meta("linked_mask_layer") and selected_mask_layers.size() < 1:
-			display_message("Mask Required", "Select a mask layer for masked editing.")
-			return
-		var image_layer_to_edit: GfxLayerV2 = selected_layers[0]
-		
-		if image_layer_to_edit == null:
-			return
-		if prompt_text_edit.text.is_empty():
-			display_message("Input Required", "Please enter a positive prompt for masked image editing.")
-			return
-		
-		var images_dir: Array = []
-		
-		var base_image_to_edit: Image = image_layer_to_edit.image
-		var base_image_filename: String = image_layer_to_edit.name + ".png" 
-		
-		
-		var base_image_for_export: Image = base_image_to_edit.duplicate()
-		if base_image_for_export.get_format() != Image.FORMAT_RGBA8:
-			base_image_for_export.convert(Image.FORMAT_RGBA8)
-		
-		var base_image_buffer: PackedByteArray = base_image_for_export.save_png_to_buffer()
-		
-		if base_image_buffer.is_empty():
-			display_message("Error", "Failed to convert active layer image to PNG buffer for mask editing.")
-			return
-		var base64_base_image_data: String = Marshalls.raw_to_base64(base_image_buffer)
-		
-		var image_file: = {
-				"filename": base_image_filename,
-				"role": "image",
-				"data": base64_base_image_data,
-				"content_type": "image/png"
-			}
-		images_dir.append(image_file)
-		
-		var mask_color_channel: = ""
-		if image_layer_to_edit.has_meta("linked_mask_layer"):
-			var i: GfxLayerV2 = image_layer_to_edit.get_meta("linked_mask_layer")
-			var base_mask_image: = i.image
-			var mask_layer_name: = i.name + ".png"
-			mask_color_channel = i.layer.mask_color_name
-			var base_mask_image_for_export: Image = base_mask_image.duplicate()
-			if base_mask_image_for_export.get_format() != Image.FORMAT_RGBA8:
-				base_mask_image_for_export.convert(Image.FORMAT_RGBA8)
-			
-			var base_mask_buffer: PackedByteArray = GfxHost.GfxMediaGen.generate_mask_bytes(base_mask_image_for_export, i.layer.mask_color, mask_color_channel)
-			#var base_mask_buffer: PackedByteArray = base_mask_image_for_export.save_png_to_buffer()
-			if base_mask_buffer.is_empty():
-				display_message("Error", "Error generating the mask image")
-				return
-			var base64_mask_image_data: String = (Marshalls.raw_to_base64(base_mask_buffer))
-			
-			var mask_file: = {
-			"filename": mask_layer_name,
-			"role": "mask",
-			"data": base64_mask_image_data,
-			"content_type": "image/png"
-			}
-			images_dir.append(mask_file)
-		else:
-			for i: GfxLayerV2 in selected_mask_layers:
-				if i.type == GfxLayerV2.Type.MASK:
-					var base_mask_image: = i.image
-					var mask_layer_name: = i.name + ".png"
-					mask_color_channel = i.mask_color_name
-					var base_mask_image_for_export: Image = base_mask_image.duplicate()
-					if base_mask_image_for_export.get_format() != Image.FORMAT_RGBA8:
-						base_mask_image_for_export.convert(Image.FORMAT_RGBA8)
-					
-					var base_mask_buffer: PackedByteArray = GfxHost.GfxMediaGen.generate_mask_bytes(base_mask_image_for_export, i.mask_color, mask_color_channel)
-					#var base_mask_buffer: PackedByteArray = base_mask_image_for_export.save_png_to_buffer()
-					if base_mask_buffer.is_empty():
-						display_message("Error", "Error generating the mask image")
-						return
-					var base64_mask_image_data: String = (Marshalls.raw_to_base64(base_mask_buffer))
-					
-					var mask_file: = {
-					"filename": mask_layer_name,
-					"role": "mask",
-					"data": base64_mask_image_data,
-					"content_type": "image/png"
-					}
-					images_dir.append(mask_file)
-		
-		var toast: = GfxHost.GfxToastNotification.create(GfxHost.GfxToastNotification.Type.INFO, "Sending image and mask for selective editing...")
-		GfxHost.GfxSingletonObject.main_scene.add_child(toast)
-		
-		var selective_editing_params: Dictionary = get_params_image_gen()
-		if mask_color_channel.is_empty():
-			mask_color_channel = "alpha"
-		selective_editing_params["mask_channel"] = mask_color_channel
-		_current_image_gen_request_id = GfxHost.GfxMediaGen.send_media_selective_edit_request(selective_editing_params, images_dir)
-		image_gen_window.hide()
-		layer_cards_popup_panel.hide()
-		prompt_text_edit.text = ""
 
- 
+
 func _on_advanced_settings_check_button_toggled(toggled_on: bool) -> void:
 	advanced_settings_container.visible = toggled_on
 
@@ -2700,14 +2761,14 @@ func get_params_image_gen() -> Dictionary:
 	var idx: = image_width_option_button.selected
 	var image_res: int = image_width_option_button.get_item_text(idx).to_int()
 	var params: Dictionary = {
-		"positive_prompt" = prompt_text_edit.text,
-		"negative_prompt" = negative_text_edit.text,
-		"width" = image_res,
-		"height" = image_res,
-		"steps" = steps_spin_box.value,
-		"cfg" = cfg_spin_box.value,
-		"denoise" = denoise_spin_box.value,
-		"topic" = WORKFLOW_TOPICS[current_workflow]
+		"positive_prompt": prompt_text_edit.text,
+		"negative_prompt": negative_text_edit.text,
+		"width": image_res,
+		"height": image_res,
+		"steps": steps_spin_box.value,
+		"cfg": cfg_spin_box.value,
+		"denoise": denoise_spin_box.value,
+		"topic": WORKFLOW_TOPICS[current_workflow],
 	}
 	
 	# Add pose image from 3D pose editor if enabled
@@ -2723,15 +2784,10 @@ func get_params_image_gen() -> Dictionary:
 				
 				# Convert image to PNG buffer
 				var image_buffer: PackedByteArray = pose_image.save_png_to_buffer()
-				# Base64 encode the image buffer
-				var base64_image_data: String = Marshalls.raw_to_base64(image_buffer)
-				
-				# Add to files array
 				params["files"] = [{
 					"filename": "pose_control.png",
 					"role": "control",
-					"data": base64_image_data,
-					"content_type": "image/png"
+					"buffer": image_buffer,
 				}]
 	
 	return params
@@ -2839,23 +2895,15 @@ func _on_delete_layer(layer: GfxLayerV2) -> void:
 
 
 func _on_positive_prompt_mic_button_pressed() -> void:
-	var req := GfxHost.GfxAudioToTexts.PTTRequest.new()
-	req.target = prompt_text_edit
-	req.mic_button = positive_prompt_mic_button
-	req.stop_button = positive_prompt_mic_button
-	var err: int = GfxHost.GfxSingletonObject.AtT.start_ptt(req)
+	var err := start_push_to_talk(prompt_text_edit, positive_prompt_mic_button)
 	if err != OK:
-		push_warning("GraphicsEditor positive PTT failed: %s" % error_string(err))
+		notify("Could not dictate into the prompt: " + error_string(err), "error")
 
 
 func _on_negative_prompt_mic_button_pressed() -> void:
-	var req := GfxHost.GfxAudioToTexts.PTTRequest.new()
-	req.target = negative_text_edit
-	req.mic_button = negative_prompt_mic_button
-	req.stop_button = negative_prompt_mic_button
-	var err: int = GfxHost.GfxSingletonObject.AtT.start_ptt(req)
+	var err := start_push_to_talk(negative_text_edit, negative_prompt_mic_button)
 	if err != OK:
-		push_warning("GraphicsEditor negative PTT failed: %s" % error_string(err))
+		notify("Could not dictate into the negative prompt: " + error_string(err), "error")
 
 
 func _on_active_layer_mask_layer(is_mask: bool) -> void:
@@ -2951,23 +2999,6 @@ func response_layout_toggle() -> void:
 	dock_panel_container.hide()
 
 
-static var _edit_img_base_tooltip: = "Edit image (Image 1). If Image 2 is enabled, sends image + mask for selective editing."
-#static var _mask_edit_base_tooltip: = "Send mask edit request (needs a mask layer and a regular layer to be selected)"
-func check_ai_buttons_toggle() -> void:
-	# Always in floating windows mode - enable buttons based on connection status
-	if GfxHost.GfxCore.connected:
-		if edit_img_button:
-			edit_img_button.disabled = false
-		if send_mask_edit_button:
-			send_mask_edit_button.disabled = false
-	else:
-		if edit_img_button:
-			edit_img_button.disabled = true
-			edit_img_button.tooltip_text = _edit_img_base_tooltip
-		if send_mask_edit_button:
-			send_mask_edit_button.disabled = true
-
-
 var draw_render_view: = false
 func _on_workflow_option_button_item_selected(index: int) -> void:
 	match index:
@@ -3001,62 +3032,10 @@ func _on_workflow_option_button_item_selected(index: int) -> void:
 			denoise_spin_box.value = 0.85
 			edit_img_button.disabled = false
 			send_mask_edit_button.disabled = true  # Flex doesn't use mask_edit, uses compose instead
-	if index == 0:
-		for button: Button in get_tree().get_nodes_in_group("imagesButtons"):
-			button.disabled = true
-	else:
-		for button: Button in get_tree().get_nodes_in_group("imagesButtons"):
-			button.disabled = false
-
-
-func toggle_enable_ai_fields(enable: bool = true) -> void:
-	for btn in [prompt_button, workflow_option_button, negative_prompt_mic_button, 
-				positive_prompt_mic_button, advanced_settings_check_button, send_action_button]:
-		btn.disabled = !enable
-	# Keep the entry actions available to explain missing account setup.
-	var account_missing := not GfxHost.GfxCore.has_account_configuration()
-	prompt_button.disabled = not (enable or account_missing)
-	send_action_button.disabled = not (enable or account_missing)
-	
-	prompt_text_edit.editable = enable
-	negative_text_edit.editable = enable
-	advanced_settings_check_button.disabled = not enable
-	match workflow_option_button.selected:
-		0:  # Z-Turbo - no edit or mask
-			edit_img_button.disabled = true
-			send_mask_edit_button.disabled = true
-		1:  # Qwen - edit and mask
-			edit_img_button.disabled = not enable
-			send_mask_edit_button.disabled = not enable
-		2:  # Qwen 2511 Flex - edit and mask
-			edit_img_button.disabled = not enable
-			send_mask_edit_button.disabled = not enable
-	if workflow_option_button.selected == 0:
-		for button: Button in get_tree().get_nodes_in_group("imagesButtons"):
-			button.disabled = true
-	else:
-		for button: Button in get_tree().get_nodes_in_group("imagesButtons"):
-			button.disabled = false
-
-
-func disable_ai_features(error: int) -> void:
-	if error != 0:
-		connection_label.text = "Not Connected to backend.\nConnect to backend to \naccess AI Features."
-		connection_label.show()
-	toggle_enable_ai_fields(false)
-
-
-func enable_ai_features() -> void:
-	if connection_label.visible:
-		connection_label.hide()
-	toggle_enable_ai_fields()
-
-
-func _on_lock_media_gen_ui(lock: bool = true) -> void:
-	if lock:
-		disable_ai_features(0)
-	else:
-		enable_ai_features()
+	for button: Button in get_tree().get_nodes_in_group("imagesButtons"):
+		if is_ancestor_of(button):
+			button.disabled = index == 0
+	_reset_edit_ui_buttons()
 
 
 func _on_center_view_button_pressed() -> void:
@@ -3400,8 +3379,7 @@ func _on_prompt_history_button_pressed() -> void:
 
 
 func get_gen_ai_history() -> String:
-	var file_path = GfxHost.GfxSingletonObject.GEN_AI_HIST_FILE_PATH
-	var file = FileAccess.open(file_path, FileAccess.READ)
+	var file := FileAccess.open(HISTORY_PATH, FileAccess.READ)
 
 	if file:
 		var content = file.get_as_text()
@@ -3424,7 +3402,7 @@ func _csv_escape(text: String) -> String:
 
 
 func save_prompt_to_history(positive_prompt: String, negative_prompt: String) -> void:
-	var file_path = GfxHost.GfxSingletonObject.GEN_AI_HIST_FILE_PATH
+	var file_path := HISTORY_PATH
 
 	var current_time: = Time.get_datetime_string_from_system(true, true)
 
@@ -3451,7 +3429,6 @@ func save_prompt_to_history(positive_prompt: String, negative_prompt: String) ->
 		file.seek_end()
 		file.store_string(history_entry)
 		file.close()
-		print("Prompt saved to history (CSV): %s" % history_entry.strip_edges())
 	else:
 		push_error("Failed to open prompt history file for writing: %s" % file_path)
 
@@ -3489,7 +3466,7 @@ func _on_d_pose_controller_button_toggled(toggled_on: bool) -> void:
 	if is_d_pose_first_time:
 		is_d_pose_first_time = false
 		_on_open_pose_editor_button_pressed()
-	toggle_enable_ai_fields(true)
+	_reset_edit_ui_buttons()
 	if !toggled_on and pose_editor_window:
 		pose_editor_window.hide()
 	

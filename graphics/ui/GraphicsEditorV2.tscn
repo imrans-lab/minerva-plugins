@@ -499,10 +499,10 @@ popup/item_17/separator = true
 popup/item_18/text = "Insert Image..."
 popup/item_18/icon = SubResource("35_3qddm")
 popup/item_18/id = 4
-popup/item_19/text = "3D Pose..."
-popup/item_19/id = 10
-popup/item_20/text = "Export Region..."
-popup/item_20/id = 20
+popup/item_19/text = "Export Region..."
+popup/item_19/id = 20
+popup/item_20/text = "Copy Image"
+popup/item_20/id = 21
 
 [node name="SelectionIndicatorButton" type="MenuButton" parent="h/MainHSplitContainer/v/HBoxContainer/h/ToolsContainer" unique_id=2046760895]
 unique_name_in_owner = true
@@ -1149,7 +1149,7 @@ layout_mode = 2
 [node name="ProjectSaveFormat" type="Label" parent="h/MainHSplitContainer/v"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Projects and exports keep only visible painted and image layers. Text, shapes, connectors and hidden layers are left out in this preview."
+text = "Projects, exports and Copy keep only visible painted and image layers. Text, shapes, connectors and hidden layers are left out in this preview."
 
 [node name="MarginContainer" type="PanelContainer" parent="h/MainHSplitContainer/v" unique_id=582233991]
 material = SubResource("ShaderMaterial_u8jc2")
