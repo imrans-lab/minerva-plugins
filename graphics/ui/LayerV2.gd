@@ -84,6 +84,7 @@ var type: Type
 
 # Unscaled image that will be used to create scaled versions of the image
 var base_image: Image = null
+var image_resize_count := 0
 
 var _image: Image
 
@@ -1169,8 +1170,10 @@ func _adjust_control_size() -> void:
 			texture_rect.size = size
 			# Only resize the image if the size has changed significantly
 			if abs(image.get_width() - size.x) > 1 or abs(image.get_height() - size.y) > 1:
-
-				var scaled_image := original_or_current_image().duplicate() as Image
+				image_resize_count += 1
+				if base_image == null:
+					base_image = image.duplicate()
+				var scaled_image := base_image.duplicate() as Image
 
 				scaled_image.resize(int(size.x), int(size.y), Image.INTERPOLATE_LANCZOS)
 

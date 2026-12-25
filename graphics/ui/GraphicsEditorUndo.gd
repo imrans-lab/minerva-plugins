@@ -101,6 +101,9 @@ class DrawStrokeCommand extends Command:
 		return layer
 	var before_image: Image
 	var after_image: Image
+	var before_original: Image
+	var after_original: Image
+	var image_resize_count: int
 	var stroke_bounds: Rect2i
 	var use_full_image: bool = false
 	
@@ -115,6 +118,11 @@ class DrawStrokeCommand extends Command:
 		
 		# If stroke affects more than 25% of layer, save full image
 		use_full_image = bounds_area > (total_area * 0.25) or bounds == Rect2i()
+		if layer.type == GfxLayerV2.Type.IMAGE:
+			# Undo must still work after a later handle resize.
+			use_full_image = true
+			before_original = layer.base_image
+			image_resize_count = layer.image_resize_count
 		
 		if use_full_image:
 			before_image = layer.image.duplicate()
@@ -128,23 +136,46 @@ class DrawStrokeCommand extends Command:
 			after_image = layer.image.duplicate()
 		else:
 			after_image = layer.image.get_region(stroke_bounds)
+		if layer.type == GfxLayerV2.Type.IMAGE:
+			if before_original != null and before_image.get_size() == after_image.get_size() \
+					and before_image.get_data() == after_image.get_data():
+				after_original = before_original
+			layer.base_image = after_original
 	
 	func execute() -> void:
 		# Drawing already happened, just restore after state
 		redo()
 	
 	func undo() -> void:
-		if use_full_image:
+		if layer.type == GfxLayerV2.Type.IMAGE:
+			_restore_picture(before_image, before_original)
+		elif use_full_image:
 			layer.image = before_image.duplicate()
 		else:
 			layer.image.blit_rect(before_image, Rect2i(Vector2i.ZERO, before_image.get_size()), stroke_bounds.position)
 	
 	func redo() -> void:
 		if after_image:
-			if use_full_image:
+			if layer.type == GfxLayerV2.Type.IMAGE:
+				_restore_picture(after_image, after_original)
+			elif use_full_image:
 				layer.image = after_image.duplicate()
 			else:
 				layer.image.blit_rect(after_image, Rect2i(Vector2i.ZERO, after_image.get_size()), stroke_bounds.position)
 	
+	func _restore_picture(pixels: Image, original: Image) -> void:
+		var current_size := layer.image.get_size()
+		var restored := pixels.duplicate() as Image
+		if pixels.get_size() != current_size:
+			if image_resize_count == layer.image_resize_count:
+				layer.image = restored
+				layer.base_image = original
+				return
+			original = original if original != null else pixels
+			restored.copy_from(original)
+			restored.resize(current_size.x, current_size.y, Image.INTERPOLATE_LANCZOS)
+		layer.restore_project_image(restored, original)
+		layer.queue_redraw()
+
 	func get_description() -> String:
 		return "Draw Stroke"
