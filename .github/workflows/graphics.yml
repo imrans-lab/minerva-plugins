@@ -41,7 +41,7 @@ jobs:
           mkdir -p target/release
           lipo -create target/x86_64-apple-darwin/release/graphics-plugin \
             target/aarch64-apple-darwin/release/graphics-plugin -output target/release/graphics-plugin
-          lipo -verify_arch x86_64 arm64 target/release/graphics-plugin
+          lipo target/release/graphics-plugin -verify_arch x86_64 arm64
       - name: Pack release archive
         run: python scripts/package-graphics.py '${{ matrix.target }}' 'graphics/target/release/graphics-plugin${{ matrix.suffix }}' dist
       - uses: actions/upload-artifact@v7
