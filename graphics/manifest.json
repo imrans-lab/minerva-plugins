@@ -2,7 +2,7 @@
   "id": "graphics",
   "name": "Graphics",
   "version": "0.1.0",
-  "description": "Draw and edit layered images: paint, erase, transform, add text and shapes, and create or change pictures with AI. Opens graphics tabs from older Minerva projects. Needs a Minerva release from <MINIMUM MINERVA BUILD> or later.",
+  "description": "Draw and edit layered images: paint, erase, transform, add text and shapes, and create or change pictures with AI. Opens graphics tabs from older Minerva projects. Needs a Minerva release from 2026-12-25 or later.",
   "price": {"amount_minor": 0, "currency": "USD"},
   "host_api_version": "2",
   "release_targets": [
