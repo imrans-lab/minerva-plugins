@@ -226,6 +226,7 @@ they are not additional capability grants. Guide links are checked locally.
 | `_on_panel_capture_live_state` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_load_request` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_open_image` | panel_hook | yes | n/a | — | PluginScenePanelHost.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
+| `_on_panel_insert_image` | panel_hook | yes | n/a | — | PluginScenePanelHost.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_export_image` | panel_hook | yes | n/a | — | PluginScenePanelHost.gd | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_loaded` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
 | `_on_panel_redo_request` | panel_hook | yes | n/a | — | PluginScenePanelHost invocation sites | [reference](PLUGIN_DEVELOPER_GUIDE.md#71-panel-lifecycle-hooks-full-list) |
