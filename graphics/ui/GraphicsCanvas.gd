@@ -2,12 +2,13 @@ extends VBoxContainer
 
 signal content_changed
 
+const GfxLayerV2 = preload("GfxLayerV2.gd")
 const _DrawingToolScript: Script = preload("DrawingTool.gd")
 
 const CANVAS_SIZE := Vector2i(320, 240)
 const STATE_VERSION := 1
 
-@onready var _layer: Control = %LayerV2
+@onready var _layer: GfxLayerV2 = %LayerV2
 @onready var _status: Label = %Status
 @onready var _undo_button: Button = %Undo
 @onready var _redo_button: Button = %Redo
@@ -20,6 +21,12 @@ var _redo: RefCounted
 
 
 func _ready() -> void:
+	_layer.type = GfxLayerV2.Type.DRAWING
+	_layer.outline_visible = false
+	_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_layer.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	_layer.center_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.custom_minimum_size = CANVAS_SIZE
 	add_child(_tool)
 	_tool.layer = _layer
 	_tool.rendering_failed.connect(_show_rendering_failure)
@@ -77,6 +84,7 @@ func _refuse(state: Dictionary, reason: String) -> void:
 	_refused_state = state.duplicate(true)
 	_editing_locked = true
 	_layer.image = null
+	_layer.texture_rect.texture = null
 	_status.text = reason + " Editing is locked."
 	_status.show()
 	_update_edit_controls()

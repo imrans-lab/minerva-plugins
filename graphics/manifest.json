@@ -19,11 +19,15 @@
         "entry_scene": "ui/GraphicsCanvas.tscn",
         "scripts": [
           "ui/GraphicsCanvas.gd",
-          "ui/LayerV2.gd",
+          "ui/GfxLayerV2.gd",
+          "ui/GfxCloudControl.gd",
+          "ui/GfxBezierCurve.gd",
+          "ui/graphics_host.gd",
           "ui/BaseTool.gd",
           "ui/DrawingTool.gd",
           "ui/GraphicsEditorUndo.gd",
-          "ui/GPUBrushRenderer.gd"
+          "ui/GPUBrushRenderer.gd",
+          "ui/icon_texture.gd"
         ],
         "file_extensions": [".mgraphic"],
         "ipc_channels": [],
@@ -48,7 +52,10 @@
   },
   "autostart": false,
   "setup": {
-    "requires": [{"tool": "go", "min": "1.22"}],
-    "steps": [{"type": "go_build", "package": "./", "output": "graphics-plugin"}]
+    "requires": [{"tool": "cargo", "min": "1.83"}],
+    "steps": [
+      {"type": "cargo_build", "manifest_dir": ".", "artifact": "target/release/graphics-plugin"},
+      {"type": "copy", "from": "target/release/graphics-plugin", "to": "graphics-plugin"}
+    ]
   }
 }

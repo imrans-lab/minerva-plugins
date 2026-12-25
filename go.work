@@ -5,7 +5,6 @@ use (
 	./codetools
 	./docket
 	./council
-	./graphics
 	./multimeter
 	./nametag-maker
 	./orchview
