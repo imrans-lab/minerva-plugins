@@ -90,6 +90,25 @@
       }
     },
     {
+      "id": "graphics",
+      "name": "Graphics",
+      "version": "0.1.0",
+      "manifest_version": "0.1.0",
+      "release_tag": "graphics-v0.1.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/graphics-v0.1.0/graphics/manifest.json",
+      "downloads": {
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.1.0/graphics-0.1.0-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.1.0/graphics-0.1.0-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.1.0/graphics-0.1.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.1.0/graphics-0.1.0-windows-x86_64.tar.gz"
+      },
+      "description": "Draw and edit layered images: paint, erase, transform, add text and shapes, and create or change pictures with AI. Opens graphics tabs from older Minerva projects. Needs a Minerva release from 2026-12-25 or later.",
+      "price": {
+        "amount_minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
       "id": "movie_gen",
       "name": "Movie Generator",
       "version": "0.0.5",
