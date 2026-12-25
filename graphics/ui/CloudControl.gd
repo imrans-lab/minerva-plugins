@@ -1,15 +1,15 @@
 extends Control
-
-const GfxBezierCurve = preload("GfxBezierCurve.gd")
-const GfxCloudControl = preload("GfxCloudControl.gd")
+const GfxBezierCurve = preload("BezierCurve.gd")
+const GfxCloudControl = preload("CloudControl.gd")
 const GfxHost = preload("graphics_host.gd")
+const GFX_SELF = preload("CloudControl.gd")
 static var GFX_DIR: String:
-	get: return (GfxCloudControl as Script).resource_path.get_base_dir()
+	get: return (GFX_SELF as Script).resource_path.get_base_dir()
 
 
 # The scene owns this script, so retaining it here would create a static cycle.
 static var _scene: PackedScene:
-	get: return load(GFX_DIR.path_join("GfxCloudControl.tscn"))
+	get: return load(GFX_DIR.path_join("CloudControl.tscn"))
 
 ## Radius of circles visualizing points in draw mode
 const POINT_RADIUS: = 10

@@ -28,11 +28,11 @@ layout(set = 0, binding = 4, std430) buffer SelectionMask {
 // Check if pixel is selected
 bool is_pixel_selected(ivec2 pos) {
     if (params.use_selection == 0) return true;
-
+    
     int pixel_index = pos.y * int(params.image_size.x) + pos.x;
     int uint_index = pixel_index / 32;
     int bit_index = pixel_index % 32;
-
+    
     uint mask_value = selection.selection_data[uint_index];
     return ((mask_value >> bit_index) & 1u) == 1u;
 }
@@ -40,16 +40,16 @@ bool is_pixel_selected(ivec2 pos) {
 // Calculate alpha for antialiased circle
 float circle_alpha(vec2 pos, vec2 center, float radius) {
     float dist = distance(pos, center);
-
+    
     if (dist > radius) {
         return 0.0;
     }
-
+    
     // Antialiasing: smooth edge over 1 pixel
     if (dist > radius - 1.0) {
         return 1.0 - (dist - (radius - 1.0));
     }
-
+    
     return 1.0;
 }
 
@@ -61,47 +61,47 @@ vec4 blend_colors(vec4 bottom, vec4 top) {
     if (top.a <= 0.01) {
         return bottom;
     }
-
+    
     float one_minus_top_a = 1.0 - top.a;
     float bottom_factor = bottom.a * one_minus_top_a;
     float a = 1.0 - one_minus_top_a * (1.0 - bottom.a);
-
+    
     if (a < 0.01) {
         return vec4(0.0);
     }
-
+    
     float inv_a = 1.0 / a;
     vec3 rgb = (top.rgb * top.a + bottom.rgb * bottom_factor) * inv_a;
-
+    
     return vec4(rgb, a);
 }
 
 void main() {
     ivec2 pixel_pos = ivec2(gl_GlobalInvocationID.xy);
     ivec2 image_size = ivec2(params.image_size);
-
+    
     // Bounds check
     if (pixel_pos.x >= image_size.x || pixel_pos.y >= image_size.y) {
         return;
     }
-
+    
     // Operation 0: Brush stamp
     if (params.operation == 0) {
         // Check selection mask
         if (!is_pixel_selected(pixel_pos)) {
             return;
         }
-
+        
         // Calculate alpha factor based on distance from center
         float alpha_factor = circle_alpha(vec2(pixel_pos), params.center_position, params.radius);
-
+        
         if (alpha_factor <= 0.01) {
             return;
         }
-
+        
         // Read existing pixel from stroke buffer
         vec4 existing = imageLoad(stroke_buffer, pixel_pos);
-
+        
         // Use MAX alpha to prevent accumulation within stroke
         float stamp_alpha = params.brush_color.a * alpha_factor;
         if (stamp_alpha > existing.a) {
@@ -112,16 +112,16 @@ void main() {
     // Operation 1: Composite stroke buffer to output
     else if (params.operation == 1) {
         vec4 buffer_pixel = imageLoad(stroke_buffer, pixel_pos);
-
+        
         if (buffer_pixel.a > 0.01) {
             // Apply brush color with stored alpha
             vec4 stroke_color = params.brush_color;
             stroke_color.a *= buffer_pixel.a;
-
+            
             // Blend with backup layer
             vec4 existing_color = imageLoad(layer_backup, pixel_pos);
             vec4 blended = blend_colors(existing_color, stroke_color);
-
+            
             imageStore(output_image, pixel_pos, blended);
         } else {
             // No stroke here, copy from backup

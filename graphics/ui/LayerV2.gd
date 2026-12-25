@@ -1,9 +1,9 @@
 extends Control
-
-const GfxCloudControl = preload("GfxCloudControl.gd")
-const GfxLayerV2 = preload("GfxLayerV2.gd")
+const GfxCloudControl = preload("CloudControl.gd")
+const GfxLayerV2 = preload("LayerV2.gd")
+const GFX_SELF = preload("LayerV2.gd")
 static var GFX_DIR: String:
-	get: return (GfxLayerV2 as Script).resource_path.get_base_dir()
+	get: return (GFX_SELF as Script).resource_path.get_base_dir()
 
 enum Type {
 	IMAGE,
@@ -52,7 +52,7 @@ enum ControlType {
 
 # The scene owns this script, so retaining it here would create a static cycle.
 static var _scene: PackedScene:
-	get: return load(GFX_DIR.path_join("GfxLayerV2.tscn"))
+	get: return load(GFX_DIR.path_join("LayerV2.tscn"))
 
 enum TransformPoint {
 	TOP_LEFT,

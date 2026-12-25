@@ -1,10 +1,13 @@
 {
   "id": "graphics",
-  "name": "Graphics Trial",
+  "name": "Graphics",
   "version": "0.0.1",
-  "description": "Draw and reopen a single raster layer in a Minerva project.",
+  "description": "Draw and edit images. Projects save one flattened image.",
   "host_api_version": "2",
-  "release_targets": ["linux-x86_64", "windows-x86_64"],
+  "release_targets": [
+    "linux-x86_64",
+    "windows-x86_64"
+  ],
   "backend": {
     "transport": "stdio",
     "entrypoint": "./graphics-plugin",
@@ -16,20 +19,48 @@
       {
         "name": "canvas",
         "kind": "godot_scene",
-        "entry_scene": "ui/GraphicsCanvas.tscn",
+        "entry_scene": "ui/GraphicsEditorV2.tscn",
         "scripts": [
-          "ui/GraphicsCanvas.gd",
-          "ui/GfxLayerV2.gd",
-          "ui/GfxCloudControl.gd",
-          "ui/GfxBezierCurve.gd",
-          "ui/graphics_host.gd",
-          "ui/BaseTool.gd",
-          "ui/DrawingTool.gd",
-          "ui/GraphicsEditorUndo.gd",
+          "ui/BezierCurve.gd",
+          "ui/CloudControl.gd",
           "ui/GPUBrushRenderer.gd",
-          "ui/icon_texture.gd"
+          "ui/GraphicsEditorUndo.gd",
+          "ui/GraphicsEditorV2.gd",
+          "ui/GraphicsProjectRestore.gd",
+          "ui/LayerCard.gd",
+          "ui/LayerV2.gd",
+          "ui/LayersContainer.gd",
+          "ui/PersistentWindow.gd",
+          "ui/PoseEditorPanel.gd",
+          "ui/PoseSkeleton3D.gd",
+          "ui/SelectionOverlay.gd",
+          "ui/graphics_host.gd",
+          "ui/icon_texture.gd",
+          "ui/render_view_control.gd",
+          "ui/tools/BaseTool.gd",
+          "ui/tools/BucketTool.gd",
+          "ui/tools/ConnectorTool.gd",
+          "ui/tools/DiagramShapeTool.gd",
+          "ui/tools/DrawingTool.gd",
+          "ui/tools/EllipseTool.gd",
+          "ui/tools/EraserTool.gd",
+          "ui/tools/EyedropperTool.gd",
+          "ui/tools/LassoSelectTool.gd",
+          "ui/tools/MagicWandTool.gd",
+          "ui/tools/PanTool.gd",
+          "ui/tools/PoseEditorTool.gd",
+          "ui/tools/RectangleSelectTool.gd",
+          "ui/tools/RectangleTool.gd",
+          "ui/tools/RenderViewTool.gd",
+          "ui/tools/SelectTool.gd",
+          "ui/tools/SmudgeTool.gd",
+          "ui/tools/SpeechBubbleTool.gd",
+          "ui/tools/TextTool.gd",
+          "ui/tools/TransformTool.gd"
         ],
-        "file_extensions": [".mgraphic"],
+        "file_extensions": [
+          ".mgraphic"
+        ],
         "ipc_channels": [],
         "save_mode": "host_owned"
       }
@@ -39,23 +70,43 @@
   "editor_items": [
     {
       "id": "new_graphics_trial",
-      "name": "New Graphics Trial",
+      "name": "New Graphics",
       "panel": "canvas",
       "default_filename": "untitled.mgraphic"
     }
   ],
-  "capabilities": ["host_owned_save"],
+  "capabilities": [
+    "host_owned_save"
+  ],
   "permissions": {
     "host_capabilities": [],
-    "network": {"mode": "none"},
-    "filesystem": {"mode": "none", "paths": []}
+    "network": {
+      "mode": "none"
+    },
+    "filesystem": {
+      "mode": "none",
+      "paths": []
+    }
   },
   "autostart": false,
   "setup": {
-    "requires": [{"tool": "cargo", "min": "1.83"}],
+    "requires": [
+      {
+        "tool": "cargo",
+        "min": "1.83"
+      }
+    ],
     "steps": [
-      {"type": "cargo_build", "manifest_dir": ".", "artifact": "target/release/graphics-plugin"},
-      {"type": "copy", "from": "target/release/graphics-plugin", "to": "graphics-plugin"}
+      {
+        "type": "cargo_build",
+        "manifest_dir": ".",
+        "artifact": "target/release/graphics-plugin"
+      },
+      {
+        "type": "copy",
+        "from": "target/release/graphics-plugin",
+        "to": "graphics-plugin"
+      }
     ]
   }
 }

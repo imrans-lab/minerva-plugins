@@ -1,20 +1,20 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="GfxCloudControl.gd" id="1_ha15r"]
-[ext_resource type="Script" path="GfxBezierCurve.gd" id="4_63mbq"]
+[ext_resource type="Script" path="CloudControl.gd" id="1_ha15r"]
+[ext_resource type="Script" path="BezierCurve.gd" id="4_63mbq"]
 
-[ext_resource type="Script" path="icon_texture.gd" id="6_icon"]
+[ext_resource type="Script" path="icon_texture.gd" id="icon_script"]
 
 [sub_resource type="ImageTexture" id="2_jl5my"]
-script = ExtResource("6_icon")
+script = ExtResource("icon_script")
 file = "resizer_se.svg"
 
 [sub_resource type="ImageTexture" id="3_xkjvb"]
-script = ExtResource("6_icon")
+script = ExtResource("icon_script")
 file = "resizer_nw.svg"
 
 [sub_resource type="ImageTexture" id="5_al3dx"]
-script = ExtResource("6_icon")
+script = ExtResource("icon_script")
 file = "hand_mover.png"
 
 [node name="CloudControl" type="ColorRect"]
