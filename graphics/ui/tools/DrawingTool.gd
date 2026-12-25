@@ -71,6 +71,8 @@ func _ready() -> void:
 				var cursor_image = create_contrast_circle_cursor(cursor_radius)
 				var hotspot = Vector2(cursor_image.get_width(), cursor_image.get_height()) / 2
 				editor.set_custom_cursor(cursor_image, Input.CursorShape.CURSOR_ARROW, hotspot)
+			elif _gpu_renderer != null:
+				_end_stroke(null)
 	)
 
 	_brush_size_slider.value_changed.connect(
@@ -84,6 +86,9 @@ func _ready() -> void:
 	# Pre-cache common brush sizes
 	for r in range(1, min(30, _max_cached_radius)):
 		_get_cached_circle_pixels(r)
+
+func _exit_tree() -> void:
+	discard_stroke()
 
 func handle_input_event(event: InputEvent) -> bool:
 	if not editor.active_layer: return false
@@ -331,6 +336,11 @@ func discard_stroke() -> void:
 func _end_stroke(event: InputEvent) -> void:
 	if not drawing:
 		return
+	var stroke := current_stroke_command
+	var layer := stroke.get_target_layer() if stroke != null else null
+	if not is_instance_valid(layer) or not layer.is_inside_tree() or layer.is_queued_for_deletion() or layer.image == null:
+		discard_stroke()
+		return
 	# Handle single click - draw one dot
 	if _single_click:
 		# Clicks/taps with no motion: use full pressure for mouse, touch pressure if available
@@ -338,7 +348,7 @@ func _end_stroke(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			p = clamp(event.pressure, MIN_PRESSURE, 1.0)  # touch reports pressure on press/release
 		_draw_brush_stamp(
-			editor.active_layer.image,
+			layer.image,
 			_last_drawing_position,
 			brush_color,
 			brush_size * p
@@ -350,11 +360,11 @@ func _end_stroke(event: InputEvent) -> void:
 		_gpu_renderer.composite_stroke_to_output()
 		var output = _gpu_renderer.get_output_image()
 		if output:
-			editor.active_layer.image = output
+			layer.image = output
 	elif _stroke_buffer and _layer_backup:
 		# CPU path
-		editor.active_layer.image.blit_rect(_layer_backup, Rect2i(Vector2i.ZERO, _layer_backup.get_size()), Vector2i.ZERO)
-		_composite_stroke_buffer_to(editor.active_layer.image, _layer_backup)
+		layer.image.blit_rect(_layer_backup, Rect2i(Vector2i.ZERO, _layer_backup.get_size()), Vector2i.ZERO)
+		_composite_stroke_buffer_to(layer.image, _layer_backup)
 	
 	# Cleanup
 	_stroke_buffer = null
@@ -369,10 +379,9 @@ func _end_stroke(event: InputEvent) -> void:
 	editor.queue_redraw()
 
 	# Finalize and execute the drawing command
-	if current_stroke_command:
-		current_stroke_command.finalize_stroke()  # Captures "after" state
-		editor.execute_command(current_stroke_command)
-		current_stroke_command = null
+	stroke.finalize_stroke()  # Captures "after" state
+	editor.execute_command(stroke)
+	current_stroke_command = null
 
 	drawing = false
 	_single_click = false
@@ -653,6 +662,7 @@ func _init_gpu_renderer() -> bool:
 	# Initialize GPU buffers
 	if not _gpu_renderer.initialize_buffers(editor.active_layer.image, selection_data):
 		push_warning("Failed to initialize GPU brush renderer, falling back to CPU")
+		_gpu_renderer.cleanup()
 		_gpu_renderer = null
 		return false
 	

@@ -105,11 +105,14 @@ func initialize_buffers(image: Image, selection_data: PackedByteArray = PackedBy
 		selection_mask = selection_data
 	
 	selection_buffer_rid = _create_selection_buffer()
+	if not (stroke_buffer_rid.is_valid() and layer_backup_rid.is_valid() and output_image_rid.is_valid()
+			and params_buffer_rid.is_valid() and selection_buffer_rid.is_valid()):
+		return false
 	
 	# Create uniform set
 	_create_uniform_set()
 	
-	return true
+	return uniform_set.is_valid()
 
 
 func _create_image_buffer(image: Image) -> RID:
@@ -331,6 +334,9 @@ func cleanup() -> void:
 	
 	if shader.is_valid():
 		rd.free_rid(shader)
+
+	rd.free()
+	rd = null
 
 
 func _notification(what: int) -> void:
