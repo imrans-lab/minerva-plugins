@@ -30,6 +30,7 @@ signal compose_progress_updated(progress: float)
 signal compose_finished(image: Image)
 signal delete_layer(layer: GfxLayerV2)
 signal selection_changed()
+signal _picture_generation_settled(job: String, result: Dictionary)
 const GfxGraphicsPicture = preload("GraphicsPicture.gd")
 const GfxGraphicsProjectState = preload("GraphicsProjectState.gd")
 const GfxGraphicsProjectRestore = preload("GraphicsProjectRestore.gd")
@@ -39,6 +40,7 @@ const HISTORY_PATH := DATA_DIRECTORY + "/gen_ai_history.csv"
 static var _active_picture_jobs: Dictionary = {}
 var _replacing_document := false
 var _panel_key := ""
+var _loaded_once := false
 var _data_directory := ""
 var _request_number := 0
 var _image_note_payload: Dictionary = {}
@@ -339,10 +341,21 @@ func _find_layer_by_name(layer_name: String) -> GfxLayerV2:
 
 
 ## Execute an AI action (called by MCP tools)
-func execute_ai_action(params: Dictionary) -> Dictionary:
+func execute_ai_action(params: Dictionary, admission: Callable = Callable()) -> Dictionary:
 	var model_id: String = params.get("model", "")
 	var action_id: String = params.get("action", "")
 	var prompt: String = params.get("prompt", "")
+	for key: String in ["source_layer", "mask_layer", "image1_layer", "image2_layer", "image3_layer"]:
+		var layer_name: String = params.get(key, "")
+		if layer_name.is_empty():
+			continue
+		var matches := 0
+		for layer: GfxLayerV2 in layers:
+			if layer.layer_title == layer_name:
+				matches += 1
+		if matches > 1:
+			return {"success": false, "error_code": "ambiguous_layer",
+				"error": "Several layers are named '%s'. Rename them before using %s." % [layer_name, key]}
 
 	# Validate prompt
 	if prompt.is_empty():
@@ -368,6 +381,8 @@ func execute_ai_action(params: Dictionary) -> Dictionary:
 		"denoise": params.get("denoise", model.get("default_denoise", 0.75)),
 		"topic": model["topic"]
 	}
+	if admission.is_valid():
+		gen_params["_graphics_iteration_admission"] = admission
 
 	# Route to flex handler for qwen_2511_flex model
 	if model_id == "qwen_2511_flex":
@@ -376,7 +391,8 @@ func execute_ai_action(params: Dictionary) -> Dictionary:
 	# Route to appropriate handler based on action
 	match action_id:
 		"create":
-			return _queue_generation("image_generation", gen_params, [])
+			var topic: String = model["topic"]
+			return _queue_generation(topic.get_file(), gen_params, [])
 
 		"edit":
 			var source_layer_name: String = params.get("source_layer", "")
@@ -781,6 +797,13 @@ func _ready() -> void:
 func _on_panel_loaded(ctx: Dictionary) -> void:
 	_panel_key = str(ctx.get("panel_key", ""))
 	_data_directory = ProjectSettings.globalize_path(DATA_DIRECTORY)
+	if _loaded_once:
+		drawing_area_sub_viewport = %DrawingAreaSubViewport
+		for layer: GfxLayerV2 in layers:
+			if layer.image != null and not layer.image.is_empty():
+				layer.restore_project_image(layer.image, layer.base_image)
+		_reset_edit_ui_buttons()
+	_loaded_once = true
 	if not FileAccess.file_exists(HISTORY_PATH) and FileAccess.file_exists("user://gen_ai_history.csv"):
 		DirAccess.copy_absolute("user://gen_ai_history.csv", HISTORY_PATH)
 	_collect_kept_pictures.call_deferred()
@@ -801,8 +824,99 @@ func notify(message: String, level: String = "info") -> void:
 
 
 func _on_panel_unload() -> void:
-	_active_picture_jobs.erase(_current_image_gen_request_id)
+	var abandoned := _current_image_gen_request_id
+	_active_picture_jobs.erase(abandoned)
+	_current_image_gen_request_id = ""
 	_panel_key = ""
+	_picture_generation_settled.emit(abandoned, {
+		"success": false, "error": "The Graphics tab closed during generation.",
+	})
+
+
+func handle_tool_with_context(tool_name: String, args: Dictionary,
+		context: MCPExecutionContext) -> Dictionary:
+	match tool_name:
+		"minerva_graphics_get_capabilities":
+			return get_ai_capabilities()
+		"minerva_graphics_generate":
+			var result := execute_ai_action(args)
+			if result.get("success", false):
+				result["image_visible"] = false
+				result["warning"] = "The picture will appear in the Graphics tab. Use iterative generation when the chat needs to evaluate it."
+			elif not result.has("error_code"):
+				result["error_code"] = "graphics_request_rejected"
+			return result
+		"minerva_graphics_generate_iterative":
+			return await _generate_iterative(args, context)
+		"minerva_graphics_export_png":
+			return _export_image_layer(args)
+	return {}
+
+
+func _generate_iterative(args: Dictionary, context: MCPExecutionContext) -> Dictionary:
+	if context.is_stopped():
+		return context.stopped_result()
+	var admission: Variant = args.get("_graphics_iteration_admission")
+	if not admission is Callable:
+		return {"success": false, "error": "Graphics iteration tracking is unavailable."}
+	var admit: Callable = admission
+	if not admit.is_valid():
+		return {"success": false, "error": "Graphics iteration tracking is unavailable."}
+	var completion := MCPExecutionContext.Completion.new()
+	var settled := func(job: String, result: Dictionary) -> void:
+		completion.finish({"request_id": job, "result": result})
+	_picture_generation_settled.connect(settled)
+	var accepted := execute_ai_action(args, admit)
+	if not accepted.get("success", false):
+		_picture_generation_settled.disconnect(settled)
+		if not accepted.has("error_code"):
+			accepted["error_code"] = "graphics_request_rejected"
+		return accepted
+	var request_id: String = accepted["request_id"]
+	var timeout := get_tree().create_timer(context.remaining_seconds(240.0), true, false, true)
+	var elapsed := func() -> void: completion.finish({})
+	timeout.timeout.connect(elapsed)
+	context.lifetime.cancelled.connect(elapsed)
+	if not completion.done:
+		await completion.finished
+	_picture_generation_settled.disconnect(settled)
+	context.lifetime.cancelled.disconnect(elapsed)
+	if timeout.timeout.is_connected(elapsed):
+		timeout.timeout.disconnect(elapsed)
+	if context.is_stopped():
+		return context.stopped_result()
+	if completion.result.get("request_id") != request_id:
+		return {"success": false, "request_id": request_id, "error_code": "generation_wait_timeout",
+			"error": "Timed out waiting for the picture. The request may still finish in the Graphics tab."}
+	var result: Dictionary = completion.result["result"]
+	result["request_id"] = request_id
+	if result.get("success", false) and context.origin == "internal":
+		# The host removes this in-process image before building the tool reply.
+		result["_graphics_picture"] = _on_panel_export_image()
+	return result
+
+
+func _export_image_layer(args: Dictionary) -> Dictionary:
+	var path: String = args.get("file_path", "")
+	if not path.is_absolute_path():
+		return {"success": false, "error": "file_path must be absolute."}
+	var picked := active_layer
+	if picked == null or picked.type != GfxLayerV2.Type.IMAGE or picked.image == null or picked.image.is_empty():
+		picked = null
+		for layer: GfxLayerV2 in layers:
+			if layer.type == GfxLayerV2.Type.IMAGE and layer.image != null and not layer.image.is_empty():
+				picked = layer
+				break
+	if picked == null:
+		return {"success": false, "error": "No image layer has pixels to export."}
+	var error := picked.image.save_png(path)
+	if error != OK:
+		return {"success": false, "error": "Could not save PNG: " + error_string(error)}
+	var saved_file := FileAccess.open(path, FileAccess.READ)
+	if saved_file == null:
+		return {"success": false, "error": "The saved PNG could not be read."}
+	return {"success": true, "editor_name": args["editor_name"], "file_path": path,
+		"layer_name": str(picked.name), "bytes": saved_file.get_length()}
 
 
 func _new_picture_job() -> String:
@@ -904,11 +1018,15 @@ func _queue_generation(workflow: String, parameters: Dictionary, files: Array) -
 		var busy_message := "This Graphics tab is still waiting for a picture."
 		notify(busy_message, "warning")
 		return {"success": false, "error": busy_message}
+	if _panel_key.is_empty() or not is_instance_valid(get_node_or_null("_MinervaIPC")):
+		return {"success": false, "error_code": "graphics_tab_unavailable", "error": "The Graphics tab is disconnected."}
 	var folder := _new_picture_job()
 	if folder.is_empty():
 		notify("Could not prepare the picture request folder.", "error")
 		return {"success": false, "error": "Could not prepare the picture request folder."}
 	var params := parameters.duplicate()
+	var admit: Callable = params.get("_graphics_iteration_admission", Callable())
+	params.erase("_graphics_iteration_admission")
 	var inputs := files.duplicate()
 	var include_pose := workflow in ["z_turbo_image_generate", "image_generation", "image_editing"]
 	if workflow == "qwen_2511_flex":
@@ -927,26 +1045,33 @@ func _queue_generation(workflow: String, parameters: Dictionary, files: Array) -
 		_clear_picture_job(folder)
 		notify("Could not prepare an input picture.", "error")
 		return {"success": false, "error": "Could not prepare an input picture."}
+	if admit.is_valid():
+		var refusal: Dictionary = admit.call()
+		if not refusal.is_empty():
+			_clear_picture_job(folder)
+			return refusal
 	_current_image_gen_request_id = folder.get_file()
-	_active_picture_jobs[_current_image_gen_request_id] = true
+	var job := _current_image_gen_request_id
+	_active_picture_jobs[job] = true
 	_reset_edit_ui_buttons()
 	save_prompt_to_history(str(params.get("positive_prompt", "")), str(params.get("negative_prompt", "")))
 	_run_generation(folder, {
-		"job": _current_image_gen_request_id,
+		"job": job,
 		"data_directory": _data_directory,
 		"topic": "media_gen/" + workflow,
 		"workflow": workflow,
 		"parameters": params,
 		"files": prepared,
 	})
-	return {"success": true, "request_id": _current_image_gen_request_id, "message": "Image request started"}
+	return {"success": true, "request_id": job, "message": "Image request started"}
 
 
 func _run_generation(folder: String, arguments: Dictionary) -> void:
 	notify("Sending image request…")
 	var response := await _call_panel_service("minerva_graphics_generate_picture_file", arguments, 380000)
 	_active_picture_jobs.erase(folder.get_file())
-	if _panel_key.is_empty() or is_queued_for_deletion() or not is_inside_tree():
+	if _panel_key.is_empty() or _current_image_gen_request_id != folder.get_file() \
+			or is_queued_for_deletion() or not is_inside_tree():
 		return
 	_current_image_gen_request_id = ""
 	_reset_edit_ui_buttons()
@@ -961,18 +1086,24 @@ func _run_generation(folder: String, arguments: Dictionary) -> void:
 		else:
 			message = "Graphics lost contact with the backend before it received a result. The picture may have been made and charged for."
 		display_message("Graphics", message)
+		_picture_generation_settled.emit(folder.get_file(), {"success": false, "error": message,
+			"error_code": code if not code.is_empty() else "graphics_backend_unavailable"})
 		return
 
 	var picture := Image.new()
 	if picture.load(result_path) != OK or picture.is_empty():
 		display_message("Graphics", "The generated picture could not be read. The request files are in " + folder)
+		_picture_generation_settled.emit(folder.get_file(), {
+			"success": false, "error": "The generated picture could not be read.",
+		})
 		return
 	var result: Dictionary = response.get("result", response)
 	var filename := str(result.get("filename", "Generated Picture")).get_file()
-	add_layer(GfxLayerV2.create_image_layer(filename, picture))
+	_on_panel_insert_image(picture, filename)
 	if prompt_text_edit.text == str(arguments.parameters.get("positive_prompt", "")):
 		prompt_text_edit.clear()
 	_clear_picture_job(folder)
+	_picture_generation_settled.emit(folder.get_file(), {"success": true})
 
 
 func _copy_picture() -> void:
@@ -1094,17 +1225,25 @@ func _on_panel_open_image(picture: Image, title: String) -> bool:
 	if picture == null or picture.is_empty():
 		return false
 	begin_document_replacement()
+	canvas_size = picture.get_size()
+	_on_panel_insert_image(picture, title)
+	finish_document_replacement()
+	return true
+
+
+func _on_panel_insert_image(picture: Image, title: String) -> bool:
+	if picture == null or picture.is_empty():
+		return false
 	var raster := picture.duplicate() as Image
 	raster.convert(Image.FORMAT_RGBA8)
-	canvas_size = raster.get_size()
 	var layer := GfxLayerV2.create_raster_layer(title, GfxLayerV2.Type.IMAGE)
-	add_layer(layer)
+	add_layer(layer, true, false)
 	layer.position = Vector2.ZERO
-	layer.size = Vector2(canvas_size)
+	layer.size = Vector2(raster.get_size())
 	layer.pivot_offset = layer.size / 2
 	layer.restore_project_image(raster, raster.duplicate() as Image)
 	layer.queue_redraw()
-	finish_document_replacement()
+	mark_content_changed()
 	return true
 
 
@@ -1310,7 +1449,7 @@ func add_control_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
 	return layer
 
 
-func add_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
+func add_layer(layer: GfxLayerV2, select: = true, report_change: = true) -> GfxLayerV2:
 	_number_new_layer_title(layer)
 	layer.tree_exiting.connect(_on_layer_tree_exiting.bind(layer))
 
@@ -1332,7 +1471,8 @@ func add_layer(layer: GfxLayerV2, select: = true) -> GfxLayerV2:
 		layers_container.add_child(layer, true)
 
 	layers.append(layer)
-	mark_content_changed()
+	if report_change:
+		mark_content_changed()
 	
 	return layer
 
@@ -3037,6 +3177,13 @@ func compose_region_image(region: Rect2, show_dialog: = true) -> Image:
 
 
 ## Activate the export region tool (called from Editor.gd ExportAreaButton)
+func get_editor_actions() -> Array[Control]:
+	var button := Button.new()
+	button.text = "Export Area"
+	button.pressed.connect(activate_export_region_tool)
+	return [button]
+
+
 func activate_export_region_tool() -> void:
 	active_tool = render_view_tool
 	render_view_control.draw_render_view = true

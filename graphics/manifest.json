@@ -13,7 +13,86 @@
     "entrypoint": "./graphics-plugin",
     "args": []
   },
-  "tools": [],
+  "tools": [
+    {
+      "name": "minerva_graphics_get_capabilities",
+      "executor": "panel",
+      "description": "List the available image models, actions, parameters, and layers in an open Graphics editor.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string", "description": "Open Graphics editor from minerva_list_editors."}
+        },
+        "required": ["editor_name"]
+      }
+    },
+    {
+      "name": "minerva_graphics_generate",
+      "executor": "panel",
+      "description": "Start generation or editing in an open Graphics editor and return the request ID immediately. Call minerva_graphics_get_capabilities first for available models, actions, and layers.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string", "description": "Open Graphics editor from minerva_list_editors."},
+          "model": {"type": "string", "description": "Image model ID from the capabilities."},
+          "action": {"type": "string", "description": "Action ID supported by the selected model."},
+          "prompt": {"type": "string", "description": "Describe the desired picture or edit."},
+          "negative_prompt": {"type": "string"},
+          "width": {"type": "integer", "description": "Width in pixels, a multiple of 64."},
+          "height": {"type": "integer", "description": "Height in pixels, a multiple of 64."},
+          "steps": {"type": "integer"},
+          "cfg": {"type": "number"},
+          "denoise": {"type": "number"},
+          "source_layer": {"type": "string", "description": "Image layer for edit and mask_edit."},
+          "mask_layer": {"type": "string", "description": "Mask layer for mask_edit."},
+          "image1_layer": {"type": "string", "description": "First layer for a flex edit or composition."},
+          "image2_layer": {"type": "string", "description": "Second layer for flex composition."},
+          "image3_layer": {"type": "string", "description": "Third layer for flex composition."}
+        },
+        "required": ["editor_name", "model", "action", "prompt"]
+      }
+    },
+    {
+      "name": "minerva_graphics_generate_iterative",
+      "executor": "panel",
+      "description": "Wait for one picture generation or edit in an open Graphics editor. Minerva attaches the updated canvas to the calling chat's next continuation when its provider accepts images. External MCP callers receive a text result. The session limit applies across Graphics tabs.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string", "description": "Open Graphics editor from minerva_list_editors."},
+          "model": {"type": "string", "description": "Image model ID from the capabilities."},
+          "action": {"type": "string", "description": "Action ID supported by the selected model."},
+          "prompt": {"type": "string", "description": "Describe the desired picture or edit."},
+          "criteria": {"type": "string", "description": "Describe what the finished picture should achieve."},
+          "negative_prompt": {"type": "string"},
+          "width": {"type": "integer", "description": "Width in pixels, a multiple of 64."},
+          "height": {"type": "integer", "description": "Height in pixels, a multiple of 64."},
+          "steps": {"type": "integer"},
+          "cfg": {"type": "number"},
+          "denoise": {"type": "number"},
+          "source_layer": {"type": "string", "description": "Image layer for edit and mask_edit."},
+          "mask_layer": {"type": "string", "description": "Mask layer for mask_edit."},
+          "image1_layer": {"type": "string", "description": "First layer for a flex edit or composition."},
+          "image2_layer": {"type": "string", "description": "Second layer for flex composition."},
+          "image3_layer": {"type": "string", "description": "Third layer for flex composition."}
+        },
+        "required": ["editor_name", "model", "action", "prompt", "criteria"]
+      }
+    },
+    {
+      "name": "minerva_graphics_export_png",
+      "executor": "panel",
+      "description": "Write the active image layer, or the first usable image layer, from an open Graphics editor as PNG.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string", "description": "Open Graphics editor from minerva_list_editors."},
+          "file_path": {"type": "string", "description": "Absolute output path. The parent directory must exist. An existing file is overwritten."}
+        },
+        "required": ["editor_name", "file_path"]
+      }
+    }
+  ],
   "ui": {
     "panels": [
       {
@@ -80,7 +159,7 @@
   },
   "editor_items": [
     {
-      "id": "new_graphics_trial",
+      "id": "new_graphics",
       "name": "New Graphics",
       "panel": "canvas",
       "default_filename": "untitled.mgraphic"
