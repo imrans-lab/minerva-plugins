@@ -186,6 +186,7 @@ function draw() {
   if (!SV.length) {
     box.innerHTML =
       '<p class="t" style="color:#444;padding:30px;font-size:16px">Your band is empty. Press <b>Add instrument</b> above to start.</p>';
+    strip();
     where();
     return;
   }

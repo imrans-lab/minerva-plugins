@@ -186,6 +186,10 @@ function trimParts(parts, end) {
   }
 }
 
+function lockedPartBeyondEnd(parts, end) {
+  return parts.find((part) => part.lock && part.notes.some((note) => note[0] + note[2] > end));
+}
+
 function updateSongControls() {
   $("meter").disabled =
     !song || peek !== null || song.parts.some((part) => part.notes.length > 0) || song.versions.length > 0;
@@ -243,12 +247,12 @@ function refreshWhenIdle() {
   show();
 }
 
-function changed() {
+function changed(removingBar = false) {
   draw();
   updateSongControls();
   const after = cp(song);
   if (same(displayedDraft, after)) return;
-  pendingEdits.push({ before: displayedDraft, after });
+  pendingEdits.push({ before: displayedDraft, after, removingBar });
   displayedDraft = after;
   void writePending();
 }
@@ -265,19 +269,25 @@ function writePending() {
 
 async function flushEdits() {
   $("retry").hidden = true;
+  let resizeNotice = null;
   try {
     while (pendingEdits.length) {
       const edit = pendingEdits[0];
-      try {
-        await submitEdit(edit);
-      } catch (error) {
-        if (error.code !== "version_conflict") throw error;
-        acceptSnapshot(await window.minerva.document.snapshot());
-        await submitEdit(edit);
+      // Later length edits may depend on a bar the rejected edit never added.
+      if (!resizeNotice || edit.before.bars === edit.after.bars) {
+        let notice;
+        try {
+          notice = await submitEdit(edit);
+        } catch (error) {
+          if (error.code !== "version_conflict") throw error;
+          acceptSnapshot(await window.minerva.document.snapshot());
+          notice = await submitEdit(edit);
+        }
+        if (notice) resizeNotice = notice;
       }
       pendingEdits.shift();
     }
-    stat("Changes are in the editor. Use Save to write the song file.");
+    stat(resizeNotice ?? "Changes are in the editor. Use Save to write the song file.");
   } catch (error) {
     stat(`Edit pending: ${error.message}`);
     $("retry").hidden = false;
@@ -287,6 +297,14 @@ async function flushEdits() {
 async function submitEdit(edit) {
   const snapshot = latestSnapshot;
   const current = parseSong(snapshot.text);
+  if (edit.before.bars !== edit.after.bars &&
+      (current.bars !== edit.before.bars || current.spb !== edit.before.spb)) {
+    return "The song length or meter changed. Try the bar edit again.";
+  }
+  if (edit.removingBar) {
+    const locked = lockedPartBeyondEnd(current.parts, edit.after.bars * current.spb);
+    if (locked) return `Unlock ${locked.name} to remove the last bar.`;
+  }
   const next = same(current, edit.before)
     ? edit.after
     : reapplyEdit(edit.before, edit.after, current);
@@ -354,7 +372,7 @@ function changeBarCount(delta) {
   const count = song.bars + delta;
   const end = count * BS();
   if (delta < 0) {
-    const locked = song.parts.find((part) => part.lock && part.notes.some((note) => note[0] + note[2] > end));
+    const locked = lockedPartBeyondEnd(song.parts, end);
     if (locked) {
       stat(`Unlock ${locked.name} to remove the last bar.`);
       return;
@@ -369,7 +387,7 @@ function changeBarCount(delta) {
     at = Math.min(at, end - 1);
     cur.s = Math.min(cur.s, end - 1);
   }
-  changed();
+  changed(delta < 0);
 }
 
 $("add-bar").onclick = () => changeBarCount(1);
