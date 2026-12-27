@@ -316,7 +316,7 @@ function chooseRecording(bank, part, midi, velocity, round, retro, stroke = "") 
   if (candidates[0].mic) {
     const takes = [...new Set(candidates.map((entry) => entry.take))];
     const take = takes[(retro >= 50 ? 0 : round) % takes.length];
-    return candidates.filter((entry) => entry.take === take);
+    return candidates.filter((entry) => entry.take === take && entry.layer === candidates.find((sample) => sample.take === take).layer);
   }
   const pitch = retro >= 50 ? I(part).hear : midi;
   return [closestSample(candidates, pitch, retro >= 50 ? 0 : round, Boolean(stroke && retro < 50))];
