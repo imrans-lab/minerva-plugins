@@ -770,7 +770,10 @@ $("side").addEventListener("change", (e) => {
   }
   if (p.lock) return;
   if (t.id == "wires") p.k.wires = t.checked ? 1 : 0;
-  else if (t.id == "snd") p.k.snd = t.value;
+  else if (t.id == "snd") {
+    p.k.snd = t.value;
+    refreshSoundControls();
+  }
   else return;
   if (rig) tune(rig);
   blip(p);

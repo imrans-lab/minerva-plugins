@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -47,9 +48,12 @@ type soundFont struct {
 	tables  map[string][]byte
 }
 
-func readChunk(r io.ReaderAt, start int64, end int64, visit func(string, sfChunk) error) error {
+func readChunk(ctx context.Context, r io.ReaderAt, start int64, end int64, visit func(string, sfChunk) error) error {
 	var header [8]byte
 	for at := start; at < end; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if end-at < int64(len(header)) {
 			return errors.New("incomplete SoundFont chunk")
 		}
@@ -69,7 +73,10 @@ func readChunk(r io.ReaderAt, start int64, end int64, visit func(string, sfChunk
 	return nil
 }
 
-func openSoundFont(path string) (*soundFont, error) {
+func openSoundFont(ctx context.Context, path string) (*soundFont, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -93,7 +100,7 @@ func openSoundFont(path string) (*soundFont, error) {
 
 	tableSizes := map[string]int{"phdr": 38, "pbag": 4, "pgen": 4, "inst": 22, "ibag": 4, "igen": 4, "shdr": 46}
 	bank := &soundFont{path: path, tables: make(map[string][]byte)}
-	err = readChunk(f, 12, end, func(id string, list sfChunk) error {
+	err = readChunk(ctx, f, 12, end, func(id string, list sfChunk) error {
 		if id != "LIST" || list.size < 4 {
 			return nil
 		}
@@ -101,7 +108,7 @@ func openSoundFont(path string) (*soundFont, error) {
 		if _, err := f.ReadAt(kind[:], list.start); err != nil {
 			return err
 		}
-		return readChunk(f, list.start+4, list.start+list.size, func(id string, chunk sfChunk) error {
+		return readChunk(ctx, f, list.start+4, list.start+list.size, func(id string, chunk sfChunk) error {
 			switch string(kind[:]) {
 			case "sdta":
 				if id == "smpl" {
@@ -149,7 +156,7 @@ func openSoundFont(path string) (*soundFont, error) {
 	return bank, nil
 }
 
-func findFluid() string {
+func findFluid(ctx context.Context) string {
 	var paths []string
 	for _, folder := range []string{"/usr/share/sounds/sf2", "/usr/local/share/sounds/sf2", "/usr/share/soundfonts"} {
 		paths = append(paths, filepath.Join(folder, "FluidR3_GM.sf2"))
@@ -160,13 +167,13 @@ func findFluid() string {
 		}
 	}
 	for _, path := range paths {
-		font, err := openSoundFont(path)
+		font, err := openSoundFont(ctx, path)
 		if err != nil {
 			continue
 		}
-		dulcimer, _ := font.zones(0, 15)
-		choir, _ := font.zones(0, 52)
-		if len(dulcimer) > 0 && len(choir) > 0 {
+		_, dulcimerErr := font.zones(0, 15)
+		_, choirErr := font.zones(0, 52)
+		if dulcimerErr == nil && choirErr == nil {
 			return path
 		}
 	}
@@ -309,7 +316,10 @@ func (f *soundFont) wave(preset fontPreset, id int, p, g sfGenerators) (fontZone
 	return zone, true
 }
 
-func (f *soundFont) pcm(zone fontZone) ([]byte, error) {
+func (f *soundFont) pcm(ctx context.Context, zone fontZone) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	file, err := os.Open(f.path)
 	if err != nil {
 		return nil, err
@@ -331,6 +341,9 @@ func (f *soundFont) pcm(zone fontZone) ([]byte, error) {
 	copy(out[36:], "data")
 	binary.LittleEndian.PutUint32(out[40:], uint32(size))
 	for channel, first := range zone.samples {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		samples := make([]byte, zone.frames*2)
 		if _, err := file.ReadAt(samples, f.data.start+first*2); err != nil {
 			return nil, err

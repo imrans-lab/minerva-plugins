@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,7 +29,7 @@ type response struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-func reply(sounds *soundStore, call request) response {
+func reply(ctx context.Context, sounds *soundStore, call request) response {
 	message := response{JSONRPC: "2.0", ID: call.ID}
 	switch call.Method {
 	case "initialize":
@@ -50,7 +51,7 @@ func reply(sounds *soundStore, call request) response {
 			message.Error = &rpcError{-32602, "Invalid sound request"}
 			break
 		}
-		result, err := sounds.soundCall(input.Name, input.Arguments)
+		result, err := sounds.soundCall(ctx, input.Name, input.Arguments)
 		if err != nil {
 			result = map[string]any{"success": false, "error": err.Error()}
 		}
@@ -69,12 +70,15 @@ func reply(sounds *soundStore, call request) response {
 }
 
 // The host owns this stdio process and closes its pipes to shut it down.
-func serve(input io.Reader, output io.Writer, sounds *soundStore) error {
+func serve(ctx context.Context, input io.Reader, output io.Writer, sounds *soundStore) error {
 	scanner := bufio.NewScanner(input)
 	// Allow the complete Minerva bulk message plus its line delimiter.
 	scanner.Buffer(make([]byte, 64<<10), maxRequestBytes+2)
 	encoder := json.NewEncoder(output)
 	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if len(scanner.Bytes()) > maxRequestBytes {
 			return fmt.Errorf("request exceeds %d bytes", maxRequestBytes)
 		}
@@ -85,7 +89,7 @@ func serve(input io.Reader, output io.Writer, sounds *soundStore) error {
 		if len(call.ID) == 0 {
 			continue
 		}
-		if err := encoder.Encode(reply(sounds, call)); err != nil {
+		if err := encoder.Encode(reply(ctx, sounds, call)); err != nil {
 			return fmt.Errorf("write reply: %w", err)
 		}
 	}
@@ -93,9 +97,10 @@ func serve(input io.Reader, output io.Writer, sounds *soundStore) error {
 }
 
 func main() {
-	sounds, err := openSoundStore()
+	ctx := context.Background()
+	sounds, err := openSoundStore(ctx)
 	if err == nil {
-		err = serve(os.Stdin, os.Stdout, sounds)
+		err = serve(ctx, os.Stdin, os.Stdout, sounds)
 		sounds.close()
 	}
 	if err != nil {

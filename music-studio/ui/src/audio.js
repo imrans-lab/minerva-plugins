@@ -674,6 +674,7 @@ async function blip(p, m) {
   if (playing || !p) return;
   await sound();
   await loadRecordedBank(ctx, p);
+  refreshSoundControls();
   if (playing || playingStart) return;
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.005);
   hit(rig, p, m ?? I(p).hear, ctx.currentTime + 0.03, isD(p) ? 0.2 : 0.45, 90);

@@ -72,14 +72,14 @@ type soundStore struct {
 	uploads   map[string]*fontUpload
 }
 
-func newSoundStore(dir string, client *http.Client, catalog map[string]soundPatch) *soundStore {
+func newSoundStore(parent context.Context, dir string, client *http.Client, catalog map[string]soundPatch) *soundStore {
 	files := make(map[string]soundFile)
 	for _, patch := range catalog {
 		for _, file := range patch.Files {
 			files[file.Hash] = file
 		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parent)
 	return &soundStore{
 		dir: dir, client: client, catalog: catalog, files: files, context: ctx, cancel: cancel,
 		verified: make(map[string]bool), getting: make(map[string]bool),
@@ -88,7 +88,7 @@ func newSoundStore(dir string, client *http.Client, catalog map[string]soundPatc
 	}
 }
 
-func openSoundStore() (*soundStore, error) {
+func openSoundStore(ctx context.Context) (*soundStore, error) {
 	var catalog map[string]soundPatch
 	if err := json.Unmarshal(soundCatalog, &catalog); err != nil {
 		return nil, fmt.Errorf("open sound catalog: %w", err)
@@ -116,7 +116,7 @@ func openSoundStore() (*soundStore, error) {
 			}
 		}
 	}
-	store := newSoundStore(filepath.Join(dir, "sounds"), &http.Client{
+	store := newSoundStore(ctx, filepath.Join(dir, "sounds"), &http.Client{
 		Timeout: 90 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 || !soundSourceAllowed(req.URL) {
@@ -125,7 +125,7 @@ func openSoundStore() (*soundStore, error) {
 			return nil
 		},
 	}, catalog)
-	store.fluidPath = findFluid()
+	store.fluidPath = findFluid(ctx)
 	return store, nil
 }
 
@@ -169,25 +169,40 @@ func (s *soundStore) cachedPath(file soundFile) string {
 	return filepath.Join(s.dir, file.Hash)
 }
 
-func checkSoundFile(path string, spec soundFile) bool {
+func checkSoundFile(ctx context.Context, path string, spec soundFile) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
 	hash := sha256.New()
-	n, err := io.Copy(hash, io.LimitReader(file, spec.Bytes+1))
+	n, err := io.Copy(hash, io.LimitReader(cancelableSoundReader{ctx, file}, spec.Bytes+1))
 	return err == nil && n == spec.Bytes && hex.EncodeToString(hash.Sum(nil)) == spec.Hash
 }
 
-func (s *soundStore) ready(file soundFile) bool {
+type cancelableSoundReader struct {
+	ctx    context.Context
+	source io.Reader
+}
+
+func (r cancelableSoundReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.source.Read(p)
+}
+
+func (s *soundStore) ready(ctx context.Context, file soundFile) bool {
 	s.mu.Lock()
 	checked, known := s.verified[file.Hash]
 	s.mu.Unlock()
 	if known {
 		return checked
 	}
-	ok := checkSoundFile(s.cachedPath(file), file)
+	ok := checkSoundFile(ctx, s.cachedPath(file), file)
 	s.mu.Lock()
 	if old, exists := s.verified[file.Hash]; exists {
 		ok = old
@@ -198,14 +213,14 @@ func (s *soundStore) ready(file soundFile) bool {
 	return ok
 }
 
-func (s *soundStore) status(id string, patch soundPatch) soundStatus {
+func (s *soundStore) status(ctx context.Context, id string, patch soundPatch) soundStatus {
 	result := soundStatus{
 		Label: patch.Label, Source: patch.Source, License: patch.License,
 		LicenseURL: patch.LicenseURL, Ready: true,
 	}
 	if patch.Program == nil || s.fluidPath == "" {
 		for _, file := range patch.Files {
-			if !s.ready(file) {
+			if !s.ready(ctx, file) {
 				result.Ready = false
 				result.Bytes += file.Bytes
 			}
@@ -227,8 +242,8 @@ func (s *soundStore) downloadKey(id string, patch soundPatch) string {
 
 // get is the only path allowed to start an outside request. Checking the
 // catalog, opening a song and reading cached audio never call it.
-func (s *soundStore) get(id string, patch soundPatch) soundStatus {
-	status := s.status(id, patch)
+func (s *soundStore) get(ctx context.Context, id string, patch soundPatch) soundStatus {
+	status := s.status(ctx, id, patch)
 	if status.Ready {
 		return status
 	}
@@ -265,7 +280,7 @@ func (s *soundStore) download(key string, files []soundFile) {
 				if ctx.Err() != nil {
 					return
 				}
-				if s.ready(file) {
+				if s.ready(ctx, file) {
 					continue
 				}
 				if err := s.fetchFile(ctx, file); err != nil {
@@ -319,13 +334,16 @@ func (s *soundStore) fetchFile(ctx context.Context, spec soundFile) error {
 		return errors.New("the downloaded sound failed verification")
 	}
 	path := s.cachedPath(spec)
-	if err := os.Rename(file.Name(), path); err != nil && !checkSoundFile(path, spec) {
+	if err := os.Rename(file.Name(), path); err != nil && !checkSoundFile(ctx, path, spec) {
 		return errors.New("could not save the verified sound")
 	}
 	return nil
 }
 
-func readAudioChunk(source io.ReaderAt, size, offset int64) (any, error) {
+func readAudioChunk(ctx context.Context, source io.ReaderAt, size, offset int64) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if offset < 0 || offset >= size {
 		return nil, errors.New("invalid audio offset")
 	}
@@ -336,9 +354,9 @@ func readAudioChunk(source io.ReaderAt, size, offset int64) (any, error) {
 	return map[string]any{"data": data, "size": size}, nil
 }
 
-func (s *soundStore) sample(hash string, offset int64) (any, error) {
+func (s *soundStore) sample(ctx context.Context, hash string, offset int64) (any, error) {
 	spec, ok := s.files[hash]
-	if !ok || !s.ready(spec) {
+	if !ok || !s.ready(ctx, spec) {
 		return nil, errors.New("the sound is not downloaded")
 	}
 	file, err := os.Open(s.cachedPath(spec))
@@ -346,5 +364,5 @@ func (s *soundStore) sample(hash string, offset int64) (any, error) {
 		return nil, errors.New("the cached sound is missing")
 	}
 	defer file.Close()
-	return readAudioChunk(file, spec.Bytes, offset)
+	return readAudioChunk(ctx, file, spec.Bytes, offset)
 }

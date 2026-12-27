@@ -11,7 +11,8 @@ const recordedChoices = {
   dulcimer: "du", violins: "vs", cellos: "cs", eguitar: "g1", bassg: "b1",
   choir: "ch", kick: "k6", snare: "s6", toml: "t3", hat: "h1", crash: "c1",
 };
-const wantsRecording = (part) => part.k.snd === "live" || recordedChoices[part.inst] === part.k.snd;
+const soundChoice = (part) => part.k.snd || I(part).snd[0][0];
+const wantsRecording = (part) => soundChoice(part) === "live" || recordedChoices[part.inst] === soundChoice(part);
 
 async function soundIPC(action, args = {}, bulk = false) {
   const response = await window.minerva.pluginIPC(
@@ -31,22 +32,23 @@ function sizeLabel(bytes) {
 }
 
 function soundOptions(part) {
+  const selected = soundChoice(part);
   const hasRecording = Boolean(soundCatalog[part.inst]);
   const entries = I(part).snd.map(([value, label]) =>
     hasRecording && value === "live"
-      ? [wantsRecording(part) ? part.k.snd : value, "Recorded when available"]
+      ? [wantsRecording(part) ? selected : value, "Recorded when available"]
       : [value, label],
   );
   if (hasRecording) entries.push(["synth", "Synthesized"]);
   if (fontChoices.length) {
     entries.push(...fontChoices.map(({ key, name }) => [key, name]));
   }
-  if (!entries.some(([value]) => value === part.k.snd)) {
+  if (!entries.some(([value]) => value === selected)) {
     const label = wantsRecording(part) ? "Recorded when available" : "SoundFont unavailable";
-    entries.push([part.k.snd, label]);
+    entries.push([selected, label]);
   }
   return entries.map(([value, title]) =>
-    `<option value="${esc(value)}" ${value === part.k.snd ? "selected" : ""}>${esc(title)}</option>`,
+    `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(title)}</option>`,
   ).join("");
 }
 
@@ -55,6 +57,7 @@ function soundStatusText(part) {
   const preset = chosenPreset(part);
   if (preset) {
     if (!fontChoices.some(({ key }) => key === preset)) return "SoundFont missing. Playing synthesized.";
+    if (recordingErrors.has(preset)) return "Could not prepare the SoundFont. Playing synthesized.";
     return recordedBanks.has(preset) ? "SoundFont ready" : "SoundFont available";
   }
   if (!status) return "";
@@ -119,7 +122,7 @@ async function getSound(id, button) {
 }
 
 const recordingErrors = new Set();
-const chosenPreset = (p) => p.k.snd.startsWith("sf2:") ? p.k.snd : "";
+const chosenPreset = (p) => soundChoice(p).startsWith("sf2:") ? soundChoice(p) : "";
 const recordingKey = (p) => chosenPreset(p) ||
   (wantsRecording(p) && soundCatalog[p.inst]?.ready ? p.inst : "");
 

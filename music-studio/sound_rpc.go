@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -50,7 +51,10 @@ type fontUpload struct {
 
 func (s *soundStore) fontDir() string { return filepath.Join(s.dir, "fonts") }
 
-func (s *soundStore) completeUpload(id string) (any, error) {
+func (s *soundStore) completeUpload(ctx context.Context, id string) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	upload := s.uploads[id]
 	if upload == nil || upload.written != upload.size {
 		return nil, errors.New("the SoundFont upload is incomplete")
@@ -60,7 +64,7 @@ func (s *soundStore) completeUpload(id string) (any, error) {
 	if err := upload.file.Close(); err != nil {
 		return nil, errors.New("could not finish saving the SoundFont")
 	}
-	font, err := openSoundFont(upload.file.Name())
+	font, err := openSoundFont(ctx, upload.file.Name())
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +79,7 @@ func (s *soundStore) completeUpload(id string) (any, error) {
 	}
 	font.path = path
 	s.fonts[key] = font
-	return s.listFonts(), nil
+	return s.listFonts(ctx)
 }
 
 func (s *soundStore) cancelUpload(id string) {
@@ -94,7 +98,10 @@ func (s *soundStore) close() {
 	}
 }
 
-func (s *soundStore) beginUpload(size int64) (any, error) {
+func (s *soundStore) beginUpload(ctx context.Context, size int64) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if size < 12 || size > maxFontBytes {
 		return nil, errors.New("choose an SF2 file under 512 MiB")
 	}
@@ -122,7 +129,10 @@ func (s *soundStore) beginUpload(size int64) (any, error) {
 	return map[string]any{"upload": id}, nil
 }
 
-func (s *soundStore) writeUpload(q soundRequest) (any, error) {
+func (s *soundStore) writeUpload(ctx context.Context, q soundRequest) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	upload := s.uploads[q.Upload]
 	if upload == nil || int64(q.Offset) != upload.written || len(q.Data) > audioChunkBytes ||
 		len(q.Data) == 0 || int64(len(q.Data)) > upload.size-upload.written {
@@ -137,13 +147,19 @@ func (s *soundStore) writeUpload(q soundRequest) (any, error) {
 	return map[string]any{"offset": upload.written}, nil
 }
 
-func (s *soundStore) listFonts() any {
+func (s *soundStore) listFonts(ctx context.Context) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	type choice struct {
 		Key  string `json:"key"`
 		Name string `json:"name"`
 	}
 	result := []choice{}
-	entries, _ := os.ReadDir(s.fontDir())
+	entries, err := os.ReadDir(s.fontDir())
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("list saved SoundFonts: %w", err)
+	}
 	for _, entry := range entries {
 		key, suffix := strings.CutSuffix(entry.Name(), ".sf2")
 		if !suffix || len(key) != 2*sha256.Size {
@@ -153,8 +169,11 @@ func (s *soundStore) listFonts() any {
 			continue
 		}
 		font := s.fonts[key]
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if font == nil {
-			loaded, err := openSoundFont(filepath.Join(s.fontDir(), entry.Name()))
+			loaded, err := openSoundFont(ctx, filepath.Join(s.fontDir(), entry.Name()))
 			if err != nil {
 				continue
 			}
@@ -169,10 +188,13 @@ func (s *soundStore) listFonts() any {
 			result = append(result, choice{Key: fontKey(key, preset), Name: name})
 		}
 	}
-	return map[string]any{"fonts": result}
+	return map[string]any{"fonts": result}, nil
 }
 
-func (s *soundStore) lookupFont(id string, patch soundPatch, preset string) (*soundFont, int, int, error) {
+func (s *soundStore) lookupFont(ctx context.Context, id string, patch soundPatch, preset string) (*soundFont, int, int, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, 0, err
+	}
 	if preset != "" {
 		key, bank, program, err := parsePresetKey(preset)
 		if err != nil {
@@ -184,7 +206,7 @@ func (s *soundStore) lookupFont(id string, patch soundPatch, preset string) (*so
 		}
 		return font, bank, program, nil
 	}
-	if patch.Program == nil || !s.status(id, patch).Ready {
+	if patch.Program == nil || !s.status(ctx, id, patch).Ready {
 		return nil, 0, 0, errors.New("the SoundFont is not downloaded")
 	}
 	path := s.fluidPath
@@ -193,7 +215,7 @@ func (s *soundStore) lookupFont(id string, patch soundPatch, preset string) (*so
 	}
 	font := s.fonts[path]
 	if font == nil {
-		loaded, err := openSoundFont(path)
+		loaded, err := openSoundFont(ctx, path)
 		if err != nil {
 			return nil, 0, 0, err
 		}
@@ -203,9 +225,12 @@ func (s *soundStore) lookupFont(id string, patch soundPatch, preset string) (*so
 	return font, 0, *patch.Program, nil
 }
 
-func (s *soundStore) playData(name string, q soundRequest, patch soundPatch) (any, error) {
+func (s *soundStore) playData(ctx context.Context, name string, q soundRequest, patch soundPatch) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if q.Preset == "" && patch.Program == nil && name == "music_studio_sound_assets" {
-		if !s.status(q.Instrument, patch).Ready {
+		if !s.status(ctx, q.Instrument, patch).Ready {
 			return nil, errors.New("the instrument still needs sounds")
 		}
 		files := append([]soundFile(nil), patch.Files...)
@@ -214,7 +239,7 @@ func (s *soundStore) playData(name string, q soundRequest, patch soundPatch) (an
 		}
 		return map[string]any{"files": files}, nil
 	}
-	font, bank, program, err := s.lookupFont(q.Instrument, patch, q.Preset)
+	font, bank, program, err := s.lookupFont(ctx, q.Instrument, patch, q.Preset)
 	if err != nil {
 		return nil, err
 	}
@@ -228,31 +253,34 @@ func (s *soundStore) playData(name string, q soundRequest, patch soundPatch) (an
 	if q.Zone < 0 || int(q.Zone) >= len(zones) {
 		return nil, errors.New("invalid sample for this SoundFont program")
 	}
-	data, err := font.pcm(zones[q.Zone])
+	data, err := font.pcm(ctx, zones[q.Zone])
 	if err != nil {
 		return nil, errors.New("could not decode the SoundFont sample")
 	}
-	return readAudioChunk(bytes.NewReader(data), int64(len(data)), int64(q.Offset))
+	return readAudioChunk(ctx, bytes.NewReader(data), int64(len(data)), int64(q.Offset))
 }
 
-func (s *soundStore) soundCall(name string, q soundRequest) (any, error) {
+func (s *soundStore) soundCall(ctx context.Context, name string, q soundRequest) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	switch name {
 	case "music_studio_sound_catalog":
 		status := make(map[string]soundStatus, len(s.catalog))
 		for id, patch := range s.catalog {
-			status[id] = s.status(id, patch)
+			status[id] = s.status(ctx, id, patch)
 		}
 		return map[string]any{"instruments": status}, nil
 	case "music_studio_sound_chunk":
-		return s.sample(q.Hash, int64(q.Offset))
+		return s.sample(ctx, q.Hash, int64(q.Offset))
 	case "music_studio_sound_fonts":
-		return s.listFonts(), nil
+		return s.listFonts(ctx)
 	case "music_studio_sound_import_begin":
-		return s.beginUpload(int64(q.Size))
+		return s.beginUpload(ctx, int64(q.Size))
 	case "music_studio_sound_import_write":
-		return s.writeUpload(q)
+		return s.writeUpload(ctx, q)
 	case "music_studio_sound_import_finish":
-		return s.completeUpload(q.Upload)
+		return s.completeUpload(ctx, q.Upload)
 	case "music_studio_sound_import_cancel":
 		s.cancelUpload(q.Upload)
 		return map[string]any{}, nil
@@ -264,14 +292,14 @@ func (s *soundStore) soundCall(name string, q soundRequest) (any, error) {
 	switch name {
 	case "music_studio_sound_status":
 		if exists {
-			return s.status(q.Instrument, patch), nil
+			return s.status(ctx, q.Instrument, patch), nil
 		}
 	case "music_studio_sound_get":
 		if exists {
-			return s.get(q.Instrument, patch), nil
+			return s.get(ctx, q.Instrument, patch), nil
 		}
 	case "music_studio_sound_assets", "music_studio_sound_font_chunk":
-		return s.playData(name, q, patch)
+		return s.playData(ctx, name, q, patch)
 	}
 	return nil, errors.New("unknown sound request")
 }

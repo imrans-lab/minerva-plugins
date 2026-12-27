@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -37,21 +38,22 @@ func TestGettingSound(t *testing.T) {
 	patch := soundPatch{Label: "Test drum", License: "Test", Files: []soundFile{file}}
 	catalog := map[string]soundPatch{"kick": patch}
 	dir := t.TempDir()
-	store := newSoundStore(dir, server.Client(), catalog)
+	ctx := context.Background()
+	store := newSoundStore(ctx, dir, server.Client(), catalog)
 	defer store.close()
 
-	if state := store.status("kick", patch); state.Ready || state.Bytes != file.Bytes || requests.Load() != 0 {
+	if state := store.status(ctx, "kick", patch); state.Ready || state.Bytes != file.Bytes || requests.Load() != 0 {
 		t.Fatalf("checking the catalog must display the download size without contacting the source: %+v", state)
 	}
-	if _, err := store.sample(file.Hash, 0); err == nil || requests.Load() != 0 {
+	if _, err := store.sample(ctx, file.Hash, 0); err == nil || requests.Load() != 0 {
 		t.Fatal("a missing sound must wait for explicit approval")
 	}
 	get := func() soundStatus {
 		t.Helper()
-		store.get("kick", patch)
+		store.get(ctx, "kick", patch)
 		deadline := time.Now().Add(4 * time.Second)
 		for time.Now().Before(deadline) {
-			state := store.status("kick", patch)
+			state := store.status(ctx, "kick", patch)
 			if !state.Getting {
 				return state
 			}
@@ -71,14 +73,14 @@ func TestGettingSound(t *testing.T) {
 	}
 
 	server.Close()
-	restarted := newSoundStore(dir, server.Client(), catalog)
+	restarted := newSoundStore(ctx, dir, server.Client(), catalog)
 	defer restarted.close()
-	if state := restarted.status("kick", patch); !state.Ready || state.Bytes != 0 {
+	if state := restarted.status(ctx, "kick", patch); !state.Ready || state.Bytes != 0 {
 		t.Fatalf("restarted plugin could not find the verified sound without the server: %+v", state)
 	}
 	request := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"music_studio_sound_chunk","arguments":{"sha256":"` + file.Hash + `","offset":0.0}}}` + "\n"
 	var output bytes.Buffer
-	if err := serve(bytes.NewBufferString(request), &output, restarted); err != nil {
+	if err := serve(ctx, bytes.NewBufferString(request), &output, restarted); err != nil {
 		t.Fatal(err)
 	}
 	var message struct {
