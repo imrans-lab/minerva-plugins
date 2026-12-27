@@ -120,7 +120,7 @@ function tune(r) {
   r.dl.delayTime.value = (60 / song.bpm) * 0.75;
   for (const p of P) {
     const b = chan(r, p),
-      k = p.k,
+      k = { ...defK(p.inst), ...p.k },
       g = p.mute || (solo && !p.solo) ? 0 : (k.vol / 100) ** 1.5 * 1.3;
     if (b.nw) {
       b.v.gain.value = g;
@@ -129,7 +129,7 @@ function tune(r) {
     b.e.gain.value = (k.echo / 100) * 0.7;
     b.ro.gain.value = (k.room / 100) ** 1.4 * 1.5;
     b.pn.pan.value = (k.pan || 0) / 50;
-    const rl = k.retro || 0;
+    const rl = recordedBanks.has(recordingKey(p)) ? 0 : k.retro || 0;
     b.sp.frequency.value =
       (I(p).amp ? 2600 + k.bright * 45 : 22000) * 2 ** (-rl / 36);
     const dv = k.drive + rl / 1000;
@@ -154,7 +154,7 @@ function env(g, t, a, pk, d, s, end, rl) {
 function hit(r, p, m, t, len, vel) {
   const c = r.c,
     b = chan(r, p),
-    k = p.k,
+    k = { ...defK(p.inst), ...p.k },
     D = isD(p),
     out = b.i,
     rt = k.retro || 0,
@@ -204,7 +204,7 @@ function hit(r, p, m, t, len, vel) {
       }
     }
   }
-  if (recordedHit(r, p, m, t, len, v, b)) return;
+  if (recordedHit(r, p, m, t, len, v, b, k)) return;
   if (D) {
     if (n === "kick" && k.snd !== "techno") {
       const g = G();

@@ -112,6 +112,7 @@ async function getSound(id, button) {
       soundCatalog[id] = await soundIPC("status", { instrument: id });
     }
     await refreshRecordedCatalog();
+    prepareActiveRecordings();
   } catch (error) {
     if (soundCatalog[id]) {
       soundCatalog[id].getting = false;
@@ -143,38 +144,104 @@ async function audioBytes(action, args) {
   return bytes.buffer;
 }
 
+// The accepted bow samples use a 10 ms energy envelope for their trim.
+function bowOnset(channels, rate, sustained) {
+  const limit = Math.min(channels[0].length, Math.round(3 * rate));
+  const energy = new Float64Array(limit + 1);
+  const step = Math.max(1, Math.round(rate * 0.002));
+  const halfWindow = Math.round(rate * 0.005);
+  for (let i = 0; i < limit; i++) {
+    let sum = 0;
+    for (const channel of channels) sum += channel[i] ** 2;
+    energy[i + 1] = energy[i] + sum;
+  }
+  const levels = [];
+  for (let i = 0; i < limit; i += step) {
+    const first = Math.max(0, i - halfWindow);
+    const last = Math.min(limit, i + halfWindow + 1);
+    levels.push(Math.sqrt((energy[last] - energy[first]) / (last - first)));
+  }
+  const head = levels.slice(0, Math.ceil(2 * rate / step)).sort((a, b) => a - b);
+  const reference = sustained ? head[Math.floor(0.95 * (head.length - 1))] : Math.max(...levels);
+  const start = levels.findIndex((value) => value > reference * (sustained ? 0.12 : 0.05));
+  return Math.max(0, start * step - Math.round(rate * 0.005));
+}
+
 function preparedSample(c, buffer, spec, isFont) {
   const rate = buffer.sampleRate;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-  const scan = Math.min(buffer.length, Math.round(rate * (spec.stroke === "long" ? 1.2 : 0.4)));
-  let peak = 0;
-  for (let i = 0; i < scan; i++) for (const data of channels) peak = Math.max(peak, Math.abs(data[i]));
-  let onset = 0;
-  if (peak > 0) {
-    while (onset + 1 < scan && channels.every((data) => Math.abs(data[onset]) < peak * 0.07)) onset++;
+  const sustained = spec.stroke === "long";
+  let start = 0;
+  if (spec.stroke) {
+    start = bowOnset(channels, rate, sustained);
+  } else if (!isFont) {
+    const scan = Math.min(buffer.length, Math.round(rate * 0.4));
+    let peak = 0;
+    for (let i = 0; i < scan; i++) for (const data of channels) peak = Math.max(peak, Math.abs(data[i]));
+    let onset = 0;
+    if (peak > 0) {
+      while (onset + 1 < scan && channels.every((data) => Math.abs(data[onset]) < peak * 0.07)) onset++;
+    }
+    start = Math.max(0, onset - Math.round(rate * 0.008));
   }
-  const start = isFont ? 0 : Math.max(0, onset - Math.round(rate * 0.008));
-  const seconds = spec.stroke === "long" ? 3.2 : spec.stroke === "short" ? 1.25 : 9;
+  const seconds = sustained ? 3 : spec.stroke ? 1 : 9;
   const count = isFont ? buffer.length : Math.min(buffer.length - start, Math.round(rate * seconds));
-  const end = start + count;
-  const energyEnd = Math.min(end, onset + Math.round(rate * (spec.stroke === "long" ? 0.8 : 0.24)));
+  const first = Math.min(count - 1, sustained ? Math.round(rate * 0.25) : 0);
+  const last = Math.min(count, Math.round(rate * (sustained ? 1.5 : 0.35)));
   let energy = 0;
-  for (let i = onset; i < energyEnd; i++) for (const data of channels) energy += data[i] ** 2;
-  const rms = Math.sqrt(energy / Math.max(1, (energyEnd - onset) * channels.length));
-  const gain = Math.min(5, 0.12 / Math.max(rms, 0.002), 0.9 / Math.max(peak, 0.002));
-  if (start === 0 && end === buffer.length) {
-    return { ...spec, buffer, gain, onset: onset / rate };
-  }
+  for (let i = first; i < last; i++) for (const data of channels) energy += data[start + i] ** 2;
+  const rms = Math.sqrt(energy / Math.max(1, (last - first) * channels.length));
+  const gain = Math.min(8, 0.15 / Math.max(rms, 0.002));
+  if (!spec.stroke && start === 0 && count === buffer.length) return { ...spec, buffer, gain };
+
   const trimmed = c.createBuffer(channels.length, count, rate);
+  const tail = Math.max(1, Math.min(Math.floor(count / 3), Math.round(rate * (sustained ? 0.4 : spec.stroke ? 0.15 : 0.035))));
+  const head = spec.stroke ? Math.min(count, Math.round(rate * 0.002)) : 1;
   for (let channel = 0; channel < channels.length; channel++) {
     const input = channels[channel];
     const dest = trimmed.getChannelData(channel);
-    const fade = Math.round(rate * 0.035);
     for (let i = 0; i < count; i++) {
-      dest[i] = input[start + i] * Math.min(1, (count - 1 - i) / fade);
+      dest[i] = input[start + i] * Math.min(1, (i + 1) / head, (count - 1 - i) / tail);
     }
   }
-  return { ...spec, buffer: trimmed, gain, onset: (onset - start) / rate };
+  return { ...spec, buffer: trimmed, gain };
+}
+
+const retroSamples = new WeakMap();
+function coarseRecording(clip, retro) {
+  if (!retro) return clip.buffer;
+  const level = Math.max(1, Math.round(retro / 10));
+  let sizes = retroSamples.get(clip);
+  if (!sizes || sizes.size > 3) {
+    sizes = new Map();
+    retroSamples.set(clip, sizes);
+  }
+  if (sizes.has(level)) return sizes.get(level);
+
+  const source = clip.buffer;
+  const result = new AudioBuffer({
+    numberOfChannels: source.numberOfChannels,
+    length: source.length,
+    sampleRate: source.sampleRate,
+  });
+  const hold = 2 ** (level * 0.36);
+  const quantize = 2 ** (7 - level * 0.4);
+  for (let channel = 0; channel < source.numberOfChannels; channel++) {
+    const input = source.getChannelData(channel);
+    const output = result.getChannelData(channel);
+    let peak = 0.01;
+    for (const value of input) peak = Math.max(peak, Math.abs(value));
+    for (let i = 0, start = 0; start < input.length; i++) {
+      const end = Math.min(input.length, Math.max(start + 1, Math.round((i + 1) * hold)));
+      let sum = 0;
+      for (let frame = start; frame < end; frame++) sum += input[frame];
+      const value = Math.round(sum / (end - start) / peak * quantize) / quantize * peak;
+      output.fill(value, start, end);
+      start = end;
+    }
+  }
+  sizes.set(level, result);
+  return result;
 }
 
 async function loadRecordedBank(c, part) {
@@ -211,69 +278,144 @@ async function loadRecordedBank(c, part) {
 }
 
 async function prepareBandSounds(c) {
-  for (const part of parts()) {
-    if (!part.mute && part.notes.length) await loadRecordedBank(c, part);
+  const band = parts();
+  const solo = band.some((part) => part.solo);
+  for (const part of band) {
+    if (!part.mute && (!solo || part.solo) && part.notes.length) await loadRecordedBank(c, part);
   }
 }
 
-function closestSample(samples, midi, round) {
+function prepareActiveRecordings() {
+  if (!playing || !ctx) return;
+  void prepareBandSounds(ctx).then(() => {
+    if (playing) tune(rig);
+    refreshSoundControls();
+  });
+}
+
+function closestSample(samples, midi, round, alternateRoot = false) {
   const roots = [...new Set(samples.map((entry) => entry.root ?? midi))];
   roots.sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi));
-  const near = samples.filter((entry) => (entry.root ?? midi) === roots[0]);
   const second = roots[1];
-  if (near.length === 1 && second !== undefined && Math.abs(second - midi) <= 3 && round % 2) {
-    return samples.find((entry) => (entry.root ?? midi) === second);
-  }
-  return near[round % near.length];
+  const rotateRoot = alternateRoot && second !== undefined && Math.abs(second - midi) <= 3 && round % 2;
+  const root = rotateRoot ? second : roots[0];
+  const near = samples.filter((entry) => (entry.root ?? midi) === root);
+  return near[(alternateRoot ? (round >> 1) : round) % near.length];
 }
 
-function chooseRecording(bank, part, midi, velocity, length, round) {
+function chooseRecording(bank, part, midi, velocity, round, retro, stroke = "") {
   if (bank[0].low !== undefined) {
+    const midiVelocity = Math.round(velocity * 127);
     const fitting = bank.filter((entry) => midi >= entry.low && midi <= entry.high &&
-      velocity >= entry.velocity_low && velocity <= entry.velocity_high);
+      midiVelocity >= entry.velocity_low && midiVelocity <= entry.velocity_high);
     return [closestSample(fitting.length ? fitting : bank, midi, round)];
   }
-  const stroke = length >= 59 / song.bpm ? "long" : "short";
-  const strokes = bank[0].stroke ? bank.filter((entry) => entry.stroke === stroke) : bank;
-  const layers = strokes.filter((entry) => (entry.layer ?? 0) === (velocity >= 95 ? 1 : 0));
-  const candidates = layers.length ? layers : strokes;
-  if (!candidates[0].mic) return [closestSample(candidates, midi, round)];
-  const takes = [...new Set(candidates.map((entry) => entry.take))];
-  const take = takes[round % takes.length];
-  return candidates.filter((entry) => entry.take === take);
+  const strokes = stroke ? bank.filter((entry) => entry.stroke === stroke) : bank;
+  const layers = strokes.filter((entry) => (entry.layer ?? 0) === (velocity >= 0.88 ? 1 : 0));
+  const candidates = retro >= 50 || !layers.length ? strokes : layers;
+  if (candidates[0].mic) {
+    const takes = [...new Set(candidates.map((entry) => entry.take))];
+    const take = takes[(retro >= 50 ? 0 : round) % takes.length];
+    return candidates.filter((entry) => entry.take === take);
+  }
+  const pitch = retro >= 50 ? I(part).hear : midi;
+  return [closestSample(candidates, pitch, retro >= 50 ? 0 : round, Boolean(stroke && retro < 50))];
 }
 
-function recordedHit(r, part, midi, time, length, velocity, bus) {
+function recordingVoice(c, filter, clip, rate, retro) {
+  const node = c.createBufferSource();
+  const volume = c.createGain();
+  node.buffer = coarseRecording(clip, retro);
+  node.playbackRate.value = rate;
+  node.connect(volume);
+  volume.connect(filter);
+  return { node, gain: volume.gain };
+}
+
+function bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount) {
+  const long = length >= 3.9 * 15 / song.bpm;
+  const random = (i) => {
+    const value = Math.sin(round * 127.1 + midi * 311.7 + i * 74.7) * 43758.5;
+    return value - Math.floor(value);
+  };
+  const jitter = (random(3) - 0.5) * 0.012;
+  const playStroke = (stroke, level, early, end, release, offset = 0) => {
+    const [clip] = chooseRecording(bank, part, midi, velocity, round, retro, stroke);
+    const pitch = midi - clip.root + (random(1) - 0.5) * 0.1;
+    const { node, gain } = recordingVoice(c, filter, clip, 2 ** (pitch / 12), retro);
+    const start = Math.max(c.currentTime, time - early + jitter);
+    const fade = Math.max(start + 0.06, end);
+    const peak = level * velocity * clip.gain * (0.9 + random(2) * 0.2);
+    gain.setValueAtTime(0, start);
+    gain.linearRampToValueAtTime(peak, start + (offset ? 0.05 : 0.004));
+    gain.setValueAtTime(peak, fade);
+    gain.setTargetAtTime(0, fade, release);
+    node.start(start, offset);
+    node.stop(fade + release * 7);
+  };
+  // These are the measured 60%-of-full-sound times for the accepted takes.
+  const lead = part.inst === "violins" ? 0.085 : 0.059;
+  playStroke("short", 1.65 * (long ? 0.75 : 1), lead * 0.6, time + 0.2 + amount * 0.7, 0.08);
+  if (long) playStroke("long", 1.2, 0.03, time + length * (0.6 + amount * 0.4), 0.07, 0.06);
+}
+
+function recordedHit(r, part, midi, time, length, velocity, bus, k) {
   const bank = recordedBanks.get(recordingKey(part));
-  if (!bank || (part.k.retro || 0)) return false;
+  if (!bank) return false;
   const c = r.c;
   const drum = isD(part);
-  bus.recordingRound = (bus.recordingRound || 0) + 1;
-  const clips = chooseRecording(bank, part, midi, Math.round(velocity * 127), length, bus.recordingRound);
+  const retro = k.retro || 0;
+  const amount = k.length / 100;
+  const filter = c.createBiquadFilter();
+  filter.type = drum ? "highshelf" : "lowpass";
+  filter.frequency.value = drum ? 2500 : Math.min(20000, 500 * 2 ** (k.bright / 100 * 5.4));
+  if (drum) filter.gain.value = (k.bright / 100 - 0.5) * 30;
+  filter.connect(bus.i);
+
+  const round = (bus.recordingRound = (bus.recordingRound || 0) + 1);
+  if (bank[0].stroke && retro < 50) {
+    bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount);
+    return true;
+  }
+  const clips = chooseRecording(bank, part, midi, velocity, round, retro, bank[0].stroke ? "short" : "");
   for (const clip of clips) {
-    if (clip.mic === "btm" && part.inst === "snare" && !part.k.wires) continue;
-    const node = c.createBufferSource();
-    const envelope = c.createGain();
-    const rate = drum ? 2 ** (part.k.pitch / 12) :
+    const wiresOff = part.inst === "snare" && k.wires === 0;
+    if (wiresOff && clip.mic === "btm") continue;
+    const rate = drum ? 2 ** (k.pitch / 12) * (wiresOff ? 1.36 : 1) :
       2 ** ((midi - (clip.root ?? midi) + (clip.tune || 0) / 100) / 12);
-    node.buffer = clip.buffer;
-    node.playbackRate.value = rate;
-    node.connect(envelope);
-    envelope.connect(bus.i);
-    const start = Math.max(c.currentTime, time - clip.onset / rate);
-    const level = clip.gain * velocity * (clip.mic === "oh" ? 0.35 : clips.length > 1 ? 0.72 : 1);
-    envelope.gain.setValueAtTime(0, start);
-    envelope.gain.linearRampToValueAtTime(level, start + 0.004);
+    const { node, gain } = recordingVoice(c, filter, clip, rate, retro);
     if (!drum && clip.loop_end > clip.loop_start) {
       node.loop = true;
       node.loopStart = clip.loop_start;
       node.loopEnd = clip.loop_end;
     }
-    node.start(start);
-    if ((!drum && clip.stroke !== "short") || clip.id !== undefined) {
-      const release = Math.max(start + 0.045, time + length);
-      envelope.gain.setTargetAtTime(0, release, 0.045);
-      node.stop(release + 0.28);
+    const start = Math.max(c.currentTime, time);
+    if (drum) {
+      const long = clip.buffer.duration > 1.5;
+      const fade = start + (long ? 0.05 + amount * 1.2 : 0.1 + amount * 0.35);
+      const release = long ? 0.25 : 0.05;
+      const mic = clip.mic === "oh" ? 0.35 : clips.length > 1 ? 0.72 : 1;
+      gain.setValueAtTime(0.8 * velocity * clip.gain * mic, start);
+      gain.setTargetAtTime(0, fade, release);
+      node.start(start);
+      node.stop(fade + release * 7);
+    } else if (part.inst === "dulcimer" && !chosenPreset(part)) {
+      const ring = 0.5 + amount * (node.loop ? 1.6 : 6);
+      gain.setValueAtTime(2.1 * velocity * clip.gain, start);
+      gain.setTargetAtTime(0, start + (node.loop ? 0.05 : ring), node.loop ? ring : 0.5);
+      node.start(start);
+      node.stop(start + (node.loop ? ring * 5 : ring + 2.5));
+    } else {
+      const sustained = part.inst === "choir";
+      const release = retro >= 50 ? 0.004 : sustained ? 0.09 : 0.05;
+      const end = Math.max(start + 0.031, time + length * (0.35 + amount * 0.62));
+      const peak = 2.1 * velocity * clip.gain;
+      gain.setValueAtTime(0, start);
+      gain.linearRampToValueAtTime(peak, start + (sustained ? 0.03 : 0.002));
+      gain.setValueAtTime(peak, end);
+      gain.setTargetAtTime(0, end, release);
+      node.start(start);
+      node.stop(end + release * 7 + 0.05);
     }
   }
   return true;

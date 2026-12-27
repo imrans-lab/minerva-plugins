@@ -748,6 +748,7 @@ $("side").addEventListener("click", (e) => {
   }
   p[a] = !p[a];
   if (rig) tune(rig);
+  if (a === "mute" || a === "solo") prepareActiveRecordings();
   band();
   side();
   changed();
@@ -773,6 +774,7 @@ $("side").addEventListener("change", (e) => {
   else if (t.id == "snd") {
     p.k.snd = t.value;
     refreshSoundControls();
+    prepareActiveRecordings();
   }
   else return;
   if (rig) tune(rig);

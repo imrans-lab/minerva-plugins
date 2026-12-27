@@ -22,6 +22,7 @@ import (
 var soundCatalog []byte
 
 const audioChunkBytes = 1 << 20
+const soundReadIdle = 30 * time.Second
 
 type soundFile struct {
 	URL    string `json:"url,omitempty"`
@@ -116,8 +117,10 @@ func openSoundStore(ctx context.Context) (*soundStore, error) {
 			}
 		}
 	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = soundReadIdle
 	store := newSoundStore(ctx, filepath.Join(dir, "sounds"), &http.Client{
-		Timeout: 90 * time.Second,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 || !soundSourceAllowed(req.URL) {
 				return errors.New("sound download redirected away from its source")
@@ -306,7 +309,9 @@ func (s *soundStore) fetchFile(ctx context.Context, spec soundFile) error {
 	if err := os.MkdirAll(s.dir, 0700); err != nil {
 		return errors.New("could not create the sound folder")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, spec.URL, nil)
+	requestCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, spec.URL, nil)
 	if err != nil {
 		return errors.New("invalid sound address")
 	}
@@ -325,8 +330,16 @@ func (s *soundStore) fetchFile(ctx context.Context, spec soundFile) error {
 	defer os.Remove(file.Name())
 
 	hash := sha256.New()
-	n, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(response.Body, spec.Bytes+1))
+	stalled := errors.New("the sound source stopped sending data")
+	idle := time.AfterFunc(soundReadIdle, func() { cancel(stalled) })
+	defer idle.Stop()
+	watch := soundProgressReader{response.Body, idle}
+	n, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(watch, spec.Bytes+1))
+	idle.Stop()
 	closeErr := file.Close()
+	if errors.Is(context.Cause(requestCtx), stalled) {
+		return stalled
+	}
 	if copyErr != nil || closeErr != nil {
 		return errors.New("could not finish writing the sound")
 	}
@@ -338,6 +351,19 @@ func (s *soundStore) fetchFile(ctx context.Context, spec soundFile) error {
 		return errors.New("could not save the verified sound")
 	}
 	return nil
+}
+
+type soundProgressReader struct {
+	source io.Reader
+	idle   *time.Timer
+}
+
+func (r soundProgressReader) Read(buf []byte) (int, error) {
+	n, err := r.source.Read(buf)
+	if n > 0 {
+		r.idle.Reset(soundReadIdle)
+	}
+	return n, err
 }
 
 func readAudioChunk(ctx context.Context, source io.ReaderAt, size, offset int64) (any, error) {
