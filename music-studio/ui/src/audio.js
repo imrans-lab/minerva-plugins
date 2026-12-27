@@ -346,7 +346,7 @@ let at = 0,
   lpOn = false,
   fol = true,
   away = false;
-const END = () => song.bars * BS();
+const END = () => visibleBars() * BS();
 function fire(r, step, t) {
   const st = 15 / song.bpm;
   for (const p of parts())
@@ -550,16 +550,16 @@ function loopBtn() {
   else if (lp) setLoop(...lp);
   else {
     const y = Math.floor(at / BS() / bps) * bps;
-    setLoop(y, Math.min(song.bars, y + bps) - 1);
+    setLoop(y, Math.min(visibleBars(), y + bps) - 1);
   }
 }
 $("loop").onclick = loopBtn;
 $("home").onclick = () => seek(0);
-const tlW = () => Math.max(200, $("tl").clientWidth);
+const tlW = () => Math.max(1, $("tl").clientWidth);
 function strip() {
   if (!song) return;
   const W = tlW(),
-    N = song.bars,
+    N = visibleBars(),
     w = W / N,
     V = staves(),
     lh = Math.min(8, 30 / Math.max(1, V.length)),
@@ -605,20 +605,21 @@ function strip() {
 }
 let td = null;
 const tb = (e) => {
-  const r = $("tl").getBoundingClientRect();
+  const r = $("tl").getBoundingClientRect(),
+    count = visibleBars();
   return [
     e.clientX - r.left,
     clamp(
-      Math.floor(((e.clientX - r.left) / r.width) * song.bars),
+      Math.floor(((e.clientX - r.left) / r.width) * count),
       0,
-      song.bars - 1,
+      count - 1,
     ),
   ];
 };
 $("tl").addEventListener("pointerdown", (e) => {
   if (!song) return;
   const [x, b] = tb(e),
-    w = tlW() / song.bars;
+    w = tlW() / visibleBars();
   $("tl").setPointerCapture(e.pointerId);
   td = { x, b, k: "new" };
   if (lp) {

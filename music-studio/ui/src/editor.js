@@ -806,6 +806,7 @@ $("keep").onclick = () => {
         minute: "2-digit",
         second: "2-digit",
       }),
+    bars: song.bars,
     parts: cp(song.parts),
   });
   if (song.versions.length > 5) song.versions.shift();
@@ -814,8 +815,12 @@ $("keep").onclick = () => {
   stat("Version kept");
 };
 const look = (i) => {
+  const previousCount = visibleBars();
   peek = i;
+  if (playing && visibleBars() !== previousCount) stop();
   sel = bars = multi = null;
+  at = Math.min(at, END() - 1);
+  cur.s = Math.min(cur.s, END() - 1);
   if (!parts().some((p) => p.id == cs)) cs = parts()[0]?.id;
   if (rig) tune(rig);
   show();
@@ -826,6 +831,12 @@ $("ver").onchange = () => {
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
 $("back").onclick = () => {
   const v = song.versions[+$("ver").value];
+  const restoredCount = v.bars ?? song.bars;
+  if (playing && restoredCount !== visibleBars()) stop();
+  if (restoredCount !== song.bars) {
+    song.versions = versionsWithLengths(song.versions, song.bars);
+    song.bars = restoredCount;
+  }
   song.parts = cp(v.parts);
   look(null);
   changed();

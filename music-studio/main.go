@@ -8,6 +8,8 @@ import (
 	"os"
 )
 
+const maxRequestBytes = 8 << 20
+
 type request struct {
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
@@ -48,8 +50,13 @@ func reply(call request) response {
 // There is no per-request I/O beyond framing on those pipes.
 func serve(input io.Reader, output io.Writer) error {
 	scanner := bufio.NewScanner(input)
+	// Allow the complete Minerva bulk message plus its line delimiter.
+	scanner.Buffer(make([]byte, 64<<10), maxRequestBytes+2)
 	encoder := json.NewEncoder(output)
 	for scanner.Scan() {
+		if len(scanner.Bytes()) > maxRequestBytes {
+			return fmt.Errorf("request exceeds %d bytes", maxRequestBytes)
+		}
 		var call request
 		if err := json.Unmarshal(scanner.Bytes(), &call); err != nil {
 			return fmt.Errorf("parse request: %w", err)

@@ -97,8 +97,15 @@ button:disabled {
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
+#timeline-controls {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
 #tl {
-  flex: 1 1 200px;
+  flex: 1;
   height: 48px;
   min-width: 0;
   background: #14161a;
@@ -343,6 +350,7 @@ text {
           <option value="12">3/4</option>
         </select></label
       >
+      <label>Key <select id="key-signature"></select></label>
       <span class="sep"></span
       ><button id="mSel" class="on" title="Esc">Select</button
       ><button id="mWr" title="N">Write notes</button
@@ -375,12 +383,18 @@ text {
           <option value=".8">80%</option>
           <option value=".6">60%</option>
         </select></label
-      ><span id="tm"></span
-      ><svg
-        id="tl"
-        role="img"
-        aria-label="The whole song. Click to jump there, drag to loop"
-      ></svg>
+      ><span id="tm"></span>
+      <div id="timeline-controls">
+        <svg
+          id="tl"
+          role="img"
+          aria-label="The whole song. Click to jump there, drag to loop"
+        ></svg>
+        <div class="row" role="group" aria-label="Song length">
+          <button id="add-bar" aria-label="Add bar" title="Add an empty bar at the end">+</button>
+          <button id="remove-bar" aria-label="Remove last bar" title="Remove the last bar and its notes">−</button>
+        </div>
+      </div>
     </div>
     <div id="band"></div>
     <div id="main">
@@ -449,6 +463,7 @@ let cur = { p: 0, s: 0 },
   peek = null,
   cs = null;
 const parts = () => (peek === null ? song.parts : song.versions[peek].parts);
+const visibleBars = () => (peek === null ? song.bars : (song.versions[peek].bars ?? song.bars));
 /* ---------- instruments ---------- */
 const PG = ["live", "Synthesized"],
   TE = ["techno", "Electronic"];
@@ -818,24 +833,42 @@ const SP = [
     [6, 0],
   ],
   LP = [0, 2, 4, 5, 7, 9, 11],
-  FL = [6, 2, 5, 1, 4, 0, 3];
-const keyAlt = (l) => (FL.slice(0, -song.fifths).includes(l) ? -1 : 0),
-  spell = (m) => {
-    const o = Math.floor(m / 12) - 1,
-      [l, a] = SP[m % 12];
-    return { d: o * 7 + l, a, l };
-  },
-  d2m = (d) => {
-    const o = Math.floor(d / 7),
-      l = d - o * 7;
-    return (o + 1) * 12 + LP[l] + keyAlt(l);
-  };
+  FL = [6, 2, 5, 1, 4, 0, 3],
+  SHARPS = [3, 0, 4, 1, 5, 2, 6];
+const accidentalCount = () => Math.abs(song.fifths);
+const keyAlt = (letter) => {
+  const order = song.fifths > 0 ? SHARPS : FL;
+  return order.indexOf(letter) < accidentalCount() ? Math.sign(song.fifths) : 0;
+};
+const accidentalGlyph = (value) => ({ "-1": "♭", 0: "♮", 1: "♯" })[value];
+function spell(midi) {
+  const pitch = midi % 12;
+  let letter = LP.findIndex((natural, index) => (natural + keyAlt(index) + 12) % 12 === pitch);
+  let alteration = letter === -1 ? 0 : keyAlt(letter);
+  if (letter === -1) {
+    [letter, alteration] = SP[pitch];
+    if (song.fifths > 0 && alteration === -1) {
+      letter -= 1;
+      alteration = 1;
+    }
+  }
+  const octave = (midi - LP[letter] - alteration) / 12 - 1;
+  return { d: octave * 7 + letter, a: alteration, l: letter, octave };
+}
+const d2m = (d) => {
+  const octave = Math.floor(d / 7);
+  const letter = d - octave * 7;
+  return (octave + 1) * 12 + LP[letter] + keyAlt(letter);
+};
 const wr = (p) => I(p).wr || 0,
   topD = (p) => (I(p).clef == "bass" ? 26 : 38),
   nD = (p, m) => (isD(p) ? I(p).line : spell(m + wr(p)).d),
   rngOf = (p) => [I(p).lo, I(p).hi];
-const NM = "C Db D Eb E F Gb G Ab A Bb B".split(" "),
-  pname = (p, m) => (isD(p) ? p.name : NM[m % 12] + (Math.floor(m / 12) - 1));
+function pname(part, midi) {
+  if (isD(part)) return part.name;
+  const name = spell(midi);
+  return "CDEFGAB"[name.l] + (name.a ? accidentalGlyph(name.a) : "") + name.octave;
+}
 /* which string plays each note of a chord: the one the player chose, else the lowest fret */
 function strs(p, ns) {
   const F = I(p).fr,
@@ -1212,7 +1245,7 @@ let at = 0,
   lpOn = false,
   fol = true,
   away = false;
-const END = () => song.bars * BS();
+const END = () => visibleBars() * BS();
 function fire(r, step, t) {
   const st = 15 / song.bpm;
   for (const p of parts())
@@ -1416,16 +1449,16 @@ function loopBtn() {
   else if (lp) setLoop(...lp);
   else {
     const y = Math.floor(at / BS() / bps) * bps;
-    setLoop(y, Math.min(song.bars, y + bps) - 1);
+    setLoop(y, Math.min(visibleBars(), y + bps) - 1);
   }
 }
 $("loop").onclick = loopBtn;
 $("home").onclick = () => seek(0);
-const tlW = () => Math.max(200, $("tl").clientWidth);
+const tlW = () => Math.max(1, $("tl").clientWidth);
 function strip() {
   if (!song) return;
   const W = tlW(),
-    N = song.bars,
+    N = visibleBars(),
     w = W / N,
     V = staves(),
     lh = Math.min(8, 30 / Math.max(1, V.length)),
@@ -1471,20 +1504,21 @@ function strip() {
 }
 let td = null;
 const tb = (e) => {
-  const r = $("tl").getBoundingClientRect();
+  const r = $("tl").getBoundingClientRect(),
+    count = visibleBars();
   return [
     e.clientX - r.left,
     clamp(
-      Math.floor(((e.clientX - r.left) / r.width) * song.bars),
+      Math.floor(((e.clientX - r.left) / r.width) * count),
       0,
-      song.bars - 1,
+      count - 1,
     ),
   ];
 };
 $("tl").addEventListener("pointerdown", (e) => {
   if (!song) return;
   const [x, b] = tb(e),
-    w = tlW() / song.bars;
+    w = tlW() / visibleBars();
   $("tl").setPointerCapture(e.pointerId);
   td = { x, b, k: "new" };
   if (lp) {
@@ -1518,11 +1552,11 @@ async function blip(p, m) {
 }
 /* ---------- score drawing ---------- */
 const S = 8,
-  HX = 96,
   PAD = 22,
   TS = 9.5;
 let bps = 4,
   BW = 250,
+  headerWidth = 96,
   out = [],
   ZM = 1,
   UP = [],
@@ -1562,7 +1596,7 @@ function rows(SV, P) {
   }
   SH = a + 22;
 }
-const barX = (i) => HX + i * BW,
+const barX = (i) => headerWidth + i * BW,
   sysY = (y) => 14 + y * (SH + 16),
   stY = (y, i) => sysY(y) + 22 + OFF[i],
   xOf = (s) =>
@@ -1612,7 +1646,7 @@ function pieces(notes, drum) {
     g.get(n.n[0]).push(n);
   }
   const on = [...g.keys()].sort((a, b) => a - b),
-    end = song.bars * BS(),
+    end = END(),
     r = [];
   let t = 0;
   const cut = (a, b, ns) => {
@@ -1645,6 +1679,14 @@ function pieces(notes, drum) {
 }
 const COL = ["#1c1c1c", "var(--you)", "var(--cl)"],
   tabTop = (p, t) => t + 16 - ((I(p).fr.length - 1) * TS) / 2;
+const FLAT_POSITIONS = {
+  bass: [20, 23, 19, 22, 18, 21, 17],
+  treble: [34, 37, 33, 36, 32, 35, 31],
+};
+const SHARP_POSITIONS = {
+  bass: [24, 21, 25, 22, 19, 23, 20],
+  treble: [38, 35, 39, 36, 33, 37, 34],
+};
 // Draw the clefs and short rests directly so readers see standard notation
 // even when the host system has no music font.
 function drawClef(x, y, bass) {
@@ -1685,11 +1727,14 @@ function draw() {
   if (drag?.k != "n") rows(SV, P);
   const zv = +$("zm").value;
   ZM = zv || clamp(box.clientHeight / (SH + 18), 0.05, 1);
-  const W = Math.max(300, (box.clientWidth - 2) / ZM);
+  const W = Math.max(300, (box.clientWidth - 2) / ZM),
+    barCount = visibleBars(),
+    meterX = Math.max(76, 52 + 8 * accidentalCount());
+  headerWidth = meterX + 20;
   bps = W >= 1000 ? 4 : W >= 540 ? 2 : 1;
-  BW = (W - HX - 14) / bps;
+  BW = (W - headerWidth - 14) / bps;
   out = [];
-  const ns = Math.ceil(song.bars / bps);
+  const ns = Math.ceil(barCount / bps);
   if (!SV.length) {
     box.innerHTML =
       '<p class="t" style="color:#444;padding:30px;font-size:16px">Your band is empty. Press <b>Add instrument</b> above to start.</p>';
@@ -1699,7 +1744,7 @@ function draw() {
   for (let y = 0; y < ns; y++) {
     const y0 = sysY(y),
       yl = stY(y, SV.length - 1) + 4 * S,
-      barsInSystem = Math.min(bps, song.bars - y * bps);
+      barsInSystem = Math.min(bps, barCount - y * bps);
     SV.forEach((V, i) => {
       const p = P[V.ix[0]],
         t = stY(y, i),
@@ -1749,23 +1794,21 @@ function draw() {
             "#222",
             'class="t" font-style="italic"',
           );
-        FL.slice(0, -song.fifths).forEach((l, k) => {
-          const d = (
-            bs ? [20, 23, 19, 22, 18, 21, 17] : [34, 37, 33, 36, 32, 35, 31]
-          )[k];
-          T(44 + k * 8, t + ((topD(p) - d) * S) / 2 + 4, "\u266D", 19);
+        const signature = song.fifths > 0 ? SHARP_POSITIONS : FLAT_POSITIONS;
+        signature[bs ? "bass" : "treble"].slice(0, accidentalCount()).forEach((d, k) => {
+          T(44 + k * 8, t + ((topD(p) - d) * S) / 2 + 4, accidentalGlyph(Math.sign(song.fifths)), 19);
         });
       }
       if (y == 0 && BS() % 4 == 0) {
         T(
-          76,
+          meterX,
           t + 2 * S - 1,
           BS() / 4,
           19,
           "#222",
           'class="t" font-weight="800"',
         );
-        T(76, t + 4 * S - 1, 4, 19, "#222", 'class="t" font-weight="800"');
+        T(meterX, t + 4 * S - 1, 4, 19, "#222", 'class="t" font-weight="800"');
       }
       for (let b = 0; b < barsInSystem; b++)
         out.push(
@@ -1879,7 +1922,7 @@ function draw() {
             const sp = spell(n[1] + wr(p)),
               was = acc[sp.d] ?? keyAlt(sp.l);
             if (sp.a != was) {
-              T(x - 14, yy + 4, sp.a == -1 ? "\u266D" : "\u266E", 17, c);
+              T(x - 14, yy + 4, accidentalGlyph(sp.a), 17, c);
               acc[sp.d] = sp.a;
             }
           }
@@ -2804,6 +2847,7 @@ $("keep").onclick = () => {
         minute: "2-digit",
         second: "2-digit",
       }),
+    bars: song.bars,
     parts: cp(song.parts),
   });
   if (song.versions.length > 5) song.versions.shift();
@@ -2812,8 +2856,12 @@ $("keep").onclick = () => {
   stat("Version kept");
 };
 const look = (i) => {
+  const previousCount = visibleBars();
   peek = i;
+  if (playing && visibleBars() !== previousCount) stop();
   sel = bars = multi = null;
+  at = Math.min(at, END() - 1);
+  cur.s = Math.min(cur.s, END() - 1);
   if (!parts().some((p) => p.id == cs)) cs = parts()[0]?.id;
   if (rig) tune(rig);
   show();
@@ -2824,6 +2872,12 @@ $("ver").onchange = () => {
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
 $("back").onclick = () => {
   const v = song.versions[+$("ver").value];
+  const restoredCount = v.bars ?? song.bars;
+  if (playing && restoredCount !== visibleBars()) stop();
+  if (restoredCount !== song.bars) {
+    song.versions = versionsWithLengths(song.versions, song.bars);
+    song.bars = restoredCount;
+  }
   song.parts = cp(v.parts);
   look(null);
   changed();
@@ -2897,14 +2951,15 @@ function parseSong(text) {
     data.bpm > 200 ||
     !Number.isInteger(data.fifths) ||
     data.fifths < -7 ||
-    data.fifths > 0 ||
+    data.fifths > 7 ||
     !validParts(data.parts, data.bars * data.spb) ||
     !Array.isArray(data.versions) ||
     !data.versions.every(
       (version) =>
         version &&
         typeof version.label === "string" &&
-        validParts(version.parts, data.bars * data.spb),
+        (version.bars === undefined || (Number.isInteger(version.bars) && version.bars > 0)) &&
+        validParts(version.parts, (version.bars ?? data.bars) * data.spb),
     )
   ) {
     throw new Error("Expected a Music Studio song in 4/4 or 3/4.");
@@ -3031,16 +3086,37 @@ function reapplyEdit(before, after, current) {
     partKey,
     mergePart,
   );
+  if (before.bars !== after.bars) {
+    result.versions = versionsWithLengths(current.versions, current.bars);
+    if (after.bars < before.bars) trimParts(result.parts, result.bars * result.spb);
+  }
   return result;
+}
+
+function versionsWithLengths(versions, count) {
+  return versions.map((version) => (version.bars === undefined ? { ...version, bars: count } : version));
+}
+
+function trimParts(parts, end) {
+  for (const part of parts) {
+    part.notes = part.notes.filter((note) => note[0] < end);
+    for (const note of part.notes) note[2] = Math.min(note[2], end - note[0]);
+  }
+}
+
+function updateSongControls() {
+  $("meter").disabled =
+    !song || peek !== null || song.parts.some((part) => part.notes.length > 0) || song.versions.length > 0;
+  $("key-signature").disabled = !song || peek !== null;
+  $("add-bar").disabled = !song || peek !== null;
+  $("remove-bar").disabled = !song || peek !== null || song.bars === 1;
 }
 
 function show() {
   $("bpm").value = song.bpm;
   $("meter").value = song.spb;
-  $("meter").disabled =
-    peek !== null ||
-    song.parts.some((part) => part.notes.length > 0) ||
-    song.versions.length > 0;
+  $("key-signature").value = song.fifths;
+  updateSongControls();
   band();
   side();
   vers();
@@ -3087,9 +3163,7 @@ function refreshWhenIdle() {
 
 function changed() {
   draw();
-  $("meter").disabled =
-    song.parts.some((part) => part.notes.length > 0) ||
-    song.versions.length > 0;
+  updateSongControls();
   const after = cp(song);
   if (same(displayedDraft, after)) return;
   pendingEdits.push({ before: displayedDraft, after });
@@ -3161,6 +3235,7 @@ function renderSnapshot() {
     $("score").replaceChildren();
     $("band").replaceChildren();
     $("side").replaceChildren();
+    updateSongControls();
     stat(`Song unavailable: ${error.message}`);
   }
 }
@@ -3177,6 +3252,47 @@ $("meter").onchange = () => {
   cur.s = 0;
   changed();
 };
+const KEYS = [
+  ["C♭", "A♭"], ["G♭", "E♭"], ["D♭", "B♭"], ["A♭", "F"],
+  ["E♭", "C"], ["B♭", "G"], ["F", "D"], ["C", "A"],
+  ["G", "E"], ["D", "B"], ["A", "F♯"], ["E", "C♯"],
+  ["B", "G♯"], ["F♯", "D♯"], ["C♯", "A♯"],
+];
+KEYS.forEach(([major, minor], index) => {
+  $("key-signature").add(new Option(`${major} major / ${minor} minor`, index - 7));
+});
+$("key-signature").onchange = () => {
+  if (!song || peek !== null) return;
+  song.fifths = Number($("key-signature").value);
+  changed();
+};
+
+function changeBarCount(delta) {
+  if (!song || peek !== null || song.bars + delta < 1) return;
+  const count = song.bars + delta;
+  const end = count * BS();
+  if (delta < 0) {
+    const locked = song.parts.find((part) => part.lock && part.notes.some((note) => note[0] + note[2] > end));
+    if (locked) {
+      stat(`Unlock ${locked.name} to remove the last bar.`);
+      return;
+    }
+  }
+  if (playing) stop();
+  song.versions = versionsWithLengths(song.versions, song.bars);
+  song.bars = count;
+  if (delta < 0) {
+    trimParts(song.parts, end);
+    sel = bars = multi = null;
+    at = Math.min(at, end - 1);
+    cur.s = Math.min(cur.s, end - 1);
+  }
+  changed();
+}
+
+$("add-bar").onclick = () => changeBarCount(1);
+$("remove-bar").onclick = () => changeBarCount(-1);
+updateSongControls();
 $("zm").onchange = () => {
   $("zm").blur();
   if (!song) return;

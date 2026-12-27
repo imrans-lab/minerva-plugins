@@ -33,14 +33,15 @@ function parseSong(text) {
     data.bpm > 200 ||
     !Number.isInteger(data.fifths) ||
     data.fifths < -7 ||
-    data.fifths > 0 ||
+    data.fifths > 7 ||
     !validParts(data.parts, data.bars * data.spb) ||
     !Array.isArray(data.versions) ||
     !data.versions.every(
       (version) =>
         version &&
         typeof version.label === "string" &&
-        validParts(version.parts, data.bars * data.spb),
+        (version.bars === undefined || (Number.isInteger(version.bars) && version.bars > 0)) &&
+        validParts(version.parts, (version.bars ?? data.bars) * data.spb),
     )
   ) {
     throw new Error("Expected a Music Studio song in 4/4 or 3/4.");
@@ -167,16 +168,37 @@ function reapplyEdit(before, after, current) {
     partKey,
     mergePart,
   );
+  if (before.bars !== after.bars) {
+    result.versions = versionsWithLengths(current.versions, current.bars);
+    if (after.bars < before.bars) trimParts(result.parts, result.bars * result.spb);
+  }
   return result;
+}
+
+function versionsWithLengths(versions, count) {
+  return versions.map((version) => (version.bars === undefined ? { ...version, bars: count } : version));
+}
+
+function trimParts(parts, end) {
+  for (const part of parts) {
+    part.notes = part.notes.filter((note) => note[0] < end);
+    for (const note of part.notes) note[2] = Math.min(note[2], end - note[0]);
+  }
+}
+
+function updateSongControls() {
+  $("meter").disabled =
+    !song || peek !== null || song.parts.some((part) => part.notes.length > 0) || song.versions.length > 0;
+  $("key-signature").disabled = !song || peek !== null;
+  $("add-bar").disabled = !song || peek !== null;
+  $("remove-bar").disabled = !song || peek !== null || song.bars === 1;
 }
 
 function show() {
   $("bpm").value = song.bpm;
   $("meter").value = song.spb;
-  $("meter").disabled =
-    peek !== null ||
-    song.parts.some((part) => part.notes.length > 0) ||
-    song.versions.length > 0;
+  $("key-signature").value = song.fifths;
+  updateSongControls();
   band();
   side();
   vers();
@@ -223,9 +245,7 @@ function refreshWhenIdle() {
 
 function changed() {
   draw();
-  $("meter").disabled =
-    song.parts.some((part) => part.notes.length > 0) ||
-    song.versions.length > 0;
+  updateSongControls();
   const after = cp(song);
   if (same(displayedDraft, after)) return;
   pendingEdits.push({ before: displayedDraft, after });
@@ -297,6 +317,7 @@ function renderSnapshot() {
     $("score").replaceChildren();
     $("band").replaceChildren();
     $("side").replaceChildren();
+    updateSongControls();
     stat(`Song unavailable: ${error.message}`);
   }
 }
@@ -313,6 +334,47 @@ $("meter").onchange = () => {
   cur.s = 0;
   changed();
 };
+const KEYS = [
+  ["C♭", "A♭"], ["G♭", "E♭"], ["D♭", "B♭"], ["A♭", "F"],
+  ["E♭", "C"], ["B♭", "G"], ["F", "D"], ["C", "A"],
+  ["G", "E"], ["D", "B"], ["A", "F♯"], ["E", "C♯"],
+  ["B", "G♯"], ["F♯", "D♯"], ["C♯", "A♯"],
+];
+KEYS.forEach(([major, minor], index) => {
+  $("key-signature").add(new Option(`${major} major / ${minor} minor`, index - 7));
+});
+$("key-signature").onchange = () => {
+  if (!song || peek !== null) return;
+  song.fifths = Number($("key-signature").value);
+  changed();
+};
+
+function changeBarCount(delta) {
+  if (!song || peek !== null || song.bars + delta < 1) return;
+  const count = song.bars + delta;
+  const end = count * BS();
+  if (delta < 0) {
+    const locked = song.parts.find((part) => part.lock && part.notes.some((note) => note[0] + note[2] > end));
+    if (locked) {
+      stat(`Unlock ${locked.name} to remove the last bar.`);
+      return;
+    }
+  }
+  if (playing) stop();
+  song.versions = versionsWithLengths(song.versions, song.bars);
+  song.bars = count;
+  if (delta < 0) {
+    trimParts(song.parts, end);
+    sel = bars = multi = null;
+    at = Math.min(at, end - 1);
+    cur.s = Math.min(cur.s, end - 1);
+  }
+  changed();
+}
+
+$("add-bar").onclick = () => changeBarCount(1);
+$("remove-bar").onclick = () => changeBarCount(-1);
+updateSongControls();
 $("zm").onchange = () => {
   $("zm").blur();
   if (!song) return;

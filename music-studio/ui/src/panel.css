@@ -90,8 +90,15 @@ button:disabled {
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
+#timeline-controls {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
 #tl {
-  flex: 1 1 200px;
+  flex: 1;
   height: 48px;
   min-width: 0;
   background: #14161a;

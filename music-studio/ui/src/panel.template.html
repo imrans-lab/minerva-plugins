@@ -28,6 +28,7 @@
           <option value="12">3/4</option>
         </select></label
       >
+      <label>Key <select id="key-signature"></select></label>
       <span class="sep"></span
       ><button id="mSel" class="on" title="Esc">Select</button
       ><button id="mWr" title="N">Write notes</button
@@ -60,12 +61,18 @@
           <option value=".8">80%</option>
           <option value=".6">60%</option>
         </select></label
-      ><span id="tm"></span
-      ><svg
-        id="tl"
-        role="img"
-        aria-label="The whole song. Click to jump there, drag to loop"
-      ></svg>
+      ><span id="tm"></span>
+      <div id="timeline-controls">
+        <svg
+          id="tl"
+          role="img"
+          aria-label="The whole song. Click to jump there, drag to loop"
+        ></svg>
+        <div class="row" role="group" aria-label="Song length">
+          <button id="add-bar" aria-label="Add bar" title="Add an empty bar at the end">+</button>
+          <button id="remove-bar" aria-label="Remove last bar" title="Remove the last bar and its notes">−</button>
+        </div>
+      </div>
     </div>
     <div id="band"></div>
     <div id="main">

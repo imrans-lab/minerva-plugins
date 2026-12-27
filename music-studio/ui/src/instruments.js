@@ -18,6 +18,7 @@ let cur = { p: 0, s: 0 },
   peek = null,
   cs = null;
 const parts = () => (peek === null ? song.parts : song.versions[peek].parts);
+const visibleBars = () => (peek === null ? song.bars : (song.versions[peek].bars ?? song.bars));
 /* ---------- instruments ---------- */
 const PG = ["live", "Synthesized"],
   TE = ["techno", "Electronic"];
@@ -387,24 +388,42 @@ const SP = [
     [6, 0],
   ],
   LP = [0, 2, 4, 5, 7, 9, 11],
-  FL = [6, 2, 5, 1, 4, 0, 3];
-const keyAlt = (l) => (FL.slice(0, -song.fifths).includes(l) ? -1 : 0),
-  spell = (m) => {
-    const o = Math.floor(m / 12) - 1,
-      [l, a] = SP[m % 12];
-    return { d: o * 7 + l, a, l };
-  },
-  d2m = (d) => {
-    const o = Math.floor(d / 7),
-      l = d - o * 7;
-    return (o + 1) * 12 + LP[l] + keyAlt(l);
-  };
+  FL = [6, 2, 5, 1, 4, 0, 3],
+  SHARPS = [3, 0, 4, 1, 5, 2, 6];
+const accidentalCount = () => Math.abs(song.fifths);
+const keyAlt = (letter) => {
+  const order = song.fifths > 0 ? SHARPS : FL;
+  return order.indexOf(letter) < accidentalCount() ? Math.sign(song.fifths) : 0;
+};
+const accidentalGlyph = (value) => ({ "-1": "♭", 0: "♮", 1: "♯" })[value];
+function spell(midi) {
+  const pitch = midi % 12;
+  let letter = LP.findIndex((natural, index) => (natural + keyAlt(index) + 12) % 12 === pitch);
+  let alteration = letter === -1 ? 0 : keyAlt(letter);
+  if (letter === -1) {
+    [letter, alteration] = SP[pitch];
+    if (song.fifths > 0 && alteration === -1) {
+      letter -= 1;
+      alteration = 1;
+    }
+  }
+  const octave = (midi - LP[letter] - alteration) / 12 - 1;
+  return { d: octave * 7 + letter, a: alteration, l: letter, octave };
+}
+const d2m = (d) => {
+  const octave = Math.floor(d / 7);
+  const letter = d - octave * 7;
+  return (octave + 1) * 12 + LP[letter] + keyAlt(letter);
+};
 const wr = (p) => I(p).wr || 0,
   topD = (p) => (I(p).clef == "bass" ? 26 : 38),
   nD = (p, m) => (isD(p) ? I(p).line : spell(m + wr(p)).d),
   rngOf = (p) => [I(p).lo, I(p).hi];
-const NM = "C Db D Eb E F Gb G Ab A Bb B".split(" "),
-  pname = (p, m) => (isD(p) ? p.name : NM[m % 12] + (Math.floor(m / 12) - 1));
+function pname(part, midi) {
+  if (isD(part)) return part.name;
+  const name = spell(midi);
+  return "CDEFGAB"[name.l] + (name.a ? accidentalGlyph(name.a) : "") + name.octave;
+}
 /* which string plays each note of a chord: the one the player chose, else the lowest fret */
 function strs(p, ns) {
   const F = I(p).fr,

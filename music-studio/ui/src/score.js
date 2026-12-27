@@ -1,10 +1,10 @@
 /* ---------- score drawing ---------- */
 const S = 8,
-  HX = 96,
   PAD = 22,
   TS = 9.5;
 let bps = 4,
   BW = 250,
+  headerWidth = 96,
   out = [],
   ZM = 1,
   UP = [],
@@ -44,7 +44,7 @@ function rows(SV, P) {
   }
   SH = a + 22;
 }
-const barX = (i) => HX + i * BW,
+const barX = (i) => headerWidth + i * BW,
   sysY = (y) => 14 + y * (SH + 16),
   stY = (y, i) => sysY(y) + 22 + OFF[i],
   xOf = (s) =>
@@ -94,7 +94,7 @@ function pieces(notes, drum) {
     g.get(n.n[0]).push(n);
   }
   const on = [...g.keys()].sort((a, b) => a - b),
-    end = song.bars * BS(),
+    end = END(),
     r = [];
   let t = 0;
   const cut = (a, b, ns) => {
@@ -127,6 +127,14 @@ function pieces(notes, drum) {
 }
 const COL = ["#1c1c1c", "var(--you)", "var(--cl)"],
   tabTop = (p, t) => t + 16 - ((I(p).fr.length - 1) * TS) / 2;
+const FLAT_POSITIONS = {
+  bass: [20, 23, 19, 22, 18, 21, 17],
+  treble: [34, 37, 33, 36, 32, 35, 31],
+};
+const SHARP_POSITIONS = {
+  bass: [24, 21, 25, 22, 19, 23, 20],
+  treble: [38, 35, 39, 36, 33, 37, 34],
+};
 // Draw the clefs and short rests directly so readers see standard notation
 // even when the host system has no music font.
 function drawClef(x, y, bass) {
@@ -167,11 +175,14 @@ function draw() {
   if (drag?.k != "n") rows(SV, P);
   const zv = +$("zm").value;
   ZM = zv || clamp(box.clientHeight / (SH + 18), 0.05, 1);
-  const W = Math.max(300, (box.clientWidth - 2) / ZM);
+  const W = Math.max(300, (box.clientWidth - 2) / ZM),
+    barCount = visibleBars(),
+    meterX = Math.max(76, 52 + 8 * accidentalCount());
+  headerWidth = meterX + 20;
   bps = W >= 1000 ? 4 : W >= 540 ? 2 : 1;
-  BW = (W - HX - 14) / bps;
+  BW = (W - headerWidth - 14) / bps;
   out = [];
-  const ns = Math.ceil(song.bars / bps);
+  const ns = Math.ceil(barCount / bps);
   if (!SV.length) {
     box.innerHTML =
       '<p class="t" style="color:#444;padding:30px;font-size:16px">Your band is empty. Press <b>Add instrument</b> above to start.</p>';
@@ -181,7 +192,7 @@ function draw() {
   for (let y = 0; y < ns; y++) {
     const y0 = sysY(y),
       yl = stY(y, SV.length - 1) + 4 * S,
-      barsInSystem = Math.min(bps, song.bars - y * bps);
+      barsInSystem = Math.min(bps, barCount - y * bps);
     SV.forEach((V, i) => {
       const p = P[V.ix[0]],
         t = stY(y, i),
@@ -231,23 +242,21 @@ function draw() {
             "#222",
             'class="t" font-style="italic"',
           );
-        FL.slice(0, -song.fifths).forEach((l, k) => {
-          const d = (
-            bs ? [20, 23, 19, 22, 18, 21, 17] : [34, 37, 33, 36, 32, 35, 31]
-          )[k];
-          T(44 + k * 8, t + ((topD(p) - d) * S) / 2 + 4, "\u266D", 19);
+        const signature = song.fifths > 0 ? SHARP_POSITIONS : FLAT_POSITIONS;
+        signature[bs ? "bass" : "treble"].slice(0, accidentalCount()).forEach((d, k) => {
+          T(44 + k * 8, t + ((topD(p) - d) * S) / 2 + 4, accidentalGlyph(Math.sign(song.fifths)), 19);
         });
       }
       if (y == 0 && BS() % 4 == 0) {
         T(
-          76,
+          meterX,
           t + 2 * S - 1,
           BS() / 4,
           19,
           "#222",
           'class="t" font-weight="800"',
         );
-        T(76, t + 4 * S - 1, 4, 19, "#222", 'class="t" font-weight="800"');
+        T(meterX, t + 4 * S - 1, 4, 19, "#222", 'class="t" font-weight="800"');
       }
       for (let b = 0; b < barsInSystem; b++)
         out.push(
@@ -361,7 +370,7 @@ function draw() {
             const sp = spell(n[1] + wr(p)),
               was = acc[sp.d] ?? keyAlt(sp.l);
             if (sp.a != was) {
-              T(x - 14, yy + 4, sp.a == -1 ? "\u266D" : "\u266E", 17, c);
+              T(x - 14, yy + 4, accidentalGlyph(sp.a), 17, c);
               acc[sp.d] = sp.a;
             }
           }
