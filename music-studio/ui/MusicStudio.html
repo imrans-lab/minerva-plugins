@@ -3935,6 +3935,9 @@ async function boot() {
 void boot();
 /* ---------- Music Studio panel tools ---------- */
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const VELOCITY_TEXT = String.raw`(\d+(?:\.\d+)?(?:e[+-]?\d+)?)`;
+const DRUM_TOKEN = new RegExp(`^x(?:@${VELOCITY_TEXT})?$`, "i");
+const PITCHED_TOKEN = new RegExp(String.raw`^([A-G])([#b]?)(-?\d)/(\d+)(?:@${VELOCITY_TEXT})?(?:~([1-6]))?$`);
 const noteName = (midi) => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 const barOf = (step, current) => Math.floor(step / current.spb) + 1;
 let agentBars = null;
@@ -3951,8 +3954,9 @@ function instrumentId(name) {
 }
 
 function matchingParts(current, name) {
+  if (typeof name !== "string") return [];
   const byId = current.parts.find((part) => part.id === name);
-  return byId ? [byId] : current.parts.filter((part) => part.name.toLowerCase() === String(name).toLowerCase());
+  return byId ? [byId] : current.parts.filter((part) => part.name.toLowerCase() === name.toLowerCase());
 }
 
 function findPart(current, name) {
@@ -4009,13 +4013,13 @@ function decodeBar(part, current, bar, text) {
     const pitches = new Set();
     for (const token of cell.split(",")) {
       if (isD(part)) {
-        const hit = /^x(?:@(\d+(?:\.\d+)?))?$/.exec(token);
+        const hit = DRUM_TOKEN.exec(token);
         if (!hit || pitches.size || +(hit[1] ?? 88) > 127) toolError(`Bar ${bar}: invalid drum hit ${token}.`, { bar });
         notes.push([step, I(part).m, 1, +(hit[1] ?? 88), 2]);
         pitches.add(I(part).m);
         continue;
       }
-      const value = /^([A-G])([#b]?)(-?\d)\/(\d+)(?:@(\d+(?:\.\d+)?))?(?:~([1-6]))?$/.exec(token);
+      const value = PITCHED_TOKEN.exec(token);
       if (!value) toolError(`Bar ${bar}: invalid note ${token}.`, { bar });
       const midi = (+value[3] + 1) * 12 + LP["CDEFGAB".indexOf(value[1])] +
         (value[2] === "#" ? 1 : value[2] === "b" ? -1 : 0);
