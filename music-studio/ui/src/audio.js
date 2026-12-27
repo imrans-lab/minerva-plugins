@@ -407,7 +407,7 @@ async function play() {
     $("play").textContent = "Play";
   }
   if (currentSong !== song) return;
-  if (song) side();
+  refreshSoundControls();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
   playing = true;
   away = false;

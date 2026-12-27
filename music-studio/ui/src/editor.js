@@ -692,7 +692,7 @@ function side() {
   $("side").innerHTML =
     `<input id="nm" aria-label="Name" value="${esc(p.name)}" maxlength="24" style="font-weight:600" ${dis}><div class="row" style="margin-top:8px"><button data-a="hear">Hear</button><button data-a="mute" class="${p.mute ? "on" : ""}">Mute</button><button data-a="solo" class="${p.solo ? "on" : ""}">Solo</button><button data-a="lock" class="${p.lock ? "on" : ""}">${p.lock ? "Locked" : "Lock"}</button></div>
  <label>Sound<select id="snd" ${dis}>${soundOptions(p)}</select></label>
- ${soundControls(p)}
+ <div id="recorded-sound-status">${soundControls(p)}</div>
  ${p.k.wires != null ? `<label style="display:flex;gap:7px;align-items:center;color:var(--tx)"><input type="checkbox" id="wires" ${p.k.wires ? "checked" : ""} ${dis}> Snare wires on</label>` : ""}
  ${T.fr ? `<label>Written as</label><div class="row" style="margin-top:3px"><button data-a="notes" class="${tabOn(p) ? "" : "on"}">Notes</button><button data-a="tab" class="${tabOn(p) ? "on" : ""}">Tab</button></div>` : ""}
  <div class="kn">${KN.filter((k) => k[0] == "retro" || p.k[k[0]] != null)

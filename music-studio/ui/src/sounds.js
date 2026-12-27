@@ -78,12 +78,22 @@ function soundControls(part) {
     <span role="status">${esc(status)}</span></div>` : "";
 }
 
+function refreshSoundControls() {
+  if (!song) return;
+  const part = parts().find((item) => item.id === cs);
+  if (!part) return;
+  const status = $("recorded-sound-status");
+  if (status) status.innerHTML = soundControls(part);
+  const select = $("snd");
+  if (select && document.activeElement !== select) select.innerHTML = soundOptions(part);
+}
+
 async function refreshRecordedCatalog() {
   try {
     const { instruments } = await soundIPC("catalog");
     Object.assign(soundCatalog, instruments);
     ({ fonts: fontChoices } = await soundIPC("fonts", {}, true));
-    if (song) side();
+    refreshSoundControls();
   } catch (error) {
     stat(`Sounds unavailable: ${error.message}`);
   }
@@ -93,7 +103,7 @@ async function getSound(id, button) {
   button.disabled = true;
   try {
     soundCatalog[id] = await soundIPC("get", { instrument: id });
-    if (song) side();
+    refreshSoundControls();
     while (soundCatalog[id].getting) {
       await new Promise((resolve) => setTimeout(resolve, 450));
       soundCatalog[id] = await soundIPC("status", { instrument: id });
@@ -104,7 +114,7 @@ async function getSound(id, button) {
       soundCatalog[id].getting = false;
       soundCatalog[id].error = error.message;
     }
-    if (song) side();
+    refreshSoundControls();
   }
 }
 
@@ -222,11 +232,12 @@ function chooseRecording(bank, part, midi, velocity, length, round) {
   }
   const stroke = length >= 59 / song.bpm ? "long" : "short";
   const strokes = bank[0].stroke ? bank.filter((entry) => entry.stroke === stroke) : bank;
-  const layers = strokes.filter((entry) => entry.layer === (velocity >= 95 ? 1 : undefined));
+  const layers = strokes.filter((entry) => (entry.layer ?? 0) === (velocity >= 95 ? 1 : 0));
   const candidates = layers.length ? layers : strokes;
-  const clip = closestSample(candidates, midi, round);
-  if (!clip.mic) return [clip];
-  return candidates.filter((entry) => entry.take === clip.take);
+  if (!candidates[0].mic) return [closestSample(candidates, midi, round)];
+  const takes = [...new Set(candidates.map((entry) => entry.take))];
+  const take = takes[round % takes.length];
+  return candidates.filter((entry) => entry.take === take);
 }
 
 function recordedHit(r, part, midi, time, length, velocity, bus) {
@@ -250,13 +261,13 @@ function recordedHit(r, part, midi, time, length, velocity, bus) {
     const level = clip.gain * velocity * (clip.mic === "oh" ? 0.35 : clips.length > 1 ? 0.72 : 1);
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(level, start + 0.004);
-    if (clip.loop_end > clip.loop_start) {
+    if (!drum && clip.loop_end > clip.loop_start) {
       node.loop = true;
       node.loopStart = clip.loop_start;
       node.loopEnd = clip.loop_end;
     }
     node.start(start);
-    if (!drum && clip.stroke !== "short") {
+    if ((!drum && clip.stroke !== "short") || clip.id !== undefined) {
       const release = Math.max(start + 0.045, time + length);
       envelope.gain.setTargetAtTime(0, release, 0.045);
       node.stop(release + 0.28);
@@ -285,7 +296,7 @@ $("soundfont-file").addEventListener("change", async (event) => {
     }
     ({ fonts: fontChoices } = await soundIPC("import_finish", { upload }, true));
     upload = null;
-    if (song) side();
+    refreshSoundControls();
     stat("SoundFont added to the Sound menu.");
   } catch (error) {
     if (upload) void soundIPC("import_cancel", { upload }).catch(() => {});

@@ -27,7 +27,7 @@ type soundFile struct {
 	URL    string `json:"url,omitempty"`
 	Bytes  int64  `json:"bytes,omitempty"`
 	Hash   string `json:"sha256"`
-	Root   int    `json:"root,omitempty"`
+	Root   *int   `json:"root,omitempty"`
 	Layer  int    `json:"layer,omitempty"`
 	Stroke string `json:"stroke,omitempty"`
 	Take   int    `json:"take,omitempty"`
@@ -102,7 +102,14 @@ func openSoundStore() (*soundStore, error) {
 		}
 	}
 	for _, patch := range catalog {
+		var pitched bool
 		for _, file := range patch.Files {
+			pitched = pitched || file.Root != nil
+		}
+		for _, file := range patch.Files {
+			if pitched && (file.Root == nil || *file.Root < 0 || *file.Root > 127) {
+				return nil, fmt.Errorf("%s has a sample without a valid root pitch", patch.Label)
+			}
 			address, err := url.Parse(file.URL)
 			if err != nil || !soundSourceAllowed(address) {
 				return nil, errors.New("the sound catalog contains an unsupported address")
