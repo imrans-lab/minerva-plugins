@@ -15,12 +15,17 @@ function instrumentId(name) {
   return id;
 }
 
+function matchingParts(current, name) {
+  const byId = current.parts.find((part) => part.id === name);
+  return byId ? [byId] : current.parts.filter((part) => part.name.toLowerCase() === String(name).toLowerCase());
+}
+
 function findPart(current, name) {
-  const query = typeof name === "string" ? name.toLowerCase() : "";
-  const matches = current.parts.filter((part) => part.name.toLowerCase() === query);
-  const part = current.parts.find((entry) => entry.id === name) ?? (matches.length === 1 && matches[0]);
-  if (!part) toolError(matches.length ? "More than one part has that name. Use the ID from context." : "Unknown part: " + (name ?? ""));
-  return part;
+  const matches = matchingParts(current, name);
+  if (matches.length !== 1) {
+    toolError(matches.length ? "More than one part has that name. Use the ID from context." : "Unknown part: " + (name ?? ""));
+  }
+  return matches[0];
 }
 
 function integer(value, label, min, max) {
@@ -50,7 +55,7 @@ function encodeBar(part, current, bar) {
   const cells = Array.from({ length: current.spb }, () => []);
   for (const [step, midi, length, velocity, , string] of notesIn(part, current, bar, bar)) {
     cells[step % current.spb].push(isD(part) ? `x@${velocity}` :
-      `${noteName(midi)}/${length}@${velocity}${string == null ? "" : "~" + (string + 1)}`);
+      `${noteName(midi)}/${length}@${velocity}${playableString(part, midi, string) ? "~" + (string + 1) : ""}`);
   }
   return cells.map((cell) => cell.join(",") || "-").join(" ");
 }
@@ -88,8 +93,7 @@ function decodeBar(part, current, bar, text) {
       const note = [step, midi, length, velocity, 2];
       if (value[6]) {
         const index = +value[6] - 1;
-        const open = I(part).fr?.[index];
-        if (open === undefined || midi < open || midi - open > 22) {
+        if (!playableString(part, midi, index)) {
           toolError(`Bar ${bar}: ${token} cannot be played on that string.`, { bar });
         }
         note.push(index);
@@ -134,13 +138,13 @@ function contextFor(current, revision) {
   const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
   return {
     song: $("song-title").textContent, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
-    bars: current.bars, playhead: barOf(playing ? pos : at, current), playing, selection, loop,
+    bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing, selection, loop,
     here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
     parts: current.parts.map((part) => describePart(part, current)),
   };
 }
 
-function readBars(part, current, first, last, limit = 48000) {
+function readBars(part, current, first, last, limit = 49000, allowEmpty = false) {
   const result = [];
   const encoder = new TextEncoder();
   let bytes = 0;
@@ -148,7 +152,7 @@ function readBars(part, current, first, last, limit = 48000) {
     const row = { bar, notes: encodeBar(part, current, bar) };
     bytes += encoder.encode(J(row)).length + 1;
     if (bytes > limit) {
-      if (!result.length) toolError(`Bar ${bar} exceeds the reply size limit.`, { bar });
+      if (!result.length && !allowEmpty) toolError(`Bar ${bar} exceeds the reply size limit.`, { bar });
       return { rows: result, next_bar: bar };
     }
     result.push(row);
@@ -262,16 +266,29 @@ function applyToolChange(current, change, here) {
 
 function conflictReply(snapshot, changes, here) {
   const current = parseSong(snapshot.text), notes = [];
+  const encoder = new TextEncoder();
+  let budget = 49000;
+  const reported = new Set();
   for (const [index, change] of changes.entries()) {
-    if (!change.part) continue;
-    const part = current.parts.find((p) => p.name === change.part || p.id === change.part);
-    const first = change.destination_bar ?? change.from_bar ?? here?.[0];
-    const sourceSpan = (change.to_bar ?? change.from_bar ?? here?.[1]) - (change.from_bar ?? here?.[0]) + 1;
-    const last = change.destination_bar != null ?
-      first + sourceSpan * (change.times ?? 1) - 1 : (change.to_bar ?? (change.from_bar == null ? here?.[1] : first));
-    if (part && Number.isInteger(first) && first >= 1 && first <= current.bars && Number.isInteger(last) && last >= first) {
-      notes.push({ part: part.name, change: index + 1,
-        ...readBars(part, current, first, Math.min(last, current.bars), 45000 / changes.length) });
+    const matches = matchingParts(current, change.part);
+    if (matches.length !== 1 || change.action === "set_sound") continue;
+    const part = matches[0];
+    const first = change.from_bar ?? here?.[0];
+    const last = change.to_bar ?? (change.from_bar == null ? here?.[1] : first);
+    const spans = change.action === "swap_instrument" ? [[1, current.bars]] : [[first, last]];
+    if (change.destination_bar != null) {
+      spans.push([change.destination_bar, change.destination_bar + (last - first + 1) * (change.times ?? 1) - 1]);
+    }
+    for (const [start, stop] of spans) {
+      if (!Number.isInteger(start) || start < 1 || start > current.bars || !Number.isInteger(stop) || stop < start) continue;
+      const end = Math.min(stop, current.bars);
+      const key = J([part.id, start, end]);
+      if (reported.has(key)) continue;
+      reported.add(key);
+      const rows = readBars(part, current, start, end, Math.max(0, budget - changes.length * 300), true);
+      const entry = { part: part.name, change: index + 1, from_bar: start, to_bar: end, ...rows };
+      notes.push(entry);
+      budget -= encoder.encode(J(entry)).length + 1;
     }
   }
   return { ok: false, error: "stale_revision", revision: snapshot.version, notes };
@@ -314,8 +331,7 @@ async function editSong({ revision, changes }) {
   acceptSnapshot({ ...snapshot, text, version: saved.version });
   renderSnapshot();
   draw();
-  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change),
-    clipping: { truncated_notes: 0, playback: "Use Check to measure the mix." } };
+  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change) };
 }
 
 function registerMusicTool(name, handler) {

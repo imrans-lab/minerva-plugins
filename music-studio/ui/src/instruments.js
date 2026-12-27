@@ -424,6 +424,11 @@ function pname(part, midi) {
   const name = spell(midi);
   return "CDEFGAB"[name.l] + (name.a ? accidentalGlyph(name.a) : "") + name.octave;
 }
+function playableString(part, midi, string) {
+  const open = I(part).fr?.[string];
+  return open !== undefined && midi >= open && midi - open <= 22;
+}
+
 /* which string plays each note of a chord: the one the player chose, else the lowest fret */
 function strs(p, ns) {
   const F = I(p).fr,
@@ -432,10 +437,8 @@ function strs(p, ns) {
   for (const n of ns.slice().sort((a, b) => b[1] - a[1])) {
     let b = -1;
     if (
-      n[5] != null &&
-      !used.has(n[5]) &&
-      n[1] >= F[n[5]] &&
-      n[1] - F[n[5]] <= 22
+      playableString(p, n[1], n[5]) &&
+      !used.has(n[5])
     )
       b = n[5];
     else

@@ -104,8 +104,12 @@ function swapInstrument(part, id, stepsPerBar, author = 1) {
     const range = [noteName(next.lo), noteName(next.hi)];
     return { bar, range, message: `Bar ${bar}: ${noteName(outside[1])} is outside ${next.n}'s range (${range.join("–")}).` };
   }
+  const prior = part.k;
   part.inst = id;
   part.k = defK(id);
+  for (const key of ["vol", "pan", "room", "echo", "duck"]) {
+    if (Number.isFinite(prior[key])) part.k[key] = prior[key];
+  }
   delete part.view;
   for (const note of part.notes) assignPitch(note, next.drum ? next.m : note[1], author);
   return null;
