@@ -9,21 +9,35 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
+// Godot writes whole numbers as JSON floats when it forwards panel requests.
+type soundInteger int64
+
+func (value *soundInteger) UnmarshalJSON(data []byte) error {
+	n, err := strconv.ParseFloat(string(data), 64)
+	if err != nil || math.Trunc(n) != n || n < -maxFontBytes || n > maxFontBytes {
+		return errors.New("invalid whole number")
+	}
+	*value = soundInteger(n)
+	return nil
+}
+
 type soundRequest struct {
-	Instrument string `json:"instrument"`
-	Preset     string `json:"preset"`
-	Hash       string `json:"sha256"`
-	Offset     int64  `json:"offset"`
-	Zone       int    `json:"zone"`
-	Upload     string `json:"upload"`
-	Size       int64  `json:"size"`
-	Data       []byte `json:"data"`
+	Instrument string       `json:"instrument"`
+	Preset     string       `json:"preset"`
+	Hash       string       `json:"sha256"`
+	Offset     soundInteger `json:"offset"`
+	Zone       soundInteger `json:"zone"`
+	Upload     string       `json:"upload"`
+	Size       soundInteger `json:"size"`
+	Data       []byte       `json:"data"`
 }
 
 type fontUpload struct {
@@ -110,7 +124,7 @@ func (s *soundStore) beginUpload(size int64) (any, error) {
 
 func (s *soundStore) writeUpload(q soundRequest) (any, error) {
 	upload := s.uploads[q.Upload]
-	if upload == nil || q.Offset != upload.written || len(q.Data) > audioChunkBytes ||
+	if upload == nil || int64(q.Offset) != upload.written || len(q.Data) > audioChunkBytes ||
 		len(q.Data) == 0 || int64(len(q.Data)) > upload.size-upload.written {
 		return nil, errors.New("invalid SoundFont upload chunk")
 	}
@@ -211,14 +225,14 @@ func (s *soundStore) playData(name string, q soundRequest, patch soundPatch) (an
 	if name == "music_studio_sound_assets" {
 		return map[string]any{"zones": zones}, nil
 	}
-	if q.Zone < 0 || q.Zone >= len(zones) {
+	if q.Zone < 0 || int(q.Zone) >= len(zones) {
 		return nil, errors.New("invalid sample for this SoundFont program")
 	}
 	data, err := font.pcm(zones[q.Zone])
 	if err != nil {
 		return nil, errors.New("could not decode the SoundFont sample")
 	}
-	return readAudioChunk(bytes.NewReader(data), int64(len(data)), q.Offset)
+	return readAudioChunk(bytes.NewReader(data), int64(len(data)), int64(q.Offset))
 }
 
 func (s *soundStore) soundCall(name string, q soundRequest) (any, error) {
@@ -230,11 +244,11 @@ func (s *soundStore) soundCall(name string, q soundRequest) (any, error) {
 		}
 		return map[string]any{"instruments": status}, nil
 	case "music_studio_sound_chunk":
-		return s.sample(q.Hash, q.Offset)
+		return s.sample(q.Hash, int64(q.Offset))
 	case "music_studio_sound_fonts":
 		return s.listFonts(), nil
 	case "music_studio_sound_import_begin":
-		return s.beginUpload(q.Size)
+		return s.beginUpload(int64(q.Size))
 	case "music_studio_sound_import_write":
 		return s.writeUpload(q)
 	case "music_studio_sound_import_finish":

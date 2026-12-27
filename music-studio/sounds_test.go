@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -75,8 +76,23 @@ func TestGettingSound(t *testing.T) {
 	if state := restarted.status("kick", patch); !state.Ready || state.Bytes != 0 {
 		t.Fatalf("restarted plugin could not find the verified sound without the server: %+v", state)
 	}
-	result, err := restarted.sample(file.Hash, 0)
-	if err != nil || !bytes.Equal(result.(map[string]any)["data"].([]byte), wav) || requests.Load() != 2 {
-		t.Fatalf("the restarted plugin could not supply the exact WAV for offline playback: %v", err)
+	request := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"music_studio_sound_chunk","arguments":{"sha256":"` + file.Hash + `","offset":0.0}}}` + "\n"
+	var output bytes.Buffer
+	if err := serve(bytes.NewBufferString(request), &output, restarted); err != nil {
+		t.Fatal(err)
+	}
+	var message struct {
+		Result struct {
+			Content []struct{ Text string }
+			IsError bool
+		}
+	}
+	if err := json.Unmarshal(output.Bytes(), &message); err != nil || message.Result.IsError || len(message.Result.Content) != 1 {
+		t.Fatalf("the restarted plugin could not serve the panel request: %s", output.Bytes())
+	}
+	var chunk struct{ Data []byte }
+	if err := json.Unmarshal([]byte(message.Result.Content[0].Text), &chunk); err != nil ||
+		!bytes.Equal(chunk.Data, wav) || requests.Load() != 2 {
+		t.Fatalf("the restarted plugin did not supply the exact WAV for offline playback: %v", err)
 	}
 }
