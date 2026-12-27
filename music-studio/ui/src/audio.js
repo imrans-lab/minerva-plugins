@@ -32,7 +32,14 @@ function makeRig(c) {
   lv.gain.value = 0.6;
   m.connect(k);
   k.connect(lv);
-  lv.connect(c.destination);
+  const ceiling = c.createWaveShaper();
+  ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+    const value = (i - 2048) / 2048;
+    const magnitude = Math.abs(value);
+    return Math.sign(value) * (magnitude <= 0.9 ? magnitude : 0.9 + (magnitude - 0.9) * 0.8);
+  });
+  lv.connect(ceiling);
+  ceiling.connect(c.destination);
   const dl = c.createDelay(1),
     fb = c.createGain(),
     dg = c.createBiquadFilter();
@@ -187,16 +194,19 @@ function hit(r, p, m, t, len, vel) {
     s.start(at, Math.random() * 0.5);
     s.stop(at + d + 0.02);
   };
+  const n = p.inst;
+  if (n === "kick") {
+    for (const q of parts()) {
+      if (q.k.duck) {
+        const d = chan(r, q).du.gain;
+        d.setValueAtTime(1 - q.k.duck / 100, t);
+        d.linearRampToValueAtTime(1, t + 0.21);
+      }
+    }
+  }
+  if (recordedHit(r, p, m, t, len, v, b)) return;
   if (D) {
-    const n = p.inst;
-    if (n == "kick")
-      for (const q of parts())
-        if (q.k.duck) {
-          const d = chan(r, q).du.gain;
-          d.setValueAtTime(1 - q.k.duck / 100, t);
-          d.linearRampToValueAtTime(1, t + 0.21);
-        }
-    if (n == "kick" && k.snd == "live") {
+    if (n === "kick" && k.snd !== "techno") {
       const g = G();
       g.gain.setValueAtTime(0.95 * v, t);
       g.gain.setTargetAtTime(0, t + 0.03, 0.06 * L);
@@ -204,7 +214,7 @@ function hit(r, p, m, t, len, vel) {
       o.frequency.exponentialRampToValueAtTime(58 * pf, t + 0.05);
       N("bandpass", 2600 + 1800 * br, 1, 0.5 * v, 0.02);
       N("lowpass", 420, 0.7, 0.35 * v, 0.06);
-    } else if (n == "snare" && k.snd == "live") {
+    } else if (n === "snare" && k.snd !== "techno") {
       for (const [f, a, d] of [
         [196, 0.42, 0.13],
         [331, 0.24, 0.08],
@@ -377,12 +387,27 @@ async function sound() {
   tune(rig);
 }
 async function play() {
-  if (!song) return;
+  if (!song || playingStart) return;
   if (playing) {
     stop();
     return;
   }
-  await sound();
+  const currentSong = song;
+  playingStart = true;
+  $("play").textContent = "Preparing…";
+  try {
+    await sound();
+    await prepareBandSounds(ctx);
+    tune(rig);
+  } catch (error) {
+    stat(`Cannot play: ${error.message}`);
+    return;
+  } finally {
+    playingStart = false;
+    $("play").textContent = "Play";
+  }
+  if (currentSong !== song) return;
+  if (song) side();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
   playing = true;
   away = false;
@@ -648,6 +673,8 @@ $("tl").addEventListener("pointercancel", () => {
 async function blip(p, m) {
   if (playing || !p) return;
   await sound();
+  await loadRecordedBank(ctx, p);
+  if (playing || playingStart) return;
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.005);
   hit(rig, p, m ?? I(p).hear, ctx.currentTime + 0.03, isD(p) ? 0.2 : 0.45, 90);
 }

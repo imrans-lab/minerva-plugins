@@ -441,6 +441,7 @@ async function boot() {
     });
     acceptSnapshot(await window.minerva.document.snapshot());
     renderSnapshot();
+    void refreshRecordedCatalog();
   } catch (error) {
     stat(`Song unavailable: ${error.message}`);
   }

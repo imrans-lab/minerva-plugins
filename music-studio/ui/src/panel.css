@@ -321,3 +321,16 @@ text {
 #score svg :is(.bg, .hd, .sk) {
   pointer-events: auto;
 }
+
+.sound-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.sound-status [role="status"] {
+  flex-basis: 100%;
+}

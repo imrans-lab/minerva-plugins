@@ -14,7 +14,21 @@
       { "type": "go_build", "package": "./", "output": "music-studio-plugin" }
     ]
   },
+  "permissions": { "network": { "mode": "unrestricted" } },
   "ui": {
+    "ipc_messages": [
+      "music_studio_sound_catalog",
+      "music_studio_sound_status",
+      "music_studio_sound_get",
+      "music_studio_sound_assets",
+      "music_studio_sound_chunk",
+      "music_studio_sound_font_chunk",
+      "music_studio_sound_fonts",
+      "music_studio_sound_import_begin",
+      "music_studio_sound_import_write",
+      "music_studio_sound_import_finish",
+      "music_studio_sound_import_cancel"
+    ],
     "panels": [
       {
         "name": "Music Studio",

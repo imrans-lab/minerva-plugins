@@ -13,6 +13,7 @@ const maxRequestBytes = 8 << 20
 type request struct {
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
 }
 
 type rpcError struct {
@@ -27,7 +28,7 @@ type response struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-func reply(call request) response {
+func reply(sounds *soundStore, call request) response {
 	message := response{JSONRPC: "2.0", ID: call.ID}
 	switch call.Method {
 	case "initialize":
@@ -40,6 +41,27 @@ func reply(call request) response {
 		message.Result = struct {
 			Tools []struct{} `json:"tools"`
 		}{Tools: []struct{}{}}
+	case "tools/call":
+		var input struct {
+			Name      string       `json:"name"`
+			Arguments soundRequest `json:"arguments"`
+		}
+		if err := json.Unmarshal(call.Params, &input); err != nil {
+			message.Error = &rpcError{-32602, "Invalid sound request"}
+			break
+		}
+		result, err := sounds.soundCall(input.Name, input.Arguments)
+		if err != nil {
+			result = map[string]any{"success": false, "error": err.Error()}
+		}
+		text, marshalErr := json.Marshal(result)
+		if marshalErr != nil {
+			message.Error = &rpcError{-32603, "Could not encode sound response"}
+			break
+		}
+		message.Result = map[string]any{"content": []map[string]string{
+			{"type": "text", "text": string(text)},
+		}, "isError": err != nil}
 	default:
 		message.Error = &rpcError{-32601, "Method not found"}
 	}
@@ -47,8 +69,7 @@ func reply(call request) response {
 }
 
 // The host owns this stdio process and closes its pipes to shut it down.
-// There is no per-request I/O beyond framing on those pipes.
-func serve(input io.Reader, output io.Writer) error {
+func serve(input io.Reader, output io.Writer, sounds *soundStore) error {
 	scanner := bufio.NewScanner(input)
 	// Allow the complete Minerva bulk message plus its line delimiter.
 	scanner.Buffer(make([]byte, 64<<10), maxRequestBytes+2)
@@ -64,7 +85,7 @@ func serve(input io.Reader, output io.Writer) error {
 		if len(call.ID) == 0 {
 			continue
 		}
-		if err := encoder.Encode(reply(call)); err != nil {
+		if err := encoder.Encode(reply(sounds, call)); err != nil {
 			return fmt.Errorf("write reply: %w", err)
 		}
 	}
@@ -72,7 +93,12 @@ func serve(input io.Reader, output io.Writer) error {
 }
 
 func main() {
-	if err := serve(os.Stdin, os.Stdout); err != nil {
+	sounds, err := openSoundStore()
+	if err == nil {
+		err = serve(os.Stdin, os.Stdout, sounds)
+		sounds.close()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

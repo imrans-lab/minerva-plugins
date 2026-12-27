@@ -10,7 +10,9 @@
   </head>
   <body>
     <div id="top">
-      <span id="song-title">Music Studio</span
+      <span id="song-title">Music Studio</span>
+      <button type="button" id="own-sounds">Open my own sounds</button>
+      <input id="soundfont-file" type="file" accept=".sf2" hidden />
       ><label
         >Tempo
         <input
@@ -122,6 +124,7 @@
     <div id="pick"><div></div></div>
     <script>
       /* @include instruments.js */
+      /* @include sounds.js */
       /* @include audio.js */
       /* @include score.js */
       /* @include editor.js */

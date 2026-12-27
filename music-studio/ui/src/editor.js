@@ -691,7 +691,8 @@ function side() {
     dis = p.lock || peek != null ? "disabled" : "";
   $("side").innerHTML =
     `<input id="nm" aria-label="Name" value="${esc(p.name)}" maxlength="24" style="font-weight:600" ${dis}><div class="row" style="margin-top:8px"><button data-a="hear">Hear</button><button data-a="mute" class="${p.mute ? "on" : ""}">Mute</button><button data-a="solo" class="${p.solo ? "on" : ""}">Solo</button><button data-a="lock" class="${p.lock ? "on" : ""}">${p.lock ? "Locked" : "Lock"}</button></div>
- <label>Sound<select id="snd" ${dis}><optgroup label="Sounds">${T.snd.map((s) => `<option value="${s[0]}" ${p.k.snd == s[0] ? "selected" : ""}>${s[1]}</option>`).join("")}</optgroup></select></label>
+ <label>Sound<select id="snd" ${dis}>${soundOptions(p)}</select></label>
+ ${soundControls(p)}
  ${p.k.wires != null ? `<label style="display:flex;gap:7px;align-items:center;color:var(--tx)"><input type="checkbox" id="wires" ${p.k.wires ? "checked" : ""} ${dis}> Snare wires on</label>` : ""}
  ${T.fr ? `<label>Written as</label><div class="row" style="margin-top:3px"><button data-a="notes" class="${tabOn(p) ? "" : "on"}">Notes</button><button data-a="tab" class="${tabOn(p) ? "on" : ""}">Tab</button></div>` : ""}
  <div class="kn">${KN.filter((k) => k[0] == "retro" || p.k[k[0]] != null)
@@ -706,6 +707,11 @@ const me = () => song.parts.find((p) => p.id == cs);
 $("side").addEventListener("click", (e) => {
   const a = e.target.dataset.a;
   if (!a) return;
+  if (a == "get-sound") {
+    const part = parts().find((p) => p.id === cs);
+    if (part) void getSound(part.inst, e.target);
+    return;
+  }
   if (a == "hear") {
     blip(parts().find((p) => p.id == cs));
     return;
