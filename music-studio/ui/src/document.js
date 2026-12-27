@@ -170,7 +170,7 @@ function reapplyEdit(before, after, current) {
   );
   if (before.bars !== after.bars) {
     result.versions = versionsWithLengths(current.versions, current.bars);
-    if (after.bars < before.bars) trimParts(result.parts, result.bars * result.spb);
+    if (after.bars < before.bars) result.parts = trimParts(result.parts, result.bars * result.spb);
   }
   return result;
 }
@@ -180,19 +180,40 @@ function versionsWithLengths(versions, count) {
 }
 
 function trimParts(parts, end) {
-  for (const part of parts) {
-    part.notes = part.notes.filter((note) => note[0] < end);
-    for (const note of part.notes) note[2] = Math.min(note[2], end - note[0]);
-  }
+  return parts.map((part) => ({
+    ...part,
+    notes: part.notes.filter((note) => note[0] < end).map((note) => {
+      if (note[0] + note[2] <= end) return note;
+      const trimmed = note.slice();
+      trimmed[2] = end - note[0];
+      return trimmed;
+    }),
+  }));
+}
+
+function resizeSong(current, count) {
+  return {
+    ...current,
+    bars: count,
+    versions: versionsWithLengths(current.versions, current.bars),
+    parts: count < current.bars ? trimParts(current.parts, count * current.spb) : current.parts,
+  };
 }
 
 function lockedPartBeyondEnd(parts, end) {
   return parts.find((part) => part.lock && part.notes.some((note) => note[0] + note[2] > end));
 }
 
+function canChangeMeter(current) {
+  return current.versions.length === 0 && current.parts.every((part) => part.notes.length === 0);
+}
+
+function changesDimensions(edit) {
+  return edit.before.bars !== edit.after.bars || edit.before.spb !== edit.after.spb;
+}
+
 function updateSongControls() {
-  $("meter").disabled =
-    !song || peek !== null || song.parts.some((part) => part.notes.length > 0) || song.versions.length > 0;
+  $("meter").disabled = !song || peek !== null || !canChangeMeter(song);
   $("key-signature").disabled = !song || peek !== null;
   $("add-bar").disabled = !song || peek !== null;
   $("remove-bar").disabled = !song || peek !== null || song.bars === 1;
@@ -274,7 +295,7 @@ async function flushEdits() {
     while (pendingEdits.length) {
       const edit = pendingEdits[0];
       // Later length edits may depend on a bar the rejected edit never added.
-      if (!resizeNotice || edit.before.bars === edit.after.bars) {
+      if (!resizeNotice || !changesDimensions(edit)) {
         let notice;
         try {
           notice = await submitEdit(edit);
@@ -297,20 +318,31 @@ async function flushEdits() {
 async function submitEdit(edit) {
   const snapshot = latestSnapshot;
   const current = parseSong(snapshot.text);
-  if (edit.before.bars !== edit.after.bars &&
-      (current.bars !== edit.before.bars || current.spb !== edit.before.spb)) {
-    return "The song length or meter changed. Try the bar edit again.";
+  const dimensionsChanged = current.bars !== edit.before.bars || current.spb !== edit.before.spb;
+  if (changesDimensions(edit) && dimensionsChanged) {
+    return "The song length or meter changed. Try that edit again.";
+  }
+  if (edit.before.spb !== edit.after.spb && !canChangeMeter(current)) {
+    return "The meter can only change before the song has notes or kept versions.";
   }
   if (edit.removingBar) {
     const locked = lockedPartBeyondEnd(current.parts, edit.after.bars * current.spb);
     if (locked) return `Unlock ${locked.name} to remove the last bar.`;
   }
-  const next = same(current, edit.before)
-    ? edit.after
-    : reapplyEdit(edit.before, edit.after, current);
+  let next = edit.after;
+  if (!same(current, edit.before)) {
+    next = edit.removingBar
+      ? resizeSong(current, edit.after.bars)
+      : reapplyEdit(edit.before, edit.after, current);
+  }
   if (same(next, current)) return;
   const text = J(next, null, 2) + "\n";
-  parseSong(text);
+  try {
+    parseSong(text);
+  } catch (error) {
+    if (dimensionsChanged) return "A queued edit did not fit the updated song. Try it again.";
+    throw error;
+  }
   const result = await window.minerva.document.replace(text, snapshot.version);
   acceptSnapshot({ ...snapshot, text, version: result.version });
 }
@@ -379,10 +411,8 @@ function changeBarCount(delta) {
     }
   }
   if (playing) stop();
-  song.versions = versionsWithLengths(song.versions, song.bars);
-  song.bars = count;
+  song = resizeSong(song, count);
   if (delta < 0) {
-    trimParts(song.parts, end);
     sel = bars = multi = null;
     at = Math.min(at, end - 1);
     cur.s = Math.min(cur.s, end - 1);
