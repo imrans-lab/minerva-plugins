@@ -6,6 +6,7 @@ use (
 	./docket
 	./council
 	./multimeter
+	./music-studio
 	./nametag-maker
 	./orchview
 	./oscilloscope

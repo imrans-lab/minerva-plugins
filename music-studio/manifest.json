@@ -1,0 +1,37 @@
+{
+  "id": "music_studio",
+  "name": "Music Studio",
+  "version": "0.1.0",
+  "description": "Write and edit songs in standard notation and tablature.",
+  "host_api_version": "2",
+  "backend": {
+    "transport": "stdio",
+    "entrypoint": "./music-studio-plugin"
+  },
+  "setup": {
+    "requires": [{ "tool": "go", "min": "1.22" }],
+    "steps": [
+      { "type": "go_build", "package": "./", "output": "music-studio-plugin" }
+    ]
+  },
+  "ui": {
+    "panels": [
+      {
+        "name": "Music Studio",
+        "kind": "html",
+        "entry": "ui/MusicStudio.html",
+        "render_mode": "paired_dsl",
+        "file_extensions": [".minsong"],
+        "file_actions": ["open", "create"]
+      }
+    ]
+  },
+  "editor_items": [
+    {
+      "id": "new_music_studio_song",
+      "name": "New Song",
+      "panel": "Music Studio",
+      "default_filename": "untitled.minsong"
+    }
+  ]
+}
