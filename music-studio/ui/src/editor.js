@@ -69,6 +69,48 @@ function toDrum(from, s, to) {
   changed();
   blip(b);
 }
+function assignPitch(note, midi, author = 1) {
+  note[1] = midi;
+  note[4] = author;
+  note.length = 5;
+}
+
+function scaleNotes(notes, direction, author = 1) {
+  if (!notes.length) return;
+  const starts = notes.map(([step]) => step);
+  const first = Math.min(...starts), span = Math.max(1, Math.max(...starts) - first);
+  for (const note of notes) {
+    const progress = (note[0] - first) / span;
+    const scale = direction === "soft" ? 0.8 : direction === "loud" ? 1.25
+      : 0.12 ** (direction === "fout" ? progress : 1 - progress);
+    note[3] = clamp(Math.round(note[3] * scale), 5, 115);
+    note[4] = author;
+  }
+}
+
+function swapInstrument(part, id, stepsPerBar, author = 1) {
+  if (part.inst === id) return null;
+  const next = INST[id];
+  const differentKind = Boolean(next.drum) !== isD(part);
+  if (differentKind && part.notes.length) {
+    return { message: "Clear " + part.name + " before swapping between drums and pitched instruments." };
+  }
+  if (next.drum && new Set(part.notes.map(([step]) => step)).size !== part.notes.length) {
+    return { message: "A drum part can only have one hit in each slot." };
+  }
+  const outside = !next.drum && part.notes.find((note) => note[1] < next.lo || note[1] > next.hi);
+  if (outside) {
+    const bar = Math.floor(outside[0] / stepsPerBar) + 1;
+    const range = [noteName(next.lo), noteName(next.hi)];
+    return { bar, range, message: `Bar ${bar}: ${noteName(outside[1])} is outside ${next.n}'s range (${range.join("–")}).` };
+  }
+  part.inst = id;
+  part.k = defK(id);
+  delete part.view;
+  for (const note of part.notes) assignPitch(note, next.drum ? next.m : note[1], author);
+  return null;
+}
+
 function where() {
   const P = parts(),
     SV = staves();
@@ -156,11 +198,7 @@ function bulk(a, by) {
           ? d2m(spell(n[1]).d + d * { 1: 1, 3: 2, 6: 3 }[x])
           : n[1] + d * x;
       if (m < lo || m > hi) stuck++;
-      else {
-        n[1] = m;
-        n[4] = 1;
-        n.length = 5;
-      }
+      else assignPitch(n, m);
     }
     for (const i of new Set(L.map((q) => q[0]))) {
       const seen = new Set();
@@ -193,25 +231,7 @@ function bulk(a, by) {
       multi = null;
       msg = `Deleted ${N} notes`;
     } else {
-      const S = L.map((q) => q[1][0]),
-        s0 = Math.min(...S),
-        w = Math.max(1, Math.max(...S) - s0);
-      for (const [, n] of L) {
-        const t = (n[0] - s0) / w;
-        n[3] = clamp(
-          Math.round(
-            n[3] *
-              (a == "soft"
-                ? 0.8
-                : a == "loud"
-                  ? 1.25
-                  : 0.12 ** (a == "fout" ? t : 1 - t)),
-          ),
-          5,
-          115,
-        );
-        n[4] = 1;
-      }
+      scaleNotes(L.map(([, note]) => note), a);
       msg =
         { soft: "Softer", loud: "Louder", fin: "Fades in", fout: "Fades out" }[
           a
@@ -612,6 +632,21 @@ function pickPart(id) {
   band();
   side();
 }
+let swapPartId = null;
+function chooseInstrument(part = null) {
+  swapPartId = part?.id ?? null;
+  const f = {};
+  for (const i in INST) if (INST[i].fam) (f[INST[i].fam] ??= []).push(i);
+  $("pick").firstElementChild.innerHTML =
+    `<div style="display:flex;justify-content:space-between;align-items:center"><b>${part ? "Swap instrument" : "Add an instrument"}</b><button data-x>Close</button></div>` +
+    Object.entries(f)
+      .map(
+        ([n, l]) =>
+          `<h3>${n}</h3><div class="g">${l.map((i) => `<button class="card" data-i="${i}">${icon(i)}${esc(INST[i].n)}</button>`).join("")}</div>`,
+      )
+      .join("");
+  $("pick").classList.add("open");
+}
 $("band").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || !song) return;
@@ -620,17 +655,7 @@ $("band").addEventListener("click", (e) => {
       stat('Press "Back to now" first.');
       return;
     }
-    const f = {};
-    for (const i in INST) if (INST[i].fam) (f[INST[i].fam] ??= []).push(i);
-    $("pick").firstElementChild.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:center"><b>Add an instrument</b><button data-x>Close</button></div>' +
-      Object.entries(f)
-        .map(
-          ([n, l]) =>
-            `<h3>${n}</h3><div class="g">${l.map((i) => `<button class="card" data-i="${i}">${icon(i)}${esc(INST[i].n)}</button>`).join("")}</div>`,
-        )
-        .join("");
-    $("pick").classList.add("open");
+    chooseInstrument();
     return;
   }
   cs = b.dataset.c;
@@ -648,7 +673,22 @@ $("pick").addEventListener("click", (e) => {
   }
   if (!b?.dataset.i) return;
   $("pick").classList.remove("open");
-  addPart(newPart(b.dataset.i));
+  if (swapPartId === null) {
+    addPart(newPart(b.dataset.i));
+    return;
+  }
+  const part = song.parts.find(({ id }) => id === swapPartId);
+  if (!part || part.lock || peek !== null) return;
+  const issue = swapInstrument(part, b.dataset.i, BS());
+  if (issue) {
+    stat(issue.message);
+    return;
+  }
+  if (playing) stop();
+  sel = bars = multi = null;
+  show();
+  changed();
+  blip(part);
 });
 function addPart(p) {
   song.parts.push(p);
@@ -701,7 +741,7 @@ function side() {
        `<span title="${k[2]}">${k[1]}</span><input type="range" data-k="${k[0]}" aria-label="${k[1]}" ${k[0] == "pitch" ? 'min="-12" max="12"' : k[0] == "pan" ? 'min="-50" max="50"' : ""} value="${p.k[k[0]] ?? 0}" ${(p.lock && k[0] != "vol" && k[0] != "pan") || peek != null ? "disabled" : ""}><span>${p.k[k[0]] ?? 0}</span>`,
    )
    .join("")}</div>
- <div class="row"><button data-a="dup" ${dis && peek != null ? "disabled" : ""}>Duplicate</button><button data-a="rm" ${dis}>Remove</button></div>`;
+ <div class="row"><button data-a="swap" ${dis}>Swap instrument</button><button data-a="dup" ${dis && peek != null ? "disabled" : ""}>Duplicate</button><button data-a="rm" ${dis}>Remove</button></div>`;
 }
 const me = () => song.parts.find((p) => p.id == cs);
 $("side").addEventListener("click", (e) => {
@@ -726,6 +766,10 @@ $("side").addEventListener("click", (e) => {
     p.view = a;
     side();
     changed();
+    return;
+  }
+  if (a === "swap") {
+    if (!p.lock) chooseInstrument(p);
     return;
   }
   if (a == "dup") {

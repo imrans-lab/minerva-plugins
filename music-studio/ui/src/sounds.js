@@ -31,6 +31,12 @@ function sizeLabel(bytes) {
     Math.round(bytes / 1e3) + " KB";
 }
 
+function availableSound(part, value) {
+  return typeof value === "string" && (I(part).snd.some(([key]) => key === value) ||
+    recordedChoices[part.inst] === value || (value === "synth" && Boolean(soundCatalog[part.inst])) ||
+    fontChoices.some(({ key }) => key === value));
+}
+
 function soundOptions(part) {
   const selected = soundChoice(part);
   const hasRecording = Boolean(soundCatalog[part.inst]);

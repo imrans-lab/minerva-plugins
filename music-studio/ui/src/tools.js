@@ -1,0 +1,353 @@
+/* ---------- Music Studio panel tools ---------- */
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const noteName = (midi) => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+const barOf = (step, current) => Math.floor(step / current.spb) + 1;
+let agentBars = null;
+
+function toolError(message, details = {}) {
+  throw Object.assign(new Error(message), details);
+}
+
+function instrumentId(name) {
+  const query = String(name).trim().toLowerCase();
+  const id = Object.keys(INST).find((key) => key === query || INST[key].n.toLowerCase() === query);
+  if (!id) toolError("Unknown instrument: " + name);
+  return id;
+}
+
+function findPart(current, name) {
+  const query = typeof name === "string" ? name.toLowerCase() : "";
+  const matches = current.parts.filter((part) => part.name.toLowerCase() === query);
+  const part = current.parts.find((entry) => entry.id === name) ?? (matches.length === 1 && matches[0]);
+  if (!part) toolError(matches.length ? "More than one part has that name. Use the ID from context." : "Unknown part: " + (name ?? ""));
+  return part;
+}
+
+function integer(value, label, min, max) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    toolError(`${label} must be an integer from ${min} to ${max}.`);
+  }
+  return value;
+}
+
+function barRange(current, first, last = first) {
+  return [integer(first, "First bar", 1, current.bars), integer(last, "Last bar", first, current.bars)];
+}
+
+function notesIn(part, current, first, last) {
+  return part.notes.filter(([step]) => step >= (first - 1) * current.spb && step < last * current.spb);
+}
+
+function rangeCheck(part, midi, bar) {
+  const [low, high] = rngOf(part);
+  if (midi < low || midi > high) {
+    toolError(`Bar ${bar}: ${midi < 0 || midi > 127 ? "pitch" : noteName(midi)} is out of range for ${part.name}.`,
+      { bar, range: [noteName(low), noteName(high)] });
+  }
+}
+
+function encodeBar(part, current, bar) {
+  const cells = Array.from({ length: current.spb }, () => []);
+  for (const [step, midi, length, velocity, , string] of notesIn(part, current, bar, bar)) {
+    cells[step % current.spb].push(isD(part) ? `x@${velocity}` :
+      `${noteName(midi)}/${length}@${velocity}${string == null ? "" : "~" + (string + 1)}`);
+  }
+  return cells.map((cell) => cell.join(",") || "-").join(" ");
+}
+
+function decodeBar(part, current, bar, text) {
+  if (typeof text !== "string") toolError(`Bar ${bar}: give one text line.`, { bar });
+  const cells = text.trim().split(/\s+/);
+  if (cells.length !== current.spb) {
+    const range = isD(part) ? undefined : rngOf(part).map(noteName);
+    toolError(`Bar ${bar}: expected ${current.spb} slots, got ${cells.length}.`, { bar, range });
+  }
+  const notes = [];
+  for (const [index, cell] of cells.entries()) {
+    if (cell === "-") continue;
+    const step = (bar - 1) * current.spb + index;
+    const pitches = new Set();
+    for (const token of cell.split(",")) {
+      if (isD(part)) {
+        const hit = /^x(?:@(\d+(?:\.\d+)?))?$/.exec(token);
+        if (!hit || pitches.size || +(hit[1] ?? 88) > 127) toolError(`Bar ${bar}: invalid drum hit ${token}.`, { bar });
+        notes.push([step, I(part).m, 1, +(hit[1] ?? 88), 2]);
+        pitches.add(I(part).m);
+        continue;
+      }
+      const value = /^([A-G])([#b]?)(-?\d)\/(\d+)(?:@(\d+(?:\.\d+)?))?(?:~([1-6]))?$/.exec(token);
+      if (!value) toolError(`Bar ${bar}: invalid note ${token}.`, { bar });
+      const midi = (+value[3] + 1) * 12 + LP["CDEFGAB".indexOf(value[1])] +
+        (value[2] === "#" ? 1 : value[2] === "b" ? -1 : 0);
+      const length = +value[4], velocity = +(value[5] ?? 88);
+      rangeCheck(part, midi, bar);
+      if (pitches.has(midi) || !length || step + length > current.bars * current.spb || velocity > 127) {
+        toolError(`Bar ${bar}: duplicate pitch, invalid length or invalid velocity in ${token}.`, { bar });
+      }
+      pitches.add(midi);
+      const note = [step, midi, length, velocity, 2];
+      if (value[6]) {
+        const index = +value[6] - 1;
+        const open = I(part).fr?.[index];
+        if (open === undefined || midi < open || midi - open > 22) {
+          toolError(`Bar ${bar}: ${token} cannot be played on that string.`, { bar });
+        }
+        note.push(index);
+      }
+      notes.push(note);
+    }
+  }
+  return notes;
+}
+
+function playingBars(part, current) {
+  const active = [...new Set(part.notes.map(([step]) => barOf(step, current)))].sort((a, b) => a - b);
+  const spans = [];
+  for (const bar of active) {
+    if (spans.at(-1)?.[1] === bar - 1) spans.at(-1)[1] = bar;
+    else spans.push([bar, bar]);
+  }
+  return spans;
+}
+
+function describePart(part, current) {
+  const [low, high] = rngOf(part);
+  return {
+    name: part.name, id: part.id, instrument: part.inst, locked: Boolean(part.lock),
+    range: isD(part) ? null : [noteName(low), noteName(high)], bars: playingBars(part, current),
+  };
+}
+
+function selectionRange(current) {
+  if (peek !== null) return null;
+  if (bars) return { bars: [bars.b0 + 1, bars.b1 + 1],
+    parts: staves().slice(bars.a, bars.b + 1).flatMap((staff) => staff.ix.map((i) => current.parts[i].name)) };
+  const selected = multi ? picked() : sel && current.parts[sel.p] ? [[sel.p, [sel.s]]] : [];
+  if (!selected.length) return null;
+  const numbers = selected.map(([, note]) => barOf(note[0], current));
+  return { bars: [Math.min(...numbers), Math.max(...numbers)],
+    parts: [...new Set(selected.map(([index]) => current.parts[index].name))] };
+}
+
+function contextFor(current, revision) {
+  const selection = selectionRange(current);
+  const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
+  return {
+    song: $("song-title").textContent, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
+    bars: current.bars, playhead: barOf(playing ? pos : at, current), playing, selection, loop,
+    here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
+    parts: current.parts.map((part) => describePart(part, current)),
+  };
+}
+
+function readBars(part, current, first, last, limit = 48000) {
+  const result = [];
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  for (let bar = first; bar <= last; bar++) {
+    const row = { bar, notes: encodeBar(part, current, bar) };
+    bytes += encoder.encode(J(row)).length + 1;
+    if (bytes > limit) {
+      if (!result.length) toolError(`Bar ${bar} exceeds the reply size limit.`, { bar });
+      return { rows: result, next_bar: bar };
+    }
+    result.push(row);
+  }
+  return { rows: result };
+}
+
+function replaceBars(part, current, first, last, notes) {
+  const removed = new Set(notesIn(part, current, first, last));
+  part.notes = part.notes.filter((note) => !removed.has(note)).concat(notes);
+  part.notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+function copyBars(part, current, source, last, destination, repeat) {
+  barRange(current, source, last);
+  const span = last - source + 1;
+  const end = destination + span * repeat - 1;
+  barRange(current, destination, end);
+  const original = notesIn(part, current, source, last);
+  const notes = [];
+  for (let index = 0; index < repeat; index++) {
+    const offset = (destination - source + index * span) * current.spb;
+    for (const note of original) {
+      const copy = note.slice();
+      copy[0] += offset;
+      copy[4] = 2;
+      const bar = barOf(copy[0], current);
+      rangeCheck(part, copy[1], bar);
+      if (copy[0] + copy[2] > current.bars * current.spb) {
+        toolError(`Bar ${bar}: the copied note extends beyond the song.`, { bar });
+      }
+      notes.push(copy);
+    }
+  }
+  replaceBars(part, current, destination, end, notes);
+  return [destination, end];
+}
+
+function applyToolChange(current, change, here) {
+  const { action } = change;
+  if (action === "create_song") {
+    if (current.parts.length || current.versions.length) toolError("Open a New Song tab before creating a song.");
+    current.bars = integer(change.bars, "Bars", 1, 2000);
+    if (!["3/4", "4/4"].includes(change.meter)) toolError("Meter must be 3/4 or 4/4.");
+    current.spb = change.meter === "3/4" ? 12 : 16;
+    current.bpm = integer(change.tempo ?? 120, "Tempo", 60, 200);
+    current.fifths = integer(change.fifths ?? 0, "Key signature fifths", -7, 7);
+    return { action, bars: [1, current.bars] };
+  }
+  if (action === "add_instrument") {
+    const part = newPart(instrumentId(change.instrument ?? ""), current.parts);
+    if (change.name != null) {
+      const name = change.name.trim();
+      if (!name || name.length > 24 || current.parts.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
+        toolError("Part name must be unique and contain 1–24 characters.");
+      }
+      part.name = name;
+    }
+    current.parts.push(part);
+    return { action, part: part.name, id: part.id };
+  }
+  const part = findPart(current, change.part);
+  if (part.lock) toolError(part.name + " is locked. Unlock it in the editor.");
+  if (action === "swap_instrument") {
+    const issue = swapInstrument(part, instrumentId(change.instrument ?? ""), current.spb, 2);
+    if (issue) toolError(issue.message, issue);
+    return { action, part: part.name, id: part.id, bars: [1, current.bars] };
+  }
+  if (action === "set_sound") {
+    const { control, value } = change;
+    if (control === "snd") {
+      if (!availableSound(part, value)) toolError("Choose a sound available for " + part.name + ".");
+    } else {
+      if (!KN.some(([key]) => key === control && (key === "retro" || Object.hasOwn(part.k, key)))) {
+        toolError("Unknown sound control for " + part.name + ": " + control);
+      }
+      const limits = control === "pitch" ? [-12, 12] : control === "pan" ? [-50, 50] : [0, 100];
+      integer(value, control, ...limits);
+    }
+    part.k[control] = value;
+    return { action, part: part.name, id: part.id };
+  }
+  const first = change.from_bar ?? here?.[0], last = change.to_bar ?? (change.from_bar == null ? here?.[1] : first);
+  barRange(current, first, last);
+  const result = { action, part: part.name, id: part.id, bars: [first, last] };
+  if (action === "write_bars") {
+    if (!Array.isArray(change.rows) || change.rows.length !== last - first + 1) {
+      toolError("Give one line of notes for every bar in the range.", { bar: first });
+    }
+    const parsed = change.rows.flatMap((text, offset) => decodeBar(part, current, first + offset, text));
+    replaceBars(part, current, first, last, parsed);
+  } else if (action === "clear") {
+    replaceBars(part, current, first, last, []);
+  } else if (action === "copy_bars" || action === "repeat_bars") {
+    const repeat = action === "copy_bars" ? 1 : integer(change.times, "Repetitions", 1, current.bars);
+    result.bars = copyBars(part, current, first, last, change.destination_bar, repeat);
+  } else if (action === "transpose") {
+    if (isD(part)) toolError("Use the Tuning control to change a drum's pitch.");
+    const interval = integer(change.semitones, "Semitones", -48, 48);
+    for (const note of notesIn(part, current, first, last)) {
+      const midi = note[1] + interval;
+      rangeCheck(part, midi, barOf(note[0], current));
+      assignPitch(note, midi, 2);
+    }
+  } else if (action === "fade") {
+    if (!["in", "out"].includes(change.direction)) toolError("Fade direction must be in or out.");
+    scaleNotes(notesIn(part, current, first, last), change.direction === "in" ? "fin" : "fout", 2);
+  } else toolError("Unknown edit action: " + action);
+  return result;
+}
+
+function conflictReply(snapshot, changes, here) {
+  const current = parseSong(snapshot.text), notes = [];
+  for (const [index, change] of changes.entries()) {
+    if (!change.part) continue;
+    const part = current.parts.find((p) => p.name === change.part || p.id === change.part);
+    const first = change.destination_bar ?? change.from_bar ?? here?.[0];
+    const sourceSpan = (change.to_bar ?? change.from_bar ?? here?.[1]) - (change.from_bar ?? here?.[0]) + 1;
+    const last = change.destination_bar != null ?
+      first + sourceSpan * (change.times ?? 1) - 1 : (change.to_bar ?? (change.from_bar == null ? here?.[1] : first));
+    if (part && Number.isInteger(first) && first >= 1 && first <= current.bars && Number.isInteger(last) && last >= first) {
+      notes.push({ part: part.name, change: index + 1,
+        ...readBars(part, current, first, Math.min(last, current.bars), 45000 / changes.length) });
+    }
+  }
+  return { ok: false, error: "stale_revision", revision: snapshot.version, notes };
+}
+
+async function editSong({ revision, changes }) {
+  await writePending();
+  if (pendingEdits.length || drag || knobEditing || peek !== null) toolError("Finish the current edit and return to the latest song.");
+  const snapshot = await window.minerva.document.snapshot();
+  const current = parseSong(snapshot.text);
+  acceptSnapshot(snapshot);
+  renderSnapshot();
+  if (drag || knobEditing || pendingEdits.length) toolError("Finish the current edit before applying changes.");
+  const here = contextFor(current, snapshot.version).here;
+  if (revision !== snapshot.version) return conflictReply(snapshot, changes, here);
+  const next = cp(current), applied = [];
+  for (const [index, change] of changes.entries()) {
+    try {
+      applied.push(applyToolChange(next, change, here));
+    } catch (error) {
+      return { ok: false, error: "invalid_edit", message: error.message, change: index + 1,
+        ...(error.bar != null ? { bar: error.bar } : {}), ...(error.range ? { range: error.range } : {}) };
+    }
+  }
+  if (same(current, next)) return { ok: true, revision, changes: [] };
+  const text = J(next, null, 2) + "\n";
+  parseSong(text);
+  let saved;
+  try {
+    saved = await window.minerva.document.replace(text, snapshot.version);
+  } catch (error) {
+    if (error.code !== "version_conflict") throw error;
+    return conflictReply(await window.minerva.document.snapshot(), changes, here);
+  }
+  agentBars = { revision: saved.version, applied };
+  if (current.spb !== next.spb) {
+    lp = null;
+    lpOn = false;
+  }
+  acceptSnapshot({ ...snapshot, text, version: saved.version });
+  renderSnapshot();
+  draw();
+  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change),
+    clipping: { truncated_notes: 0, playback: "Use Check to measure the mix." } };
+}
+
+function registerMusicTool(name, handler) {
+  window.minerva.registerPanelTool("minerva_music_studio_" + name, async (args) => {
+    try {
+      return await handler(args);
+    } catch (error) {
+      return { ok: false, error: "music_studio", message: error.message, range: error.range, bar: error.bar };
+    }
+  });
+}
+
+if (typeof window.minerva?.registerPanelTool === "function") {
+  registerMusicTool("context", async () => {
+    await writePending();
+    const snapshot = await window.minerva.document.snapshot();
+    acceptSnapshot(snapshot);
+    renderSnapshot();
+    return contextFor(parseSong(snapshot.text), snapshot.version);
+  });
+  registerMusicTool("read", async ({ part, from_bar, to_bar }) => {
+    await writePending();
+    const snapshot = await window.minerva.document.snapshot();
+    acceptSnapshot(snapshot);
+    renderSnapshot();
+    const current = parseSong(snapshot.text), context = contextFor(current, snapshot.version);
+    if (!part) return context;
+    const first = from_bar ?? context.here?.[0] ?? 1;
+    const last = to_bar ?? (from_bar == null ? context.here?.[1] ?? first : first);
+    barRange(current, first, last);
+    const selected = findPart(current, part);
+    return { revision: snapshot.version, part: selected.name, ...readBars(selected, current, first, last) };
+  });
+  registerMusicTool("edit", editSong);
+}

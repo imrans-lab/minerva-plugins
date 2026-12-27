@@ -201,6 +201,10 @@ function draw() {
         tb = !V.drum && tabOn(p);
       for (let b = 0; b < barsInSystem; b++) {
         const B = y * bps + b;
+        if (peek === null && agentBars?.revision === displayedVersion &&
+            agentBars.applied.some((item) => item.bars && B + 1 >= item.bars[0] && B + 1 <= item.bars[1] &&
+              (!item.id || V.ix.some((index) => P[index].id === item.id))))
+          out.push(`<rect x="${barX(b)}" y="${t - UP[i] + 1}" width="${BW}" height="3" fill="var(--cl)"/>`);
         if (bars && B >= bars.b0 && B <= bars.b1 && i >= bars.a && i <= bars.b)
           out.push(
             `<rect x="${barX(b)}" y="${t - UP[i] + 1}" width="${BW}" height="${UP[i] + DN[i] - 2}" fill="#ffd95a" opacity=".32"/>`,

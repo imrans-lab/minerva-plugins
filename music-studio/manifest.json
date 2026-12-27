@@ -40,6 +40,79 @@
       }
     ]
   },
+  "tools": [
+    {
+      "name": "minerva_music_studio_context",
+      "description": "Read the open song, revision, instruments, selection, focused part, active loop, and playhead. Here means the selected bars, otherwise the active loop.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_read",
+      "description": "Outline the song without a part, or read notes in a 1-based bar range for a part name or ID. Each row has 12 or 16 sixteenth slots. Use - for no attack, C4/4@88 for pitch, duration in slots and velocity, commas for chords, ~1 for a string number, and x@88 for a drum hit. Follow next_bar if present.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string", "description": "Use the Music Studio panel view from minerva_list_editors."},
+          "part": {"type": "string"},
+          "from_bar": {"type": "integer", "minimum": 1},
+          "to_bar": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_edit",
+      "description": "Apply all changes as one Minerva undo step at a revision from context. Stale revisions return current notes. Use part names or IDs and 1-based bars. create_song sets bars, meter, tempo and fifths in a New Song tab. add_instrument or swap_instrument takes an instrument name. write_bars uses one string per bar in the read notation. Copy or repeat sends source bars to destination_bar; repeat takes times. Transpose takes semitones, fade takes direction, and set_sound takes a control and value.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string", "description": "Use the Music Studio panel view from minerva_list_editors."},
+          "revision": {"type": "integer", "minimum": 0},
+          "changes": {
+            "type": "array", "minItems": 1, "maxItems": 64,
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {"type": "string", "enum": ["create_song", "add_instrument", "swap_instrument", "write_bars", "copy_bars", "repeat_bars", "transpose", "fade", "clear", "set_sound"]},
+                "part": {"type": "string"},
+                "from_bar": {"type": "integer", "minimum": 1},
+                "to_bar": {"type": "integer", "minimum": 1},
+                "bars": {"type": "integer", "minimum": 1},
+                "meter": {"type": "string", "enum": ["3/4", "4/4"]},
+                "tempo": {"type": "integer"},
+                "fifths": {"type": "integer"},
+                "instrument": {"type": "string"},
+                "name": {"type": "string"},
+                "rows": {"type": "array", "items": {"type": "string"}},
+                "destination_bar": {"type": "integer", "minimum": 1},
+                "times": {"type": "integer", "minimum": 1},
+                "semitones": {"type": "integer"},
+                "direction": {"type": "string", "enum": ["in", "out"]},
+                "control": {"type": "string"},
+                "value": {"type": ["string", "number"]}
+              },
+              "required": ["action"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["revision", "changes"],
+        "additionalProperties": false
+      }
+    }
+  ],
   "editor_items": [
     {
       "id": "new_music_studio_song",

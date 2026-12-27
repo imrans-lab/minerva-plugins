@@ -347,10 +347,10 @@ const defK = (i) => {
           vol: 75,
         };
 };
-const newPart = (i) => {
+const newPart = (i, existingParts = song.parts) => {
   let n = INST[i].n,
     j = 2;
-  while (song.parts.some((p) => p.name == n)) n = INST[i].n + " " + j++;
+  while (existingParts.some((p) => p.name == n)) n = INST[i].n + " " + j++;
   return {
     id: crypto.randomUUID(),
     inst: i,
@@ -363,7 +363,7 @@ const newPart = (i) => {
   };
 };
 const I = (p) => (Object.hasOwn(INST, p.inst) ? INST[p.inst] : INST.piano),
-  isD = (p) => !!INST[p.inst].drum,
+  isD = (p) => !!I(p).drum,
   tabOn = (p) => !!(I(p).fr && p.view == "tab");
 function staves() {
   const P = parts(),
