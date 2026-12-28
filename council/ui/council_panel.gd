@@ -719,12 +719,13 @@ func _on_page_message(raw: String) -> void:
 ## Send one request to the engine and persist whatever comes back. This is the
 ## only path by which the held record changes, and content_changed is emitted
 ## only when it actually did.
-func _relay_to_engine(message: Dictionary, read_current_only := false) -> Dictionary:
+func _relay_to_engine(message: Dictionary, read_current_only := false, use_latest_revision := false) -> Dictionary:
 	if _backend == null:
 		return _err(str(message.get("request_id", "")), _record.revision(), "internal",
 			"This panel is not mounted, so it cannot reach the Council backend.", false)
 	var epoch := _document_epoch
-	var outcome: Dictionary = await _backend.relay(message, _record.snapshot(), _record_for_epoch.bind(epoch), read_current_only)
+	var outcome: Dictionary = await _backend.relay(message, _record.snapshot(),
+		_record_for_epoch.bind(epoch), read_current_only, use_latest_revision)
 	if epoch != _document_epoch:
 		# A load or a note restore replaced the document while this was in
 		# flight. Its snapshot is the OLD document's, and adopting it would undo
@@ -882,10 +883,10 @@ func _keep_conclusion(payload: Dictionary, request_id: String, revision: int) ->
 	var linked := false
 	if not note_id.is_empty() and epoch == _document_epoch:
 		var result := await _relay_to_engine({
-			"request_id": request_id, "command": "outcome.retain", "base_revision": _record.revision(),
+			"request_id": request_id, "command": "outcome.retain",
 			"payload": {"session_id": session_id, "run_id": run_id, "contribution_id": contribution_id,
 				"note_ref": note_id, "note_label": title},
-		})
+		}, false, true)
 		linked = bool(result.get("ok", false))
 	return _ok(request_id, _record.revision(), {"linked": linked, "note_name": title})
 

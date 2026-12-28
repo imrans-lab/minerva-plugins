@@ -129,7 +129,8 @@ func adoptable_document_id() -> String:
 	return str(lease.get("document_id", ""))
 
 
-func relay(request: Dictionary, record: Dictionary, current_record := Callable(), read_current_only := false) -> Dictionary:
+func relay(request: Dictionary, record: Dictionary, current_record := Callable(),
+		read_current_only := false, use_latest_revision := false) -> Dictionary:
 	var request_id := str(request.get("request_id", ""))
 	await _acquire()
 	# A queued exchange must read the durable record after acquiring the store.
@@ -165,6 +166,18 @@ func relay(request: Dictionary, record: Dictionary, current_record := Callable()
 	if not expected.is_empty():
 		request["expected_project_id"] = expected
 	var generation := _seed_generation
+	if use_latest_revision:
+		# The note exists. Read the engine after acquiring the lease so an
+		# earlier round can finish before we stamp the request that links it.
+		var refreshed := await _send(COMMAND_CHANNEL, {"request_id": request_id + "-revision",
+			"command": "snapshot.get", "expected_project_id": expected, "payload": {}})
+		var latest: Dictionary = refreshed.get("body", {})
+		if generation != _seed_generation or not bool(latest.get("ok", false)):
+			_release()
+			return {"reply": _failure(request_id, revision, "stale_revision",
+				"Council could not read the current consultation before linking its note.", true), "snapshot": carried}
+		revision = int(latest.get("snapshot_revision", revision))
+		request["base_revision"] = revision
 	var sent := await _send(COMMAND_CHANNEL, request)
 	if generation != _seed_generation:
 		_release()
