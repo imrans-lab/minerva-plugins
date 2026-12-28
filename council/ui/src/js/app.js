@@ -231,7 +231,7 @@
   }
 
   function selectAskedSession() {
-    if (!state.ask.chatId) { return; }
+    if (!state.ask.chatId || detailHasDraft()) { return; }
     var session = R.sessionsOf(state.snapshot).find(function (item) {
       return item.chat_binding && item.chat_binding.chat_id === state.ask.chatId;
     });
@@ -247,6 +247,13 @@
     });
     state.snapshot.view = view;
     bridge.send('wrapper.set_view', { view: view });
+  }
+
+  function detailHasDraft() {
+    if (!state.detail) { return false; }
+    return Array.from(ui.detail.querySelectorAll('textarea, input[type="text"], input:not([type])')).some(function (field) {
+      return field.value.trim() && field.value !== field.defaultValue;
+    });
   }
 
   function keepButton(session, run) {
@@ -970,7 +977,14 @@
     bridge = new global.CouncilBridgeClient.Bridge(global.council);
     textSize = new global.CouncilPrefs.TextSize(bridge);
     bridge.onRefusal = refuse;
-    bridge.onSnapshot = function (snapshot) { state.snapshot = snapshot || {}; };
+    bridge.onSnapshot = function (snapshot) {
+      var previous = detailHasDraft() && currentSession();
+      var sameProject = snapshot && snapshot.project_id === state.snapshot.project_id;
+      state.snapshot = snapshot || {};
+      if (previous && sameProject) {
+        state.snapshot.view = Object.assign({}, state.snapshot.view, { selected_session_id: previous.session_id });
+      }
+    };
 
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
