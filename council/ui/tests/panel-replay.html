@@ -3216,6 +3216,11 @@ window.CouncilPresets = [
     return el('div', { class: 'composer row group' }, [
       el('label', { for: 'council-consultation', text: 'Consultation' }),
       el('select', { id: 'council-consultation', onchange: function (event) {
+        if (detailHasDraft()) {
+          event.target.value = session.session_id;
+          say('Finish or close the detail form before switching consultations.');
+          return;
+        }
         state.ask.chatId = '';
         state.picked = {};
         state.snapshot.view = Object.assign({}, state.snapshot.view, {
@@ -3459,6 +3464,7 @@ window.CouncilPresets = [
 
   function render() {
     selectAskedSession();
+    ui.handoff.disabled = Object.keys(state.picked).length === 0;
     var session = currentSession();
     var definition = R.definitionOf(session, state.snapshot);
     renderMasthead(session, definition);
@@ -3839,6 +3845,7 @@ window.CouncilPresets = [
     var session = currentSession();
     if (!session) { say('There is no session to send.'); return; }
     var ids = Object.keys(state.picked);
+    if (!ids.length) { return; }
     bridge.send('wrapper.chat_handoff', {
       session_id: session.session_id,
       contribution_ids: ids
