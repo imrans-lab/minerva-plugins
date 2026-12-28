@@ -367,7 +367,7 @@ reading-room panel a user actually works in. It needs the populated document
 almost none of it.
 
 Only a human can judge these. A headless browser can prove the page's behaviour
-against recorded envelopes — `ui/tests/selftest.html` does, 45 checks — but it
+against recorded envelopes in `ui/tests/selftest.html` but it
 renders with its own fonts, its own scroll physics and its own focus model, and
 none of those are CefTexture's.
 

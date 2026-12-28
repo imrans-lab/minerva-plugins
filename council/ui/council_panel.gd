@@ -882,7 +882,7 @@ func _write_preferences(payload: Dictionary) -> Dictionary:
 		return {"stored": false, "reason": "Council could not write its preferences file."}
 	file.store_string(JSON.stringify(_preferences))
 	file.close()
-	return {"stored": true, "text_scale": scale}
+	return {"stored": true, "text_scale": wanted_scale}
 
 
 ## The models Minerva has enabled, for the page's model controls.

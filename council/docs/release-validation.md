@@ -250,19 +250,10 @@ error_message}` envelope instead of a completion.
 
 ### Considered and deliberately not added
 
-The panel's **chat handoff** (`wrapper.chat_handoff` in `ui/council_panel.gd`
-and `CouncilRecord.context_text`) has no automated coverage anywhere — not in
-the GD suite, not in the page checks. It is the one derivation shared with
-`_on_panel_render_for_llm`, so a change to either silently changes the other.
-
-A GD section for it was **not** authored here. The suite's assertion count is
-pinned in `tests/gd/EXPECTED_SUITES` and the runner fails loudly when the
-reported total drifts from the pin, so a new section requires a number that can
-only come from an observed run — and no Godot command could be run in this task.
-Authoring assertions that have never been executed, and guessing the pin, would
-put a red in front of the release gate rather than a test. Filed instead
-(defect D5, work item `01a08a38b553`) for the orchestrator to add and run in the same
-sitting.
+The panel's **chat handoff** (`wrapper.chat_handoff` in `ui/council_panel.gd`)
+and its shared `CouncilRecord.context_text` derivation lacked automated coverage
+at the time of this review (D5). The Council GD suite now covers report text,
+handoff to the bound chat, and refusal when the session has no chat binding.
 
 ---
 
@@ -450,10 +441,10 @@ believed correct; it is not why it is believed to work.
 | | What | Where | Filed |
 |---|---|---|---|
 | D1 | The page self-test's "no invite control" check had no oracle and went red on T10's help copy. It scanned `body.textContent`, which on this page includes every inline `<script>`, so it read the bundle rather than the interface. First run of this task: 65/66. Rewritten against the rendered controls, with a non-empty guard so an unmatched selector cannot pass vacuously; green ever since, and it falsifies on a real invite button (mutation-checked with both a `button` and a `select`) | `ui/tests/selftest.html` | bug `01a08a391d7a` |
-| D2 | `schemas/envelope.schema.json` still describes `run.start` as returning "only once the run has reached a resting state", and `run.await` as being "for the second viewer of a run somebody else started". Both were true before the C3 transport ruling and are false now — `manifest.json` and `tools.go` describe the bounded wait correctly. The new section 9 of the round test falsifies the schema's prose directly | `schemas/envelope.schema.json:34` | bug `01a08a387422` |
+| D2 | `schemas/envelope.schema.json` still describes `run.start` as returning "only once the run has reached a resting state", and `run.await` as being "for the second viewer of a run somebody else started". Both were true before the C3 transport ruling and are false now — `manifest.json` and `tools.go` describe the bounded wait correctly. Section 9 of the round test covers the bounded wait. The schema now describes it. | `schemas/envelope.schema.json:34` | bug `01a08a387422` |
 | D3 | `Store.AwaitRun` has no caller anywhere. It is an exported wrapper on an `internal/` package, so no consumer outside the module can exist; the two live call sites both use the unexported `awaitRun` | `internal/session/round.go:520` | chore `01a08a38e08a` |
 | D4 | `docs/t03-live-check.md` says the page self-test is "45 checks". It is 68 | `docs/t03-live-check.md:370` | chore `01a08a38e08a` |
-| D5 | `wrapper.chat_handoff` and `CouncilRecord.context_text` have no automated coverage in any suite. `context_text` is the derivation shared with `_on_panel_render_for_llm`, so a change to one silently changes the other | `ui/council_panel.gd:551`, `ui/council_record.gd:266` | work item `01a08a38b553` |
+| D5 | `wrapper.chat_handoff` and `CouncilRecord.context_text` had no automated coverage at this review. The Council GD suite now covers the derivation and handoff | `ui/council_panel.gd:551`, `ui/council_record.gd:266` | work item `01a08a38b553` |
 | D6 | The live scenario could not be run at all: no Minerva application, so no MCP. Recorded in section 4 | — | work item `01a08a3957b6` |
 
 None of D2–D5 was fixed here: they are out of T11's scope under file-don't-fix.
