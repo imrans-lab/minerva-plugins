@@ -253,17 +253,13 @@ func serve(in io.Reader, out io.Writer, reg *registry, chat *stdioChatHost, prov
 			if !isNotification {
 				send(handleInitialize(msg.ID))
 			}
-			// Council introduces itself to the host only once the host has
-			// introduced itself here: registering a chat provider means asking
-			// the host a question, and the answer arrives on the very stream
-			// this handshake just established. It runs on its own goroutine so
-			// the reply above is not held behind two host round trips.
-			if provider != nil && !announced {
+		case "notifications/initialized":
+			// Minerva accepts capability requests once it has validated our
+			// initialize result and sent this notification.
+			if isNotification && provider != nil && !announced {
 				announced = true
 				go provider.announce()
 			}
-		case "notifications/initialized":
-			// No-op: the host sends it after our initialize result.
 		case "tools/list":
 			if !isNotification {
 				send(handleToolsList(msg.ID, reg))

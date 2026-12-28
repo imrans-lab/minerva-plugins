@@ -421,6 +421,9 @@ func (h *providerHost) rpc(id int, method string, params map[string]any) map[str
 			h.fail("%s: the backend closed the stream before answering", method)
 			return nil
 		}
+		if method == "initialize" && response["error"] == nil {
+			h.write(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+		}
 		return response
 	case <-h.finished:
 		// The test is over and this goroutine is on its way out. Saying
