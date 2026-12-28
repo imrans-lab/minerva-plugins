@@ -272,6 +272,9 @@ func serve(in io.Reader, out io.Writer, reg *registry, chat *stdioChatHost, prov
 			if isNotification {
 				break
 			}
+			if provider != nil {
+				provider.prepareChatCall(msg.Params)
+			}
 			// On its own goroutine: a Council round is a tools/call that can
 			// last minutes, and the reads, waits and cancels that make it
 			// bearable are tools/calls too. Answering them in order would mean

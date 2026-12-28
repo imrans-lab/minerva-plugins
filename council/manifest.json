@@ -17,7 +17,7 @@
   },
   "tools": [
     {
-      "description": "Answer one turn of a native chat that has Council selected as its provider. The host calls this; it is not a tool to call by hand. Arguments are {chat_id, text, entry_id}. The chat_id is the binding: it names the session this chat is consulting, and Council never infers a destination from whichever tab is focused. A chat with no session opens one against the project's council (asking which, when the project holds more than one); a chat that already has one asks its question as a follow-up round. Returns the chair's answer as {kind:\"answer\", text, prompt_tokens, completion_tokens}; a choice as {kind:\"question\", text, options}; a visible failure as {kind:\"error\", text}. A round still deliberating when the reply is due answers rather than timing out, and says where to watch it.",
+      "description": "Answer one turn of a native chat that has Council selected as its provider. The host calls this; it is not a tool to call by hand. The chat_id is the session binding; Council uses no focused-tab state. A chat with no session opens one against the project's council (asking which, when the project holds more than one); a chat that already has one asks its question as a follow-up round. Returns the chair's answer as {kind:\"answer\", text, prompt_tokens, completion_tokens}; a choice as {kind:\"question\", text, options}; a visible failure as {kind:\"error\", text}. When a turn carries an operation_token and its round is still running, returns {kind:\"pending\", operation_token}. Resume with the same token and empty text to retrieve that round. Each call waits within wait_budget_ms and the engine's 25-second ceiling. Without a token, an unfinished round reports its progress in the Council editor.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -32,6 +32,19 @@
           "entry_id": {
             "type": "string",
             "description": "Which registered Council entry the host dispatched to."
+          },
+          "operation_token": {
+            "type": "string",
+            "description": "Host identity for this turn. Repeat it when resuming or stopping the turn."
+          },
+          "resume": {
+            "type": "boolean",
+            "description": "Read the round for the supplied operation token without asking a new question."
+          },
+          "wait_budget_ms": {
+            "type": "integer",
+            "minimum": 1000,
+            "description": "Maximum wait for this call in milliseconds."
           }
         },
         "required": [
@@ -42,13 +55,17 @@
       "name": "minerva_council_chat_generate"
     },
     {
-      "description": "Abandon the round the named chat last started. The host calls this when the user stops a turn; it carries only {chat_id} and is not awaited. A cancel for a chat with nothing running, or for a round that has already stopped, is a success that changes nothing.",
+      "description": "Stop the turn identified by chat_id and operation_token. Without a token, stop the named chat's active round. An unknown token or a round that is already stopped is a success that changes nothing.",
       "input_schema": {
         "type": "object",
         "properties": {
           "chat_id": {
             "type": "string",
             "description": "The host chat whose round should stop."
+          },
+          "operation_token": {
+            "type": "string",
+            "description": "Stop only the operation carrying this host token."
           }
         },
         "required": [

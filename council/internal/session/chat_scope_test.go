@@ -38,7 +38,7 @@ func TestChatCancelReachesSetupAndDoesNotPoisonNextTurn(t *testing.T) {
 			}
 		}
 		before := s.Export()
-		s.ChatCancelFor("chat-review")
+		s.ChatCancelFor("chat-review", "")
 		command, payload := "session.create", map[string]any{"session_id": "ses-new", "definition_id": "def-unused", "question": "Question", "chat_id": "chat-review"}
 		if bound {
 			command, payload = "run.start", map[string]any{"session_id": "ses-recurring-order"}
