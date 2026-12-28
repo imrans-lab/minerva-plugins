@@ -343,6 +343,9 @@ chooser, and not the name that was asked for.
       A contribution with no `model_id`, or usage of zero, means no real call
       was made and this whole section is void.
 - [ ] The project holds one session, bound to that chat.
+- [ ] Enable an ordinary text note and submit a second question through **Ask**.
+      Record the panel's delivery message and the answer or refusal shown in
+      the new chat.
 
 **D. Sources and disagreement**
 
