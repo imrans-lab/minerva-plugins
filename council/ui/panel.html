@@ -3199,10 +3199,35 @@ window.CouncilPresets = [
     }
     return D.frag([
       askBox(R.editableDefinition(state.snapshot, session)),
+      consultationPicker(session),
       global.CouncilSessionPane.sessionPane(state.snapshot, session, {
         picked: state.picked,
         keepButton: function (run) { return keepButton(session, run); }
       })
+    ]);
+  }
+
+  function consultationPicker(session) {
+    var sessions = R.sessionsOf(state.snapshot);
+    if (sessions.length < 2) { return null; }
+    var titles = sessions.map(function (candidate) { return R.text(candidate.question).slice(0, 90); });
+    return el('div', { class: 'composer row group' }, [
+      el('label', { for: 'council-consultation', text: 'Consultation' }),
+      el('select', { id: 'council-consultation', onchange: function (event) {
+        state.ask.chatId = '';
+        state.picked = {};
+        state.snapshot.view = Object.assign({}, state.snapshot.view, {
+          selected_session_id: event.target.value
+        });
+        goPane('session');
+      } }, sessions.map(function (candidate, index) {
+        var title = titles[index] || 'Consultation';
+        if (titles.indexOf(titles[index]) !== titles.lastIndexOf(titles[index])) {
+          title += ' (' + (titles.slice(0, index + 1).filter(function (other) { return other === titles[index]; }).length) + ')';
+        }
+        return el('option', { value: candidate.session_id, text: title,
+          selected: session && candidate.session_id === session.session_id });
+      }))
     ]);
   }
 
