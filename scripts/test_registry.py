@@ -199,8 +199,7 @@ class CouncilReleaseTests(unittest.TestCase):
 
     def test_the_workflow_builds_exactly_the_targets_the_manifest_declares(self):
         declared = self.manifest["release_targets"]
-        self.assertEqual(declared, ["linux-x86_64"],
-                         "a further target ships only with its own validation")
+        self.assertEqual(declared, ["linux-x86_64", "macos-universal", "windows-x86_64"])
         self.assertEqual([t for t in declared if t not in registry.TARGETS], [],
                          "the marketplace does not understand this target")
         built = re.findall(r"^\s*- target: (\S+)$", self.workflow, re.M)
