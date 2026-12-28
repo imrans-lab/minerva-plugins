@@ -5,6 +5,12 @@
   "description": "Compose and edit songs with a person and an agent in standard notation and tablature. Play the whole band, loop a passage, and export a stereo WAV.",
   "price": {"amount_minor": 0, "currency": "USD"},
   "host_api_version": "2",
+  "release_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "macos-universal",
+    "windows-x86_64"
+  ],
   "backend": {
     "transport": "stdio",
     "entrypoint": "./music-studio-plugin"
