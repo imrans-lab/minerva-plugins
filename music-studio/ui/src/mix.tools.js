@@ -69,12 +69,39 @@ async function renderSection(current, window) {
       attacks.get(note[0]).push([part, note]);
     }
   }
-  for (const position of [...attacks.keys()].sort((a, b) => a - b)) {
-    for (const [part, [, pitch, length, velocity]] of attacks.get(position)) {
-      hit(rig, part, pitch, 0.12 + (position - window.start) * window.step, length * window.step, velocity);
+  const positions = [...attacks.keys()].sort((a, b) => a - b);
+  let next = 0;
+  function scheduleUntil(endTime) {
+    while (next < positions.length) {
+      const position = positions[next];
+      const time = 0.12 + (position - window.start) * window.step;
+      if (time >= endTime) break;
+      for (const [part, [, pitch, length, velocity]] of attacks.get(position)) {
+        hit(rig, part, pitch, time, length * window.step, velocity);
+      }
+      next++;
     }
   }
-  return context.startRendering();
+  scheduleUntil(2);
+  if (next === positions.length) return context.startRendering();
+
+  async function scheduleRemaining() {
+    let second = 1;
+    let paused = context.suspend(second);
+    while (next < positions.length) {
+      await paused;
+      try {
+        scheduleUntil(second + 2);
+        // Register the next pause before playback of this block can progress.
+        if (next < positions.length) paused = context.suspend(++second);
+      } finally {
+        await context.resume();
+      }
+    }
+  }
+  const remaining = scheduleRemaining();
+  const [rendered] = await Promise.all([context.startRendering(), remaining]);
+  return rendered;
 }
 
 function measureAudio(buffer, start, end) {
@@ -294,18 +321,26 @@ if (typeof window.minerva?.registerPanelTool === "function") {
     if (!Object.keys(soundCatalog).length) await refreshRecordedCatalog();
     const ids = get ? [instrumentId(get)] : Object.keys(INST).filter((id) =>
       `${id} ${INST[id].n} ${INST[id].fam}`.toLowerCase().includes(query.toLowerCase()));
-    return { instruments: ids.map((id) => {
-      const item = INST[id], status = soundCatalog[id] ?? null, initial = defK(id);
-      const controls = KN.filter(([key]) => key === "retro" || Object.hasOwn(initial, key))
-        .map(([key, label]) => {
-          const [min, max] = controlLimits(key);
-          return { key, label, min, max };
-        });
-      if (Object.hasOwn(initial, "wires")) controls.push({ key: "wires", label: "Snare wires", min: 0, max: 1 });
-      return { id, name: item.n, family: item.fam, drum: Boolean(item.drum), range: item.drum ? null : [noteName(item.lo), noteName(item.hi)],
-        controls, choices: soundEntries({ inst: id, k: initial }),
-        recording: status, ...(get && status && !status.ready ? { next: "Select this part and press its Get button in Music Studio." } : {}) };
-    }) };
+    const defaults = Object.fromEntries(Object.keys(INST).map((id) => [id, { ...defK(id), retro: 0 }]));
+    const controls = [...KN, ["wires", "Snare wires"]].map(([key, label]) => {
+      const [min, max] = controlLimits(key);
+      return { key, label, min, max };
+    });
+    const shared = controls.filter(({ key }) => Object.values(defaults).every((part) => Object.hasOwn(part, key)))
+      .map((control) => ({ ...control, default: defaults.piano[control.key] }));
+    const extra = controls.filter(({ key }) => !shared.some((control) => control.key === key));
+    return {
+      shared_controls: shared,
+      instruments: ids.map((id) => {
+        const item = INST[id], status = soundCatalog[id] ?? null, initial = defaults[id];
+        const overrides = shared.filter(({ key, default: value }) => initial[key] !== value)
+          .map(({ key }) => [key, initial[key]]);
+        return { id, name: item.n, family: item.fam, drum: Boolean(item.drum), range: item.drum ? null : [noteName(item.lo), noteName(item.hi)],
+          controls: extra.filter(({ key }) => Object.hasOwn(initial, key)).map((control) => ({ ...control, default: initial[control.key] })),
+          control_defaults: Object.fromEntries(overrides), default_sound: initial.snd, choices: soundEntries({ inst: id, k: initial }),
+          recording: status, ...(get && status && !status.ready ? { next: "Select this part and press its Get button in Music Studio." } : {}) };
+      }),
+    };
   });
   registerMusicTool("check", (args) => mixRequest(args));
   registerMusicTool("export", (args) => mixRequest(args, true));

@@ -123,6 +123,7 @@ function describePart(part, current) {
   return {
     name: part.name, id: part.id, instrument: part.inst, locked: Boolean(part.lock),
     range: isD(part) ? null : [noteName(low), noteName(high)], bars: playingBars(part, current),
+    sound: { ...part.k, snd: soundChoice(part), retro: part.k.retro ?? 0 },
   };
 }
 
@@ -141,7 +142,7 @@ function contextFor(current, revision) {
   const selection = selectionRange(current);
   const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
   return {
-    song: $("song-title").textContent, title: current.title, credit: current.credit, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
+    document: $("song-title").textContent, title: current.title, credit: current.credit, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
     bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing, selection, loop,
     here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
     parts: current.parts.map((part) => describePart(part, current)),

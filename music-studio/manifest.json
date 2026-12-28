@@ -54,7 +54,7 @@
   "tools": [
     {
       "name": "minerva_music_studio_context",
-      "description": "Read the open song, revision, instruments, selection, focused part, active loop, and playhead. Here means the selected bars, otherwise the active loop.",
+      "description": "Read the document name, song title, revision, current sound settings by part, selection, focused part, active loop, and playhead. Here means the selected bars, otherwise the active loop.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -83,7 +83,7 @@
     },
     {
       "name": "minerva_music_studio_edit",
-      "description": "Apply all changes as one Minerva undo step at a revision from context. Stale revisions return current notes. Use part names or IDs and 1-based bars. create_song sets bars, meter, tempo, fifths and optional title and credit in a New Song tab. add_instrument or swap_instrument takes an instrument name. write_bars uses one string per bar in the read notation. Copy or repeat sends source bars to destination_bar; repeat takes times. Transpose takes semitones, fade takes direction, and set_sound takes a control and value. Poll the returned clipping job with the check tool.",
+      "description": "Apply the changes as one Minerva undo step at the revision from context. Stale revisions return current notes. Later changes can use parts created earlier in the same edit. Use part names or IDs and 1-based bars. create_song sets bars, meter, tempo, key signature (fifths is -1 for one flat), and optional title and credit. add_instrument and swap_instrument take an instrument name. A new part uses the instrument's name unless you name it. write_bars uses one string per bar in the read notation. Notes may overlap and flats are accepted. Copy or repeat sends source bars to destination_bar. Repeat takes times, transpose takes semitones, and fade takes direction. For set_sound use short control keys from instruments, such as vol or pan. Use snd with a value from choices. Poll the returned clipping job with check. For example, in a 4/4 song at revision 7, send {\"revision\":7,\"changes\":[{\"action\":\"add_instrument\",\"instrument\":\"piano\",\"name\":\"Keys\"},{\"action\":\"write_bars\",\"part\":\"Keys\",\"from_bar\":1,\"rows\":[\"C4/4@80 - - - - - - - - - - - - - - -\"]},{\"action\":\"set_sound\",\"part\":\"Keys\",\"control\":\"vol\",\"value\":65}]}",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -127,7 +127,7 @@
     },
     {
       "name": "minerva_music_studio_instruments",
-      "description": "Search playable instruments, sound choices, control limits, source, license and readiness. Get tells you the size and directs the person to the existing Get button without starting a download. Recorded when available uses a local recording if ready and falls back to synthesized sound otherwise. Use Volume and Left/right to balance the band. Check for quiet parts and clipping before raising levels.",
+      "description": "Search playable instruments, sound choices, control limits and defaults, source, license and readiness. shared_controls apply to every instrument. Each instrument lists its extra controls. control_defaults overrides the shared defaults. Get tells you the size and directs the person to the existing Get button without starting a download. Recorded when available uses a local recording if ready and falls back to synthesized sound otherwise. Use Volume and Left/right to balance the band. Check for quiet parts and clipping before raising levels.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -147,7 +147,7 @@
     },
     {
       "name": "minerva_music_studio_export",
-      "description": "Export a stereo 48 kHz WAV into Music Studio in the person's Music folder or home directory. Choose loop (folds the ringing tail into the start) or song (keeps the ending tail). Default: loop when bars are looped, otherwise song. Start without job, optionally supply a 1-based bar range, then poll with the job ID for the full path, exact length and gain adjustment.",
+      "description": "Export a stereo 48 kHz WAV into Music Studio in the person's Music folder or home directory. Choose loop to fold the ringing tail into the start, or song to keep the ending tail. The default is loop when bars are looped and song otherwise. To make a loop from a 1-based range with no loop set on the page, give mode loop, from_bar and to_bar. Start without job and poll with the returned job ID for the full path, exact length and gain adjustment.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
