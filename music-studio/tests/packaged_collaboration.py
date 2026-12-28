@@ -1,12 +1,13 @@
 """Run the arranged-song collaboration case in an isolated packaged Minerva.
 
-Start the packaged host with the Music Studio bundle installed, MCP enabled and
-CEF debugging on port 9222. Supply the approved song JSON, the Minerva checkout
-used for its packaged-test client, and a new .minsong path visible to the host.
-Requires websocket-client for the editor interactions.
+Run with a private Linux X11 packaged app at 1440x900 with Music Studio,
+MCP and CEF debugging on port 9222. Supply the matching Minerva checkout
+and a new .minsong path. Requires websocket-client, libX11 and libXtst.
+Pass --undo-at and --redo-at for a different toolbar layout.
 """
 
 import argparse
+import ctypes as ct
 import importlib.util
 import json
 import sys
@@ -48,6 +49,62 @@ def evaluate(url: str, expression: str) -> JSONResult:
     })
 
 
+class WindowAttributes(ct.Structure):
+    _fields_ = [
+        ("position_and_size", ct.c_int * 6), ("visual", ct.c_void_p), ("root", ct.c_ulong),
+        ("class_and_gravity", ct.c_int * 4), ("backing_planes", ct.c_ulong), ("backing_pixel", ct.c_ulong),
+        ("save_under", ct.c_int), ("colormap", ct.c_ulong), ("map_installed", ct.c_int),
+        ("map_state", ct.c_int), ("event_masks", ct.c_long * 3), ("override_redirect", ct.c_int),
+        ("screen", ct.c_void_p),
+    ]
+
+
+def click_toolbar(x: int, y: int) -> None:
+    xlib, xtest = ct.CDLL("libX11.so.6"), ct.CDLL("libXtst.so.6")
+    pointer, window = ct.c_void_p, ct.c_ulong
+    xlib.XOpenDisplay.restype = pointer
+    xlib.XDefaultRootWindow.argtypes, xlib.XDefaultRootWindow.restype = [pointer], window
+    xlib.XQueryTree.argtypes = [
+        pointer, window, ct.POINTER(window), ct.POINTER(window), ct.POINTER(ct.POINTER(window)), ct.POINTER(ct.c_uint),
+    ]
+    xlib.XFetchName.argtypes = [pointer, window, ct.POINTER(pointer)]
+    xlib.XGetWindowAttributes.argtypes = [pointer, window, ct.POINTER(WindowAttributes)]
+    xlib.XFree.argtypes = [pointer]
+    xlib.XRaiseWindow.argtypes = [pointer, window]
+    xlib.XSetInputFocus.argtypes = [pointer, window, ct.c_int, window]
+    xlib.XCloseDisplay.argtypes = [pointer]
+    xtest.XTestFakeMotionEvent.argtypes = [pointer, ct.c_int, ct.c_int, ct.c_int, window]
+    xtest.XTestFakeButtonEvent.argtypes = [pointer, ct.c_uint, ct.c_int, window]
+    display = xlib.XOpenDisplay(None)
+    assert display, "The packaged test needs a private X11 display"
+    children, count = ct.POINTER(window)(), ct.c_uint()
+    try:
+        root, parent = window(), window()
+        assert xlib.XQueryTree(display, xlib.XDefaultRootWindow(display),
+                              ct.byref(root), ct.byref(parent), ct.byref(children), ct.byref(count))
+        for index in reversed(range(count.value)):
+            title = pointer()
+            if xlib.XFetchName(display, children[index], ct.byref(title)) and title:
+                name = ct.string_at(title)
+                xlib.XFree(title)
+                attributes = WindowAttributes()
+                if b"Minerva" in name and xlib.XGetWindowAttributes(
+                    display, children[index], ct.byref(attributes)
+                ) and attributes.map_state == 2:  # X11 IsViewable
+                    xlib.XRaiseWindow(display, children[index])
+                    xlib.XSetInputFocus(display, children[index], 2, 0)
+                    assert xtest.XTestFakeMotionEvent(display, -1, x, y, 0)
+                    assert xtest.XTestFakeButtonEvent(display, 1, 1, 0)
+                    assert xtest.XTestFakeButtonEvent(display, 1, 0, 70)
+                    break
+        else:
+            raise AssertionError("Could not find the native Minerva window")
+    finally:
+        if children:
+            xlib.XFree(ct.cast(children, pointer))
+        xlib.XCloseDisplay(display)
+
+
 def normalized_notes(rows: list[list[Any]]) -> list[tuple[Any, ...]]:
     return sorted((*row[:4], row[5] if len(row) > 5 else None) for row in rows)
 
@@ -68,7 +125,9 @@ def score_rows(song: dict[str, Any], part: dict[str, Any], drum: bool) -> list[s
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minerva-source", required=True, type=Path)
-    parser.add_argument("--score", required=True, type=Path)
+    parser.add_argument("--score", type=Path, default=Path(__file__).with_name("carol_for_test.json"))
+    parser.add_argument("--undo-at", nargs=2, type=int, default=(832, 68))
+    parser.add_argument("--redo-at", nargs=2, type=int, default=(874, 68))
     parser.add_argument("--document", required=True, type=Path)
     args = parser.parse_args()
     fixture = json.loads(args.score.read_text(encoding="utf-8"))
@@ -168,9 +227,9 @@ def main() -> None:
             continue
         assert [row for row in old["notes"] if outside(row)] == [row for row in new["notes"] if outside(row)]
         assert [row for row in old["notes"] if not outside(row)] != [row for row in new["notes"] if not outside(row)]
-    evaluate(url, "document.querySelector('#undo').click()")
+    click_toolbar(*args.undo_at)
     eventually(lambda: contents() == before)
-    evaluate(url, "document.querySelector('#redo').click()")
+    click_toolbar(*args.redo_at)
     eventually(lambda: contents() == after)
     call("minerva_doc_save", view_id=panel["view_id"])
     assert json.loads(document.read_text(encoding="utf-8")) == after
