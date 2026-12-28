@@ -27,7 +27,11 @@
       "music_studio_sound_import_begin",
       "music_studio_sound_import_write",
       "music_studio_sound_import_finish",
-      "music_studio_sound_import_cancel"
+      "music_studio_sound_import_cancel",
+      "music_studio_sound_export_begin",
+      "music_studio_sound_export_write",
+      "music_studio_sound_export_finish",
+      "music_studio_sound_export_cancel"
     ],
     "panels": [
       {
@@ -56,7 +60,7 @@
     },
     {
       "name": "minerva_music_studio_read",
-      "description": "Outline the song without a part, or read notes in a 1-based bar range for a part name or ID. Each row has 12 or 16 sixteenth slots. Use - for no attack, C4/4@88 for pitch, duration in slots and velocity, commas for chords, ~1 for a string number, and x@88 for a drum hit. Follow next_bar if present.",
+      "description": "Outline the song without a part, or read notes in a 1-based bar range for a part name or ID. Each row has 12 or 16 sixteenth slots. Use - for no attack, C4/4@88 for pitch, duration in slots and velocity, commas for chords, ~1 for a string number, and x@88 for a drum hit. A complete 3/4 pitched bar is C4/4@88 - - - E4/4@88 - - - - - - -. A drum bar is x@88 - - - x@75 - - - x@88 - - -. Follow next_bar if present.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -72,7 +76,7 @@
     },
     {
       "name": "minerva_music_studio_edit",
-      "description": "Apply all changes as one Minerva undo step at a revision from context. Stale revisions return current notes. Use part names or IDs and 1-based bars. create_song sets bars, meter, tempo and fifths in a New Song tab. add_instrument or swap_instrument takes an instrument name. write_bars uses one string per bar in the read notation. Copy or repeat sends source bars to destination_bar; repeat takes times. Transpose takes semitones, fade takes direction, and set_sound takes a control and value.",
+      "description": "Apply all changes as one Minerva undo step at a revision from context. Stale revisions return current notes. Use part names or IDs and 1-based bars. create_song sets bars, meter, tempo, fifths and optional title and credit in a New Song tab. add_instrument or swap_instrument takes an instrument name. write_bars uses one string per bar in the read notation. Copy or repeat sends source bars to destination_bar; repeat takes times. Transpose takes semitones, fade takes direction, and set_sound takes a control and value. Poll the returned clipping job with the check tool.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -93,6 +97,8 @@
                 "meter": {"type": "string", "enum": ["3/4", "4/4"]},
                 "tempo": {"type": "integer"},
                 "fifths": {"type": "integer"},
+                "title": {"type": "string", "maxLength": 160},
+                "credit": {"type": "string", "maxLength": 160},
                 "instrument": {"type": "string"},
                 "name": {"type": "string"},
                 "rows": {"type": "array", "items": {"type": "string"}},
@@ -109,6 +115,36 @@
           }
         },
         "required": ["revision", "changes"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_instruments",
+      "description": "Search playable instruments, sound choices, control limits, source, license and readiness. Get tells you the size and directs the person to the existing Get button without starting a download.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "query": {"type": "string"}, "get": {"type": "string"}},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_check",
+      "description": "Assess a bar range before the final ceiling: mix and part loudness, clipping, quiet parts and early stops. Uses the active loop or whole song by default. Start without job, then poll this tool with the returned job ID. An edit's clipping job compares new and prior clipped sample positions.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "from_bar": {"type": "integer", "minimum": 1}, "to_bar": {"type": "integer", "minimum": 1}, "job": {"type": "string"}},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_export",
+      "description": "Write a stereo 48 kHz WAV in the plugin's exports folder. Uses the active loop or whole song unless you supply a 1-based range. Start without job, then poll this tool with the returned job ID for the file path.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "from_bar": {"type": "integer", "minimum": 1}, "to_bar": {"type": "integer", "minimum": 1}, "job": {"type": "string"}},
         "additionalProperties": false
       }
     }

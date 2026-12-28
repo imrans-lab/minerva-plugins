@@ -724,6 +724,7 @@ const KN = [
     "Like a 1992 computer: low quality, coarser sound and more even hits",
   ],
 ];
+const controlLimits = (key) => key === "pitch" ? [-12, 12] : key === "pan" ? [-50, 50] : key === "wires" ? [0, 1] : [0, 100];
 function side() {
   const p = parts().find((p) => p.id == cs);
   if (!p) {
@@ -742,7 +743,7 @@ function side() {
  <div class="kn">${KN.filter((k) => k[0] == "retro" || p.k[k[0]] != null)
    .map(
      (k) =>
-       `<span title="${k[2]}">${k[1]}</span><input type="range" data-k="${k[0]}" aria-label="${k[1]}" ${k[0] == "pitch" ? 'min="-12" max="12"' : k[0] == "pan" ? 'min="-50" max="50"' : ""} value="${p.k[k[0]] ?? 0}" ${(p.lock && k[0] != "vol" && k[0] != "pan") || peek != null ? "disabled" : ""}><span>${p.k[k[0]] ?? 0}</span>`,
+       `<span title="${k[2]}">${k[1]}</span><input type="range" data-k="${k[0]}" aria-label="${k[1]}" min="${controlLimits(k[0])[0]}" max="${controlLimits(k[0])[1]}" value="${p.k[k[0]] ?? 0}" ${(p.lock && k[0] != "vol" && k[0] != "pan") || peek != null ? "disabled" : ""}><span>${p.k[k[0]] ?? 0}</span>`,
    )
    .join("")}</div>
  <div class="row"><button data-a="swap" ${dis}>Swap instrument</button><button data-a="dup" ${dis && peek != null ? "disabled" : ""}>Duplicate</button><button data-a="rm" ${dis}>Remove</button></div>`;

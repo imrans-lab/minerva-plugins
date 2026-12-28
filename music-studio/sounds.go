@@ -70,7 +70,7 @@ type soundStore struct {
 	getting   map[string]bool
 	failures  map[string]string
 	fonts     map[string]*soundFont
-	uploads   map[string]*fontUpload
+	uploads   map[string]*fileUpload
 }
 
 func newSoundStore(parent context.Context, dir string, client *http.Client, catalog map[string]soundPatch) *soundStore {
@@ -85,7 +85,7 @@ func newSoundStore(parent context.Context, dir string, client *http.Client, cata
 		dir: dir, client: client, catalog: catalog, files: files, context: ctx, cancel: cancel,
 		verified: make(map[string]bool), getting: make(map[string]bool),
 		failures: make(map[string]string), fonts: make(map[string]*soundFont),
-		uploads: make(map[string]*fontUpload),
+		uploads: make(map[string]*fileUpload),
 	}
 }
 

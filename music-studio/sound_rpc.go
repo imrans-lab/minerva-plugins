@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -41,7 +42,8 @@ type soundRequest struct {
 	Data       []byte       `json:"data"`
 }
 
-type fontUpload struct {
+type fileUpload struct {
+	export  bool
 	file    *os.File
 	hash    hash.Hash
 	size    int64
@@ -56,7 +58,7 @@ func (s *soundStore) completeUpload(ctx context.Context, id string) (any, error)
 		return nil, err
 	}
 	upload := s.uploads[id]
-	if upload == nil || upload.written != upload.size {
+	if upload == nil || upload.export || upload.written != upload.size {
 		return nil, errors.New("the SoundFont upload is incomplete")
 	}
 	delete(s.uploads, id)
@@ -98,12 +100,16 @@ func (s *soundStore) close() {
 	}
 }
 
-func (s *soundStore) beginUpload(ctx context.Context, size int64) (any, error) {
+func (s *soundStore) beginUpload(ctx context.Context, size int64, export bool) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if size < 12 || size > maxFontBytes {
-		return nil, errors.New("choose an SF2 file under 512 MiB")
+	directory, prefix, minimum := s.fontDir(), ".font-*", int64(12)
+	if export {
+		directory, prefix, minimum = filepath.Join(s.dir, "exports"), ".wav-*", 44
+	}
+	if size < minimum || size > maxFontBytes {
+		return nil, errors.New("invalid upload size")
 	}
 	for id, upload := range s.uploads {
 		if time.Since(upload.last) > 2*time.Minute {
@@ -111,40 +117,69 @@ func (s *soundStore) beginUpload(ctx context.Context, size int64) (any, error) {
 		}
 	}
 	if len(s.uploads) >= 2 {
-		return nil, errors.New("wait for a SoundFont upload to finish")
+		return nil, errors.New("wait for another audio transfer to finish")
 	}
-	if err := os.MkdirAll(s.fontDir(), 0700); err != nil {
-		return nil, errors.New("could not create the SoundFont folder")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return nil, errors.New("could not create the audio folder")
 	}
 	key := make([]byte, 16)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
 	id := hex.EncodeToString(key)
-	file, err := os.CreateTemp(s.fontDir(), ".font-*")
+	file, err := os.CreateTemp(directory, prefix)
 	if err != nil {
-		return nil, errors.New("could not create a temporary SoundFont file")
+		return nil, errors.New("could not create a temporary audio file")
 	}
-	s.uploads[id] = &fontUpload{file: file, size: size, hash: sha256.New(), last: time.Now()}
+	s.uploads[id] = &fileUpload{export: export, file: file, size: size, hash: sha256.New(), last: time.Now()}
 	return map[string]any{"upload": id}, nil
 }
 
-func (s *soundStore) writeUpload(ctx context.Context, q soundRequest) (any, error) {
+func (s *soundStore) writeUpload(ctx context.Context, q soundRequest, export bool) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	upload := s.uploads[q.Upload]
-	if upload == nil || int64(q.Offset) != upload.written || len(q.Data) > audioChunkBytes ||
+	if upload == nil || upload.export != export || int64(q.Offset) != upload.written || len(q.Data) > audioChunkBytes ||
 		len(q.Data) == 0 || int64(len(q.Data)) > upload.size-upload.written {
-		return nil, errors.New("invalid SoundFont upload chunk")
+		return nil, errors.New("invalid audio upload chunk")
 	}
 	if _, err := io.MultiWriter(upload.file, upload.hash).Write(q.Data); err != nil {
 		s.cancelUpload(q.Upload)
-		return nil, errors.New("could not save the SoundFont")
+		return nil, errors.New("could not save the audio data")
 	}
 	upload.written += int64(len(q.Data))
 	upload.last = time.Now()
 	return map[string]any{"offset": upload.written}, nil
+}
+
+func (s *soundStore) finishExport(id string) (any, error) {
+	upload := s.uploads[id]
+	if upload == nil || !upload.export || upload.written != upload.size {
+		return nil, errors.New("the WAV transfer is incomplete")
+	}
+	defer s.cancelUpload(id)
+	var header [44]byte
+	if _, err := upload.file.ReadAt(header[:], 0); err != nil {
+		return nil, fmt.Errorf("read WAV header: %w", err)
+	}
+	le := binary.LittleEndian
+	if string(header[:4]) != "RIFF" || string(header[8:16]) != "WAVEfmt " ||
+		string(header[36:40]) != "data" || le.Uint16(header[20:22]) != 1 ||
+		le.Uint16(header[22:24]) != 2 || le.Uint32(header[24:28]) != 48000 ||
+		le.Uint16(header[34:36]) != 16 || int64(le.Uint32(header[4:8])) != upload.size-8 ||
+		int64(le.Uint32(header[40:44])) != upload.size-44 || (upload.size-44)%4 != 0 {
+		return nil, errors.New("invalid stereo PCM WAV data")
+	}
+	if err := upload.file.Close(); err != nil {
+		return nil, fmt.Errorf("close WAV: %w", err)
+	}
+	path := filepath.Join(filepath.Dir(upload.file.Name()), "music-"+id+".wav")
+	if err := os.Rename(upload.file.Name(), path); err != nil {
+		return nil, fmt.Errorf("finish WAV: %w", err)
+	}
+	delete(s.uploads, id)
+	return map[string]any{"path": path, "bytes": upload.size}, nil
 }
 
 func (s *soundStore) listFonts(ctx context.Context) (any, error) {
@@ -276,12 +311,18 @@ func (s *soundStore) soundCall(ctx context.Context, name string, q soundRequest)
 	case "music_studio_sound_fonts":
 		return s.listFonts(ctx)
 	case "music_studio_sound_import_begin":
-		return s.beginUpload(ctx, int64(q.Size))
+		return s.beginUpload(ctx, int64(q.Size), false)
 	case "music_studio_sound_import_write":
-		return s.writeUpload(ctx, q)
+		return s.writeUpload(ctx, q, false)
 	case "music_studio_sound_import_finish":
 		return s.completeUpload(ctx, q.Upload)
-	case "music_studio_sound_import_cancel":
+	case "music_studio_sound_export_begin":
+		return s.beginUpload(ctx, int64(q.Size), true)
+	case "music_studio_sound_export_write":
+		return s.writeUpload(ctx, q, true)
+	case "music_studio_sound_export_finish":
+		return s.finishExport(q.Upload)
+	case "music_studio_sound_import_cancel", "music_studio_sound_export_cancel":
 		s.cancelUpload(q.Upload)
 		return map[string]any{}, nil
 	}

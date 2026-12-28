@@ -141,7 +141,7 @@ function contextFor(current, revision) {
   const selection = selectionRange(current);
   const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
   return {
-    song: $("song-title").textContent, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
+    song: $("song-title").textContent, title: current.title, credit: current.credit, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
     bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing, selection, loop,
     here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
     parts: current.parts.map((part) => describePart(part, current)),
@@ -204,6 +204,7 @@ function applyToolChange(current, change, here) {
     current.spb = change.meter === "3/4" ? 12 : 16;
     current.bpm = integer(change.tempo ?? 120, "Tempo", 60, 200);
     current.fifths = integer(change.fifths ?? 0, "Key signature fifths", -7, 7);
+    for (const key of ["title", "credit"]) if (typeof change[key] === "string") current[key] = change[key].trim();
     return { action, bars: [1, current.bars] };
   }
   if (action === "add_instrument") {
@@ -230,11 +231,11 @@ function applyToolChange(current, change, here) {
     if (control === "snd") {
       if (!availableSound(part, value)) toolError("Choose a sound available for " + part.name + ".");
     } else {
-      if (!KN.some(([key]) => key === control && (key === "retro" || Object.hasOwn(part.k, key)))) {
+      if (!(control === "wires" && Object.hasOwn(part.k, control)) &&
+          !KN.some(([key]) => key === control && (key === "retro" || Object.hasOwn(part.k, key)))) {
         toolError("Unknown sound control for " + part.name + ": " + control);
       }
-      const limits = control === "pitch" ? [-12, 12] : control === "pan" ? [-50, 50] : [0, 100];
-      integer(value, control, ...limits);
+      integer(value, control, ...controlLimits(control));
     }
     part.k[control] = value;
     return { action, part: part.name, id: part.id };
@@ -335,7 +336,8 @@ async function editSong({ revision, changes }) {
   acceptSnapshot({ ...snapshot, text, version: saved.version });
   renderSnapshot();
   draw();
-  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change) };
+  const clipping = compareEditLevels(current, next, applied);
+  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping };
 }
 
 function registerMusicTool(name, handler) {

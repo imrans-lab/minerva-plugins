@@ -11,16 +11,18 @@ const curve = (dr) => {
   }
   return cv;
 };
-function makeRig(c) {
-  if (!noiseBuf || noiseBuf.sampleRate != c.sampleRate) {
-    noiseBuf = new AudioBuffer({
-      length: c.sampleRate,
-      sampleRate: c.sampleRate,
-    });
-    const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+function makeRig(c, arrangement = null, unbounded = false) {
+  let seed = 173;
+  const random = arrangement ?
+    () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) : Math.random;
+  let noise = arrangement ? null : noiseBuf;
+  if (!noise || noise.sampleRate !== c.sampleRate) {
+    noise = new AudioBuffer({ length: c.sampleRate, sampleRate: c.sampleRate });
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
+    if (!arrangement) noiseBuf = noise;
   }
-  const r = { c, p: Object.create(null) },
+  const r = { c, arrangement, random, noise, p: Object.create(null) },
     m = c.createGain();
   m.gain.value = 0.62;
   const k = c.createDynamicsCompressor();
@@ -38,8 +40,11 @@ function makeRig(c) {
     const magnitude = Math.abs(value);
     return Math.sign(value) * (magnitude <= 0.9 ? magnitude : 0.9 + (magnitude - 0.9) * 0.8);
   });
-  lv.connect(ceiling);
-  ceiling.connect(c.destination);
+  if (unbounded) lv.connect(c.destination);
+  else {
+    lv.connect(ceiling);
+    ceiling.connect(c.destination);
+  }
   const dl = c.createDelay(1),
     fb = c.createGain(),
     dg = c.createBiquadFilter();
@@ -60,7 +65,7 @@ function makeRig(c) {
     let lp = 0;
     for (let i = 0; i < gl; i++) {
       const t = i / sr,
-        w = Math.random() * 2 - 1;
+        w = random() * 2 - 1;
       lp += (w - lp) * 0.62;
       d[i] =
         lp *
@@ -114,10 +119,10 @@ function chan(r, p) {
   return (r.p[p.id] = { i, w, sp, du, pn, v, e, ro, dr: -1, nw: 1 });
 }
 function tune(r) {
-  const P = parts(),
+  const P = r.arrangement?.parts ?? parts(),
     solo = P.some((p) => p.solo),
     t = r.c.currentTime;
-  r.dl.delayTime.value = (60 / song.bpm) * 0.75;
+  r.dl.delayTime.value = (60 / (r.arrangement?.bpm ?? song.bpm)) * 0.75;
   for (const p of P) {
     const b = chan(r, p),
       k = { ...defK(p.inst), ...p.k },
@@ -180,7 +185,7 @@ function hit(r, p, m, t, len, vel) {
     };
   const N = (ty, f, q, pk, d, at = t) => {
     const s = c.createBufferSource();
-    s.buffer = noiseBuf;
+    s.buffer = r.noise;
     s.loop = true;
     const fl = c.createBiquadFilter();
     fl.type = ty;
@@ -191,12 +196,12 @@ function hit(r, p, m, t, len, vel) {
     fl.connect(g);
     g.gain.setValueAtTime(pk, at);
     g.gain.exponentialRampToValueAtTime(0.0008, at + d);
-    s.start(at, Math.random() * 0.5);
+    s.start(at, r.random() * 0.5);
     s.stop(at + d + 0.02);
   };
   const n = p.inst;
   if (n === "kick") {
-    for (const q of parts()) {
+    for (const q of r.arrangement?.parts ?? parts()) {
       if (q.k.duck) {
         const d = chan(r, q).du.gain;
         d.setValueAtTime(1 - q.k.duck / 100, t);

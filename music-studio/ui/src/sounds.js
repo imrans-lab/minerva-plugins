@@ -283,8 +283,7 @@ async function loadRecordedBank(c, part) {
   await pendingBanks.get(key);
 }
 
-async function prepareBandSounds(c) {
-  const band = parts();
+async function prepareBandSounds(c, band = parts()) {
   const solo = band.some((part) => part.solo);
   for (const part of band) {
     if (!part.mute && (!solo || part.solo) && part.notes.length) await loadRecordedBank(c, part);
@@ -338,8 +337,8 @@ function recordingVoice(c, filter, clip, rate, retro) {
   return { node, gain: volume.gain };
 }
 
-function bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount) {
-  const long = length >= 3.9 * 15 / song.bpm;
+function bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount, bpm) {
+  const long = length >= 3.9 * 15 / bpm;
   const random = (i) => {
     const value = Math.sin(round * 127.1 + midi * 311.7 + i * 74.7) * 43758.5;
     return value - Math.floor(value);
@@ -380,7 +379,7 @@ function recordedHit(r, part, midi, time, length, velocity, bus, k) {
 
   const round = (bus.recordingRound = (bus.recordingRound || 0) + 1);
   if (bank[0].stroke && retro < 50) {
-    bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount);
+    bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount, r.arrangement?.bpm ?? song.bpm);
     return true;
   }
   const clips = chooseRecording(bank, part, midi, velocity, round, retro, bank[0].stroke ? "short" : "");
