@@ -524,7 +524,21 @@ func _mount_page() -> void:
 	# exactly this.
 	if not resized.is_connected(_schedule_oversampling):
 		resized.connect(_schedule_oversampling)
-	cef.set("url", "file://" + ProjectSettings.globalize_path(_page_path))
+	cef.set("url", _local_file_url(ProjectSettings.globalize_path(_page_path)))
+
+
+static func _local_file_url(path: String) -> String:
+	var normalized := path.replace("\\", "/")
+	var parts := normalized.split("/", false)
+	var encoded := PackedStringArray()
+	for index in range(parts.size()):
+		var part := parts[index]
+		if index == 0 and part.length() == 2 and part.ends_with(":"):
+			encoded.append(part.left(1).uri_encode() + ":")
+		else:
+			encoded.append(part.uri_encode())
+	var prefix := "file://" if normalized.begins_with("//") else "file:///"
+	return prefix + "/".join(encoded)
 
 
 ## Coalesce a burst of `resized` into ONE density change.

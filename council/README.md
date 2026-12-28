@@ -19,14 +19,14 @@ Once it is installed, the help you need day to day is in the panel itself —
 | | |
 |---|---|
 | Host | Minerva with plugin support and a CEF-backed webview (the panel is an embedded HTML surface rendered by the host's CEF integration; Minerva must have started CEF successfully). |
-| Platform | Linux x86_64. That is the only target this version has been verified on and the only one `release_targets` declares. Nothing here claims macOS or Windows support. |
+| Platform | Linux x86_64, macOS (Intel and Apple silicon), or Windows x86_64. |
 | Models | At least one provider enabled in Minerva with at least one model. Council calls models only through the host — it opens no network connection of its own (`permissions.network.mode` is `none`). |
 | Filesystem | None. Council declares `filesystem.mode: none`; documents reach it through Minerva's own save and load. |
 
 ## Install
 
 **From the marketplace.** Install Council from Minerva's plugin marketplace and
-start it. The archive carries a prebuilt `council-plugin` binary, the panel page
+start it. The archive carries a prebuilt `council-plugin` binary (`council-plugin.exe` on Windows), the panel page
 and the scene files; no source checkout, no Go and no Node are needed.
 
 **From source (development lane).** Point Minerva's manifest-lane install at
