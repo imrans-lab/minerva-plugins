@@ -818,6 +818,8 @@ func _wrapper_command(command: String, message: Dictionary, request_id: String,
 			return _ok(request_id, revision, {"view": view})
 		"wrapper.chat_handoff":
 			return await _chat_handoff(payload, request_id, revision)
+		"wrapper.ask_council":
+			return await _ask_council(payload, request_id, revision)
 		"wrapper.get_preferences":
 			return _ok(request_id, revision, _read_preferences())
 		"wrapper.set_preference":
@@ -826,6 +828,25 @@ func _wrapper_command(command: String, message: Dictionary, request_id: String,
 			return await _models(request_id, revision)
 	return _err(request_id, revision, "internal",
 		"'%s' is not an operation this panel performs." % command, false)
+
+
+func _ask_council(payload: Dictionary, request_id: String, revision: int) -> Dictionary:
+	var question := str(payload.get("question", "")).strip_edges()
+	var definition_id := str(payload.get("definition_id", ""))
+	if _backend == null or _record.is_unreadable() or question.is_empty() \
+			or question.length() > 8000 or question.begins_with("/") or definition_id.is_empty():
+		return _err(request_id, revision, "internal", "Council could not start a consultation from this question.", false)
+	var definition_name := ""
+	for definition: Dictionary in _record.snapshot().get("definitions", []):
+		if definition.get("definition_id") == definition_id:
+			definition_name = str(definition.get("name", definition_id))
+			break
+	if definition_name.is_empty():
+		return _err(request_id, revision, "internal", "This council is no longer available.", false)
+	var answer: Dictionary = await _backend.ask_council(definition_id, question, _record_for_epoch.bind(_document_epoch))
+	if not bool(answer.get("ok", false)):
+		return _err(request_id, _record.revision(), "internal", "%s. %s" % [definition_name, answer.get("message", "")], false)
+	return _ok(request_id, _record.revision(), answer)
 
 
 ## Hand the selected contributions to the chat this session is bound to.

@@ -124,9 +124,9 @@ results are still in the running backend rather than lost.
 
 ## Asking from chat
 
-A consultation lives in a Minerva chat with Council chosen as its provider. Most
-turns are ordinary questions; four lines are read as instructions to Council
-itself.
+Enter a question in the Council tab and press **Ask**. Minerva opens a new chat
+for the chair’s answer and the Council tab shows the consultation. Continue in
+that chat to ask follow-ups or use the four Council commands below.
 
 | Line | What it does |
 |---|---|

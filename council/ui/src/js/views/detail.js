@@ -368,9 +368,8 @@
             + 'available", and Sources says so rather than hiding it.'
         ]),
         section('Consulting the council', [
-          'A consultation starts in a Minerva chat with Council chosen as its provider. The chat '
-            + 'is the binding: the session belongs to it, and every follow-up, retry and answer '
-            + 'stays attached to it. Council never routes by whichever tab is focused.',
+          'Enter a question in the Council tab and press Ask. The chair’s answer appears in a '
+            + 'new Minerva chat. Every follow-up, retry and answer stays with that chat.',
           'One question runs one bounded round of the relevant members, then the chair '
             + 'synthesises. In the editor, "Ask this seat a follow-up" asks one member again '
             + 'and "Ask about this argument" asks whoever made one claim — either way the '

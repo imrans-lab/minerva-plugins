@@ -36,7 +36,8 @@
     models: [],
     modelsKnown: false,
     unreadable: '',
-    refusal: null
+    refusal: null,
+    ask: { question: '', inFlight: false, chatId: '' }
   };
 
   var ui = {};
@@ -174,7 +175,73 @@
     if (state.pane === 'sources') {
       return global.CouncilSourcesPane.sourcesPane(state.snapshot, session);
     }
-    return global.CouncilSessionPane.sessionPane(state.snapshot, session, { picked: state.picked });
+    return D.frag([
+      askBox(R.editableDefinition(state.snapshot, session)),
+      global.CouncilSessionPane.sessionPane(state.snapshot, session, { picked: state.picked })
+    ]);
+  }
+
+  function askBox(definition) {
+    return el('form', { class: 'composer group', data: { anchor: 'ask' }, onsubmit: function (event) {
+      event.preventDefault();
+      askCouncil(definition);
+    } }, [
+      el('label', { for: 'council-ask', text: definition ? 'Ask ' + definition.name : 'Ask the council' }),
+      el('textarea', { id: 'council-ask', rows: '2', readonly: state.ask.inFlight, oninput: function (event) {
+        state.ask.question = event.target.value;
+      } }, [state.ask.question]),
+      el('button', { class: 'action primary', type: 'submit', data: { ask: '1' },
+        disabled: state.ask.inFlight, text: state.ask.inFlight ? 'Opening chat…' : 'Ask' })
+    ]);
+  }
+
+  async function askCouncil(definition) {
+    if (state.ask.inFlight) { return; }
+    var question = state.ask.question.trim();
+    if (!question) { refuse({ message: 'Enter a question for Council.' }); return; }
+    if (Array.from(question).length > 8000) { refuse({ message: 'Use 8,000 characters or fewer.' }); return; }
+    if (question.startsWith('/')) { refuse({ message: 'Start with a question. Use slash commands in chat.' }); return; }
+    if (!definition) { refuse({ message: 'Assemble a council in Members first.' }); return; }
+    state.ask.inFlight = true;
+    say('');
+    render();
+    try {
+      var reply = await bridge.send('wrapper.ask_council', { definition_id: definition.definition_id, question: question });
+      if (!reply || !reply.ok) { return; }
+      var chat = reply.payload;
+      if (!chat.sent) {
+        say('Chat “' + chat.name + '” is ready for ' + definition.name + '. Open it and enter the question there.');
+        return;
+      }
+      state.ask.question = '';
+      state.ask.chatId = chat.chat_id;
+      say('Question sent to “' + chat.name + '”.');
+      await bridge.read();
+    } catch (error) {
+      refuse({ message: 'Council could not confirm delivery. Check Minerva’s chats before trying again.' });
+    } finally {
+      state.ask.inFlight = false;
+      render();
+    }
+  }
+
+  function selectAskedSession() {
+    if (!state.ask.chatId) { return; }
+    var session = R.sessionsOf(state.snapshot).find(function (item) {
+      return item.chat_binding && item.chat_binding.chat_id === state.ask.chatId;
+    });
+    if (!session) { return; }
+    state.ask.chatId = '';
+    state.pane = 'session';
+    state.picked = {};
+    state.detail = null;
+    state.returnTo = null;
+    var view = Object.assign({}, state.snapshot.view, {
+      pane: 'session', selected_session_id: session.session_id,
+      selected_definition_id: session.definition_snapshot.definition_id
+    });
+    state.snapshot.view = view;
+    bridge.send('wrapper.set_view', { view: view });
   }
 
   function detailContent(session) {
@@ -289,6 +356,7 @@
   }, 1000);
 
   function render() {
+    selectAskedSession();
     var session = currentSession();
     var definition = R.definitionOf(session, state.snapshot);
     renderMasthead(session, definition);
@@ -302,7 +370,9 @@
     });
 
     var anchor = captureAnchor(ui.reading);
+    var draft = document.activeElement && document.activeElement.id === 'council-ask' ? captureDraft(ui.reading) : null;
     D.replace(ui.reading, readingContent(session));
+    if (draft) { draft.values = {}; restoreDraft(ui.reading, draft); }
     restoreAnchor(ui.reading, anchor);
     renderDetail(session);
     renderFootrail();

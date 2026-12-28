@@ -14,11 +14,6 @@
   var P = global.CouncilParts;
   var el = D.el;
 
-  // How a consultation starts in v0.1: from a chat. A session is bound to a chat
-  // at creation and the binding is what routes every later turn, so there is no
-  // honest way for this panel to open one — it cannot create a chat and must
-  // never invent an id that names none. The pane therefore says where the door
-  // is instead of offering a button that would fail.
   function noSession(snapshot) {
     var hasCouncil = R.list(snapshot && snapshot.definitions).length > 0;
     if (!hasCouncil) {
@@ -34,7 +29,7 @@
           el('h3', { text: 'From nothing to an answer' }),
           el('ol', { class: 'steps' }, [
             el('li', { text: 'Assemble a council in Members, or start from one Council ships with.' }),
-            el('li', { text: 'Open a Minerva chat, choose Council as its provider, and ask your question there.' }),
+            el('li', { text: 'Enter your question above. Ask opens a new chat for the council’s answer.' }),
             el('li', { text: 'Read what each member argued here, follow one up, and keep what is worth keeping as a note.' })
           ])
         ]),
@@ -54,17 +49,7 @@
         ])
       ]);
     }
-    return D.frag([
-      el('p', { class: 'empty', text: 'This council has not been asked anything yet.' }),
-      el('div', { class: 'notice calm' }, [
-        el('h3', { text: 'How a consultation starts' }),
-        'Open a chat, choose Council as its provider, and ask your question there. '
-          + 'The chat is what a session is bound to, so the answer, every follow-up '
-          + 'and every retry stay attached to it. The round appears here as it runs. '
-          + 'From that chat, "/ask <member> <question>" questions one member alone and '
-          + '"/bench" lists who answered, on what model and with what support.'
-      ])
-    ]);
+    return el('p', { class: 'empty', text: 'This council has not been asked anything yet.' });
   }
 
   function runFailureNotice(run) {
