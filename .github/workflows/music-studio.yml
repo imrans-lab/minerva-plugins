@@ -1,0 +1,140 @@
+name: music-studio
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish after the platform builds and secret scan pass
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    timeout-minutes: 10
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-22.04
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
+          - target: macos-universal
+            runner: macos-15
+          - target: windows-x86_64
+            runner: windows-2022
+            ext: .exe
+    defaults:
+      run:
+        shell: bash
+        working-directory: music-studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate source and generated panel
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          node ui/build.mjs --check
+          go test -race ./...
+          go vet ./...
+
+      - name: Build and package Music Studio
+        env:
+          CGO_ENABLED: "0"
+          TARGET: ${{ matrix.target }}
+          EXT: ${{ matrix.ext }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')
+          bin="music-studio-plugin${EXT}"
+          mkdir -p package/ui dist
+          if [[ "$TARGET" == macos-universal ]]; then
+            GOARCH=amd64 go build -trimpath -o dist/amd64 .
+            GOARCH=arm64 go build -trimpath -o dist/arm64 .
+            lipo -create dist/amd64 dist/arm64 -output "package/$bin"
+          else
+            go build -trimpath -o "package/$bin" .
+          fi
+          cp ui/MusicStudio.html package/ui/
+          cp README.md package/
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          package = Path("package")
+          manifest = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          manifest.pop("setup", None)
+          (package / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          lines = []
+          for file in sorted(path for path in package.rglob("*") if path.is_file()):
+              with file.open("rb") as stream:
+                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
+              lines.append(f"{digest}  {file.relative_to(package).as_posix()}")
+          (package / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+          python3 ../scripts/verify-packed-manifest.py manifest.json package/manifest.json
+          python3 ../scripts/smoke/mcp_smoke.py "$PWD/package/$bin"
+          tar -czf "dist/music_studio-${version}-${TARGET}.tar.gz" -C package .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: music_studio-${{ matrix.target }}
+          path: music-studio/dist/music_studio-*-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  secret-scan:
+    uses: ./.github/workflows/secret-scan.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: [build, secret-scan]
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: music_studio-*
+          path: artifacts
+          merge-multiple: true
+      - name: Check the release tag and all platform archives
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("music-studio/manifest.json"))["version"])')
+          tag="music_studio-v${version}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          else
+            test "$GITHUB_REF_NAME" = main
+          fi
+          for platform in linux-x86_64 linux-arm64 macos-universal windows-x86_64; do
+            test -s "artifacts/music_studio-${version}-${platform}.tar.gz"
+          done
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          files: artifacts/music_studio-*.tar.gz

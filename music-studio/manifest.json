@@ -2,7 +2,8 @@
   "id": "music_studio",
   "name": "Music Studio",
   "version": "0.1.0",
-  "description": "Write and edit songs in standard notation and tablature.",
+  "description": "Compose and edit songs with a person and an agent in standard notation and tablature. Play the whole band, loop a passage, and export a stereo WAV.",
+  "price": {"amount_minor": 0, "currency": "USD"},
   "host_api_version": "2",
   "backend": {
     "transport": "stdio",
@@ -140,11 +141,11 @@
     },
     {
       "name": "minerva_music_studio_export",
-      "description": "Write a stereo 48 kHz WAV in the plugin's exports folder. Uses the active loop or whole song unless you supply a 1-based range. Start without job, then poll this tool with the returned job ID for the file path.",
+      "description": "Export a stereo 48 kHz WAV into Music Studio in the person's Music folder or home directory. Choose loop (folds the ringing tail into the start) or song (keeps the ending tail). Default: loop when bars are looped, otherwise song. Start without job, optionally supply a 1-based bar range, then poll with the job ID for the full path, exact length and gain adjustment.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
-        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "from_bar": {"type": "integer", "minimum": 1}, "to_bar": {"type": "integer", "minimum": 1}, "job": {"type": "string"}},
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "from_bar": {"type": "integer", "minimum": 1}, "to_bar": {"type": "integer", "minimum": 1}, "job": {"type": "string"}, "mode": {"type": "string", "enum": ["loop", "song"]}},
         "additionalProperties": false
       }
     }

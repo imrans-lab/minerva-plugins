@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Godot writes whole numbers as JSON floats when it forwards panel requests.
@@ -32,6 +33,9 @@ func (value *soundInteger) UnmarshalJSON(data []byte) error {
 }
 
 type soundRequest struct {
+	Name       string       `json:"name"`
+	FirstBar   soundInteger `json:"first_bar"`
+	LastBar    soundInteger `json:"last_bar"`
 	Instrument string       `json:"instrument"`
 	Preset     string       `json:"preset"`
 	Hash       string       `json:"sha256"`
@@ -43,6 +47,7 @@ type soundRequest struct {
 }
 
 type fileUpload struct {
+	name    string
 	export  bool
 	file    *os.File
 	hash    hash.Hash
@@ -100,13 +105,22 @@ func (s *soundStore) close() {
 	}
 }
 
-func (s *soundStore) beginUpload(ctx context.Context, size int64, export bool) (any, error) {
+func (s *soundStore) beginUpload(ctx context.Context, size int64, exportName string) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	directory, prefix, minimum := s.fontDir(), ".font-*", int64(12)
+	export := exportName != ""
 	if export {
-		directory, prefix, minimum = filepath.Join(s.dir, "exports"), ".wav-*", 44
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("locate home folder: %w", err)
+		}
+		music := filepath.Join(home, "Music")
+		if info, err := os.Stat(music); err == nil && info.IsDir() {
+			home = music
+		}
+		directory, prefix, minimum = filepath.Join(home, "Music Studio"), ".export-*", 44
 	}
 	if size < minimum || size > maxFontBytes {
 		return nil, errors.New("invalid upload size")
@@ -131,7 +145,7 @@ func (s *soundStore) beginUpload(ctx context.Context, size int64, export bool) (
 	if err != nil {
 		return nil, errors.New("could not create a temporary audio file")
 	}
-	s.uploads[id] = &fileUpload{export: export, file: file, size: size, hash: sha256.New(), last: time.Now()}
+	s.uploads[id] = &fileUpload{name: exportName, export: export, file: file, size: size, hash: sha256.New(), last: time.Now()}
 	return map[string]any{"upload": id}, nil
 }
 
@@ -151,6 +165,27 @@ func (s *soundStore) writeUpload(ctx context.Context, q soundRequest, export boo
 	upload.written += int64(len(q.Data))
 	upload.last = time.Now()
 	return map[string]any{"offset": upload.written}, nil
+}
+
+func exportName(title string, first, last int64) (string, error) {
+	if first < 1 || last < first {
+		return "", errors.New("invalid export bar range")
+	}
+	var name strings.Builder
+	for _, ch := range title {
+		if name.Len() >= 90 {
+			break
+		}
+		if unicode.IsControl(ch) || strings.ContainsRune(`<>:"/\|?*`, ch) {
+			ch = ' '
+		}
+		name.WriteRune(ch)
+	}
+	stem := strings.Trim(strings.Join(strings.Fields(name.String()), " "), ". ")
+	if stem == "" {
+		stem = "Untitled song"
+	}
+	return fmt.Sprintf("%s - bars %d-%d", stem, first, last), nil
 }
 
 func (s *soundStore) finishExport(ctx context.Context, id string) (any, error) {
@@ -174,15 +209,24 @@ func (s *soundStore) finishExport(ctx context.Context, id string) (any, error) {
 	if err := upload.file.Close(); err != nil {
 		return nil, fmt.Errorf("close WAV: %w", err)
 	}
-	path := filepath.Join(filepath.Dir(upload.file.Name()), "music-"+id+".wav")
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	for suffix := 1; ; suffix++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		name := upload.name
+		if suffix > 1 {
+			name = fmt.Sprintf("%s (%d)", name, suffix)
+		}
+		path := filepath.Join(filepath.Dir(upload.file.Name()), name+".wav")
+		// A hard link makes the complete file visible without replacing a prior export.
+		err := os.Link(upload.file.Name(), path)
+		if err == nil {
+			return map[string]any{"path": path, "bytes": upload.size}, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("publish WAV without overwriting: %w", err)
+		}
 	}
-	if err := os.Rename(upload.file.Name(), path); err != nil {
-		return nil, fmt.Errorf("finish WAV: %w", err)
-	}
-	delete(s.uploads, id)
-	return map[string]any{"path": path, "bytes": upload.size}, nil
 }
 
 func (s *soundStore) listFonts(ctx context.Context) (any, error) {
@@ -314,13 +358,17 @@ func (s *soundStore) soundCall(ctx context.Context, name string, q soundRequest)
 	case "music_studio_sound_fonts":
 		return s.listFonts(ctx)
 	case "music_studio_sound_import_begin":
-		return s.beginUpload(ctx, int64(q.Size), false)
+		return s.beginUpload(ctx, int64(q.Size), "")
 	case "music_studio_sound_import_write":
 		return s.writeUpload(ctx, q, false)
 	case "music_studio_sound_import_finish":
 		return s.completeUpload(ctx, q.Upload)
 	case "music_studio_sound_export_begin":
-		return s.beginUpload(ctx, int64(q.Size), true)
+		name, err := exportName(q.Name, int64(q.FirstBar), int64(q.LastBar))
+		if err != nil {
+			return nil, err
+		}
+		return s.beginUpload(ctx, int64(q.Size), name)
 	case "music_studio_sound_export_write":
 		return s.writeUpload(ctx, q, true)
 	case "music_studio_sound_export_finish":

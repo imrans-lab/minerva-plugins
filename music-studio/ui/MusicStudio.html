@@ -4321,6 +4321,7 @@ if (typeof window.minerva?.registerPanelTool === "function") {
 /* ---------- analysis and WAV export ---------- */
 const RENDER_RATE = 48000;
 const MAX_RENDER_SECONDS = 180;
+const EXPORT_TAIL_SECONDS = 8;
 const mixJobs = new Map();
 let mixQueue = Promise.resolve();
 
@@ -4371,9 +4372,9 @@ function activeParts(current) {
   return current.parts.filter((part) => !part.mute && (!solo || part.solo));
 }
 
-async function renderSection(current, window, unlimited = true) {
+async function renderSection(current, window) {
   const context = new OfflineAudioContext(2, window.frames + window.crop, RENDER_RATE);
-  const rig = makeRig(context, current, unlimited);
+  const rig = makeRig(context, current, true);
   tune(rig);
   // Schedule the notes by attack so the kick's sidechain follows the player.
   const attacks = new Map();
@@ -4473,8 +4474,9 @@ function compareEditLevels(before, after, changes) {
   }
 }
 
-function exportPCM(buffer, window) {
-  const array = new Uint8Array(44 + window.frames * 4), view = new DataView(array.buffer);
+function exportPCM(channels, gain) {
+  const frames = channels[0].length;
+  const array = new Uint8Array(44 + frames * 4), view = new DataView(array.buffer);
   for (const [offset, tag] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]]) {
     array.set(new TextEncoder().encode(tag), offset);
   }
@@ -4483,18 +4485,53 @@ function exportPCM(buffer, window) {
   }
   for (const [offset, value] of [[20, 1], [22, 2], [32, 4], [34, 16]]) view.setUint16(offset, value, true);
   for (const channel of [0, 1]) {
-    const data = buffer.getChannelData(channel);
-    for (let frame = 0; frame < window.frames; frame++) {
-      view.setInt16(44 + frame * 4 + channel * 2, Math.round(clamp(data[window.crop + frame], -1, 1) * 32767), true);
+    for (let frame = 0; frame < frames; frame++) {
+      view.setInt16(44 + frame * 4 + channel * 2, Math.round(channels[channel][frame] * gain * 32767), true);
     }
   }
   return array;
 }
 
-async function saveMix(current, window) {
+function exportWindow(current, first, last, loop) {
+  const window = renderWindow(current, first, last);
+  if (loop) {
+    window.start = window.onset;
+    window.crop = Math.round(0.12 * RENDER_RATE);
+  }
+  const bodyFrames = window.frames;
+  let lastEnd = window.end;
+  for (const part of activeParts(current)) {
+    for (const [step, , duration] of part.notes) {
+      if (step >= window.start && step < window.end) lastEnd = Math.max(lastEnd, step + duration);
+    }
+  }
+  window.frames += Math.round(((lastEnd - window.end) * window.step + EXPORT_TAIL_SECONDS) * RENDER_RATE);
+  if (window.crop + window.frames > (MAX_RENDER_SECONDS + EXPORT_TAIL_SECONDS) * RENDER_RATE) {
+    toolError("This export's ringing notes exceed the render limit.");
+  }
+  return { window, bodyFrames };
+}
+
+async function saveMix(current, first, last, loop, documentName) {
+  const { window, bodyFrames } = exportWindow(current, first, last, loop);
   await prepareBandSounds(new OfflineAudioContext(2, 1, RENDER_RATE), current.parts);
-  const bytes = exportPCM(await renderSection(current, window, false), window);
-  const { upload } = await soundIPC("export_begin", { size: bytes.length });
+  const rendered = await renderSection(current, window);
+  const channels = [0, 1].map((channel) => {
+    const audio = rendered.getChannelData(channel).subarray(window.crop);
+    if (!loop) return audio;
+    // Periodize the mix, so the delayed sound crossing the end arrives at the start.
+    const folded = Float32Array.from(audio.subarray(0, bodyFrames));
+    for (let index = bodyFrames; index < audio.length; index++) folded[index % bodyFrames] += audio[index];
+    return folded;
+  });
+  let peak = 0;
+  for (const channel of channels) for (const value of channel) peak = Math.max(peak, Math.abs(value));
+  if (!Number.isFinite(peak)) toolError("The export contains an invalid audio sample.");
+  const gain = peak >= 32766.5 / 32767 ? 0.98 / peak : 1;
+  const bytes = exportPCM(channels, gain);
+  const { upload } = await soundIPC("export_begin", {
+    size: bytes.length, name: current.title?.trim() || documentName, first_bar: first, last_bar: last,
+  });
   try {
     for (let offset = 0; offset < bytes.length; offset += 262144) {
       const chunk = bytes.subarray(offset, offset + 262144);
@@ -4502,22 +4539,28 @@ async function saveMix(current, window) {
       for (let i = 0; i < chunk.length; i += 8192) text += String.fromCharCode(...chunk.subarray(i, i + 8192));
       await soundIPC("export_write", { upload, offset, data: btoa(text) }, true);
     }
-    return { ...await soundIPC("export_finish", { upload }), seconds: window.frames / RENDER_RATE, sample_rate: RENDER_RATE };
+    return { ...await soundIPC("export_finish", { upload }), mode: loop ? "loop" : "song",
+      bars: [first, last], frames: channels[0].length, seconds: channels[0].length / RENDER_RATE,
+      sample_rate: RENDER_RATE, gain_db: Math.round(200 * Math.log10(gain)) / 10, peak: peak * gain };
   } catch (error) {
-    try { await soundIPC("export_cancel", { upload }); } catch { /* The host will remove the temporary file on exit. */ }
+    try { await soundIPC("export_cancel", { upload }); } catch { /* The host removes unfinished transfers on exit. */ }
     throw error;
   }
 }
 
-async function mixRequest(args, operation) {
+async function mixRequest(args, exporting = false) {
   if (args.job) return mixJob(args.job);
   await writePending();
   const snapshot = await window.minerva.document.snapshot();
   const current = parseSong(snapshot.text);
-  const first = args.from_bar ?? (lpOn && lp ? lp[0] + 1 : 1);
-  const last = args.to_bar ?? (args.from_bar == null && lpOn && lp ? lp[1] + 1 : current.bars);
-  const range = renderWindow(current, first, last);
-  return { revision: snapshot.version, ...startMixJob(() => operation(current, first, last, range)) };
+  const loop = exporting ? (args.mode ?? (lpOn && lp ? "loop" : "song")) === "loop" : lpOn;
+  const selected = loop && lpOn ? lp : null;
+  const first = args.from_bar ?? (selected ? selected[0] + 1 : 1);
+  const last = args.to_bar ?? (args.from_bar == null && selected ? selected[1] + 1 : current.bars);
+  renderWindow(current, first, last);
+  const name = snapshot.path?.split(/[\\/]/).at(-1)?.replace(/\.minsong$/i, "") || "Untitled song";
+  return { revision: snapshot.version, ...startMixJob(() =>
+    exporting ? saveMix(current, first, last, loop, name) : checkMix(current, first, last)) };
 }
 
 if (typeof window.minerva?.registerPanelTool === "function") {
@@ -4538,8 +4581,8 @@ if (typeof window.minerva?.registerPanelTool === "function") {
         recording: status, ...(get && status && !status.ready ? { next: "Select this part and press its Get button in Music Studio." } : {}) };
     }) };
   });
-  registerMusicTool("check", (args) => mixRequest(args, checkMix));
-  registerMusicTool("export", (args) => mixRequest(args, (song, first, last, window) => saveMix(song, window)));
+  registerMusicTool("check", (args) => mixRequest(args));
+  registerMusicTool("export", (args) => mixRequest(args, true));
 }
     </script>
   </body>
