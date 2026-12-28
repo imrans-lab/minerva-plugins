@@ -135,8 +135,16 @@ def main() -> None:
         assert (actual["name"], actual["inst"]) == (expected["name"], expected["inst"])
         assert normalized_notes(expected["notes"]) == normalized_notes(actual["notes"]), expected["name"]
     assert evaluate(url, "parts().length === 12 && staves().flatMap(staff => staff.ix).length === 12")
-    assert evaluate(url, "document.querySelectorAll('#band button[data-c]').length === 12")
-    assert "dulcimer" in [part["inst"] for part in before["parts"]]
+    artwork = evaluate(url, """(() => {
+      const box = document.querySelector('#score').getBoundingClientRect();
+      return {whole: document.querySelector('#zm').value === '0',
+        labels: [...document.querySelectorAll('#score svg text')].filter(item => {
+          const label = item.getBoundingClientRect();
+          return label.top >= box.top && label.bottom <= box.bottom;
+        }).map(item => item.textContent)};
+    })()""")
+    labels = {"Drums", *(part["name"] for part in before["parts"] if not instruments[part["inst"]]["drum"])}
+    assert artwork["whole"] and labels.issubset(artwork["labels"]), "Some staves fall outside Whole band view"
 
     x, y, width = evaluate(url, "(() => {const r=document.querySelector('#tl').getBoundingClientRect();return [r.x,r.y,r.width]})()")
     for event, portion in [("mousePressed", 0.30), ("mouseMoved", 0.41), ("mouseReleased", 0.41)]:
@@ -146,7 +154,7 @@ def main() -> None:
         })
     state = studio("context")
     first, last = state["here"]
-    assert state["loop"] == [first, last] and 1 < first <= last < fixture["bars"]
+    assert state["loop"] == [first, last] == [int(ratio * fixture["bars"]) + 1 for ratio in (0.30, 0.41)]
     name = fixture["parts"][0]["name"]
     studio("edit", revision=state["revision"], changes=[{"action": "fade", "part": name, "direction": "out"}])
     after = contents()
@@ -159,6 +167,7 @@ def main() -> None:
             assert old == new
             continue
         assert [row for row in old["notes"] if outside(row)] == [row for row in new["notes"] if outside(row)]
+        assert [row for row in old["notes"] if not outside(row)] != [row for row in new["notes"] if not outside(row)]
     evaluate(url, "document.querySelector('#undo').click()")
     eventually(lambda: contents() == before)
     evaluate(url, "document.querySelector('#redo').click()")

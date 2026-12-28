@@ -153,7 +153,7 @@ func (s *soundStore) writeUpload(ctx context.Context, q soundRequest, export boo
 	return map[string]any{"offset": upload.written}, nil
 }
 
-func (s *soundStore) finishExport(id string) (any, error) {
+func (s *soundStore) finishExport(ctx context.Context, id string) (any, error) {
 	upload := s.uploads[id]
 	if upload == nil || !upload.export || upload.written != upload.size {
 		return nil, errors.New("the WAV transfer is incomplete")
@@ -175,6 +175,9 @@ func (s *soundStore) finishExport(id string) (any, error) {
 		return nil, fmt.Errorf("close WAV: %w", err)
 	}
 	path := filepath.Join(filepath.Dir(upload.file.Name()), "music-"+id+".wav")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := os.Rename(upload.file.Name(), path); err != nil {
 		return nil, fmt.Errorf("finish WAV: %w", err)
 	}
@@ -321,7 +324,7 @@ func (s *soundStore) soundCall(ctx context.Context, name string, q soundRequest)
 	case "music_studio_sound_export_write":
 		return s.writeUpload(ctx, q, true)
 	case "music_studio_sound_export_finish":
-		return s.finishExport(q.Upload)
+		return s.finishExport(ctx, q.Upload)
 	case "music_studio_sound_import_cancel", "music_studio_sound_export_cancel":
 		s.cancelUpload(q.Upload)
 		return map[string]any{}, nil

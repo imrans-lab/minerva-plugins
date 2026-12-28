@@ -35,7 +35,11 @@ function mixJob(id) {
 function renderWindow(current, first, last) {
   barRange(current, first, last);
   const step = 15 / current.bpm, onset = (first - 1) * current.spb;
-  const end = last * current.spb, start = Math.max(0, onset - 2 * current.spb);
+  const end = last * current.spb;
+  let start = Math.max(0, onset - 2 * current.spb);
+  for (const part of activeParts(current)) {
+    for (const [attack, , duration] of part.notes) if (attack < start && attack + duration > onset) start = attack;
+  }
   const frames = Math.round((end - onset) * step * RENDER_RATE);
   const crop = Math.round((0.12 + (onset - start) * step) * RENDER_RATE);
   if (crop + frames > MAX_RENDER_SECONDS * RENDER_RATE) toolError("Choose fewer bars. A mix job can render up to 180 seconds.");
@@ -95,14 +99,14 @@ async function checkMix(current, first, last) {
     sections.push({ bars: [bar, end], ...measureAudio(mixed, frame(bar - first), frame(end - first + 1)) });
   }
   for (const part of activeParts(current)) {
-    if (!notesIn(part, current, first, last).length) continue;
+    const notes = part.notes.filter(([step]) => step >= window.start && step < window.end);
+    if (!notes.length) continue;
     const stem = await renderSection({ ...current, parts: [part] }, window);
     const result = measure(stem);
-    const notes = notesIn(part, current, first, last);
     const endStep = Math.max(...notes.map(([step, , length]) => step + length));
     const end = Math.round((endStep - window.start) * window.step * RENDER_RATE + 0.12 * RENDER_RATE);
     const halfBeat = Math.round(2 * window.step * RENDER_RATE);
-    const sudden = !isD(part) && end + halfBeat <= stem.length && measureAudio(stem, end - halfBeat, end).peak > 0.03 &&
+    const sudden = !isD(part) && end + halfBeat <= stem.length && measureAudio(stem, Math.max(0, end - halfBeat), end).peak > 0.03 &&
       measureAudio(stem, end, end + halfBeat).peak < 0.003;
     instruments.push({ part: part.name, ...result, last_note_end_bar: barOf(endStep - 1, current),
       quiet_in_mix: mix.rms_dbfs != null && (result.rms_dbfs == null || result.rms_dbfs < mix.rms_dbfs - 18),
@@ -115,7 +119,7 @@ function compareEditLevels(before, after, changes) {
   if (![before, after].some((arrangement) => activeParts(arrangement).some((part) => part.notes.length))) {
     return { status: "done", newly_clipped_samples: 0 };
   }
-  const touched = changes.filter((change) => change.bars);
+  const touched = changes.some((change) => !change.bars) ? [] : changes;
   const first = touched.length ? Math.max(1, Math.min(...touched.map((change) => change.bars[0])) - 2) : 1;
   const last = touched.length ? Math.min(after.bars, Math.max(...touched.map((change) => change.bars[1])) + 2) : after.bars;
   try {
@@ -210,7 +214,7 @@ if (typeof window.minerva?.registerPanelTool === "function") {
         });
       if (Object.hasOwn(initial, "wires")) controls.push({ key: "wires", label: "Snare wires", min: 0, max: 1 });
       return { id, name: item.n, family: item.fam, drum: Boolean(item.drum), range: item.drum ? null : [noteName(item.lo), noteName(item.hi)],
-        controls, choices: [...item.snd, ...(status ? [["synth", "Synthesized"]] : []), ...fontChoices.map(({ key, name }) => [key, name])],
+        controls, choices: soundEntries({ inst: id, k: initial }),
         recording: status, ...(get && status && !status.ready ? { next: "Select this part and press its Get button in Music Studio." } : {}) };
     }) };
   });

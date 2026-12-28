@@ -120,7 +120,7 @@
     },
     {
       "name": "minerva_music_studio_instruments",
-      "description": "Search playable instruments, sound choices, control limits, source, license and readiness. Get tells you the size and directs the person to the existing Get button without starting a download.",
+      "description": "Search playable instruments, sound choices, control limits, source, license and readiness. Get tells you the size and directs the person to the existing Get button without starting a download. Recorded when available uses a local recording if ready and falls back to synthesized sound otherwise. Use Volume and Left/right to balance the band. Check for quiet parts and clipping before raising levels.",
       "executor": "panel",
       "input_schema": {
         "type": "object",

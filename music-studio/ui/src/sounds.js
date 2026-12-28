@@ -37,7 +37,7 @@ function availableSound(part, value) {
     fontChoices.some(({ key }) => key === value));
 }
 
-function soundOptions(part) {
+function soundEntries(part) {
   const selected = soundChoice(part);
   const hasRecording = Boolean(soundCatalog[part.inst]);
   const entries = I(part).snd.map(([value, label]) =>
@@ -53,7 +53,12 @@ function soundOptions(part) {
     const label = wantsRecording(part) ? "Recorded when available" : "SoundFont unavailable";
     entries.push([selected, label]);
   }
-  return entries.map(([value, title]) =>
+  return entries;
+}
+
+function soundOptions(part) {
+  const selected = soundChoice(part);
+  return soundEntries(part).map(([value, title]) =>
     `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(title)}</option>`,
   ).join("");
 }
