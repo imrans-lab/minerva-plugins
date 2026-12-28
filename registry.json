@@ -146,15 +146,15 @@
     {
       "id": "music_studio",
       "name": "Music Studio",
-      "version": "0.1.0",
-      "manifest_version": "0.1.0",
-      "release_tag": "music_studio-v0.1.0",
-      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/music_studio-v0.1.0/music-studio/manifest.json",
+      "version": "0.1.1",
+      "manifest_version": "0.1.1",
+      "release_tag": "music_studio-v0.1.1",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/music_studio-v0.1.1/music-studio/manifest.json",
       "downloads": {
-        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.0/music_studio-0.1.0-linux-x86_64.tar.gz",
-        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.0/music_studio-0.1.0-linux-arm64.tar.gz",
-        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.0/music_studio-0.1.0-macos-universal.tar.gz",
-        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.0/music_studio-0.1.0-windows-x86_64.tar.gz"
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-windows-x86_64.tar.gz"
       },
       "description": "Compose and edit songs with a person and an agent in standard notation and tablature. Play the whole band, loop a passage, and export a stereo WAV.",
       "price": {
