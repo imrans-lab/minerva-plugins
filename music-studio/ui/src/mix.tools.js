@@ -43,7 +43,7 @@ function renderWindow(current, first, last) {
   const frames = Math.round((end - onset) * step * RENDER_RATE);
   const crop = Math.round((0.12 + (onset - start) * step) * RENDER_RATE);
   if (crop + frames > MAX_RENDER_SECONDS * RENDER_RATE) toolError("Choose fewer bars. A mix job can render up to 180 seconds.");
-  return { step, start, end, crop, frames };
+  return { step, onset, start, end, crop, frames };
 }
 
 function activeParts(current) {
@@ -99,14 +99,14 @@ async function checkMix(current, first, last) {
     sections.push({ bars: [bar, end], ...measureAudio(mixed, frame(bar - first), frame(end - first + 1)) });
   }
   for (const part of activeParts(current)) {
-    const notes = part.notes.filter(([step]) => step >= window.start && step < window.end);
+    const notes = part.notes.filter(([step, , length]) => step < window.end && step + length > window.onset);
     if (!notes.length) continue;
     const stem = await renderSection({ ...current, parts: [part] }, window);
     const result = measure(stem);
     const endStep = Math.max(...notes.map(([step, , length]) => step + length));
     const end = Math.round((endStep - window.start) * window.step * RENDER_RATE + 0.12 * RENDER_RATE);
     const halfBeat = Math.round(2 * window.step * RENDER_RATE);
-    const sudden = !isD(part) && end + halfBeat <= stem.length && measureAudio(stem, Math.max(0, end - halfBeat), end).peak > 0.03 &&
+    const sudden = !isD(part) && end >= window.crop && end + halfBeat <= window.crop + window.frames && measureAudio(stem, Math.max(0, end - halfBeat), end).peak > 0.03 &&
       measureAudio(stem, end, end + halfBeat).peak < 0.003;
     instruments.push({ part: part.name, ...result, last_note_end_bar: barOf(endStep - 1, current),
       quiet_in_mix: mix.rms_dbfs != null && (result.rms_dbfs == null || result.rms_dbfs < mix.rms_dbfs - 18),
