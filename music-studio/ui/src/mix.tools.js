@@ -1,12 +1,14 @@
 /* ---------- analysis and WAV export ---------- */
 const RENDER_RATE = 48000;
-const MAX_RENDER_SECONDS = 180;
+const MAX_CHECK_SECONDS = 180;
+const MAX_EXPORT_SECONDS = 600;
+const EXPORT_CHUNK_FRAMES = 128 * 1024;
 // Allow the longest recorded release and its decaying echoes to finish.
 const EXPORT_TAIL_SECONDS = 18;
 const mixJobs = new Map();
 let mixQueue = Promise.resolve();
 
-function startMixJob(work) {
+function startMixJob(work, wait = false) {
   for (const [id, job] of mixJobs) {
     if (mixJobs.size < 8) break;
     if (job.status === "done" || job.status === "failed") mixJobs.delete(id);
@@ -25,7 +27,7 @@ function startMixJob(work) {
       job.status = "failed";
     }
   });
-  return { job: id, status: "queued" };
+  return wait ? mixQueue.then(() => job) : { job: id, status: "queued" };
 }
 
 function mixJob(id) {
@@ -34,7 +36,7 @@ function mixJob(id) {
   return { job: id, ...found };
 }
 
-function renderWindow(current, first, last) {
+function renderWindow(current, first, last, exporting = false) {
   barRange(current, first, last);
   const step = 15 / current.bpm, onset = (first - 1) * current.spb;
   const end = last * current.spb;
@@ -44,7 +46,8 @@ function renderWindow(current, first, last) {
   }
   const frames = Math.round((end - onset) * step * RENDER_RATE);
   const crop = Math.round((0.12 + (onset - start) * step) * RENDER_RATE);
-  if (crop + frames > MAX_RENDER_SECONDS * RENDER_RATE) toolError("Choose fewer bars. A mix job can render up to 180 seconds.");
+  if (exporting && frames > MAX_EXPORT_SECONDS * RENDER_RATE) toolError("Choose fewer bars. An export can cover up to 10 minutes.");
+  if (!exporting && crop + frames > MAX_CHECK_SECONDS * RENDER_RATE) toolError("Choose fewer bars. A mix check can render up to 180 seconds.");
   return { step, onset, start, end, crop, frames };
 }
 
@@ -155,26 +158,30 @@ function compareEditLevels(before, after, changes) {
   }
 }
 
-function exportPCM(channels, gain) {
-  const frames = channels[0].length;
-  const array = new Uint8Array(44 + frames * 4), view = new DataView(array.buffer);
+function exportHeader(frames) {
+  const array = new Uint8Array(44), view = new DataView(array.buffer);
   for (const [offset, tag] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]]) {
     array.set(new TextEncoder().encode(tag), offset);
   }
-  for (const [offset, value] of [[4, array.length - 8], [16, 16], [24, RENDER_RATE], [28, RENDER_RATE * 4], [40, array.length - 44]]) {
+  for (const [offset, value] of [[4, 36 + frames * 4], [16, 16], [24, RENDER_RATE], [28, RENDER_RATE * 4], [40, frames * 4]]) {
     view.setUint32(offset, value, true);
   }
   for (const [offset, value] of [[20, 1], [22, 2], [32, 4], [34, 16]]) view.setUint16(offset, value, true);
+  return array;
+}
+
+function exportPCM(channels, gain, start, end) {
+  const array = new Uint8Array((end - start) * 4), view = new DataView(array.buffer);
   for (const channel of [0, 1]) {
-    for (let frame = 0; frame < frames; frame++) {
-      view.setInt16(44 + frame * 4 + channel * 2, Math.round(channels[channel][frame] * gain * 32767), true);
+    for (let frame = start; frame < end; frame++) {
+      view.setInt16((frame - start) * 4 + channel * 2, Math.round(channels[channel][frame] * gain * 32767), true);
     }
   }
   return array;
 }
 
 function exportWindow(current, first, last, loop) {
-  const window = renderWindow(current, first, last);
+  const window = renderWindow(current, first, last, true);
   if (loop) {
     window.start = window.onset;
     window.crop = Math.round(0.12 * RENDER_RATE);
@@ -187,10 +194,22 @@ function exportWindow(current, first, last, loop) {
     }
   }
   window.frames += Math.round(((lastEnd - window.end) * window.step + EXPORT_TAIL_SECONDS) * RENDER_RATE);
-  if (window.crop + window.frames > (MAX_RENDER_SECONDS + EXPORT_TAIL_SECONDS) * RENDER_RATE) {
+  if (window.crop + window.frames > (MAX_EXPORT_SECONDS + EXPORT_TAIL_SECONDS + 0.12) * RENDER_RATE) {
     toolError("This export's ringing notes exceed the render limit.");
   }
   return { window, bodyFrames };
+}
+
+function songExportFrames(channels, bodyFrames, gain) {
+  const frames = channels[0].length;
+  // Below half a PCM step, the exported sample rounds to silence.
+  const silence = 0.5 / (gain * 32767);
+  for (let frame = frames - 1; frame >= bodyFrames; frame--) {
+    if (Math.max(Math.abs(channels[0][frame]), Math.abs(channels[1][frame])) >= silence) {
+      return Math.min(frames, frame + 1 + RENDER_RATE / 10);
+    }
+  }
+  return bodyFrames;
 }
 
 async function saveMix(current, first, last, loop, documentName) {
@@ -211,19 +230,22 @@ async function saveMix(current, first, last, loop, documentName) {
   for (const channel of channels) for (const value of channel) peak = Math.max(peak, Math.abs(value));
   if (!Number.isFinite(peak)) toolError("The export contains an invalid audio sample.");
   const gain = peak >= 32766.5 / 32767 ? 0.98 / peak : 1;
-  const bytes = exportPCM(channels, gain);
+  const frames = loop ? bodyFrames : songExportFrames(channels, bodyFrames, gain);
   const { upload } = await soundIPC("export_begin", {
-    size: bytes.length, name: current.title?.trim() || documentName, first_bar: first, last_bar: last,
+    size: 44 + frames * 4, name: current.title?.trim() || documentName, first_bar: first, last_bar: last,
   });
+  const write = (chunk, offset) => {
+    let text = "";
+    for (let i = 0; i < chunk.length; i += 8192) text += String.fromCharCode(...chunk.subarray(i, i + 8192));
+    return soundIPC("export_write", { upload, offset, data: btoa(text) }, true);
+  };
   try {
-    for (let offset = 0; offset < bytes.length; offset += 262144) {
-      const chunk = bytes.subarray(offset, offset + 262144);
-      let text = "";
-      for (let i = 0; i < chunk.length; i += 8192) text += String.fromCharCode(...chunk.subarray(i, i + 8192));
-      await soundIPC("export_write", { upload, offset, data: btoa(text) }, true);
+    await write(exportHeader(frames), 0);
+    for (let frame = 0; frame < frames; frame += EXPORT_CHUNK_FRAMES) {
+      await write(exportPCM(channels, gain, frame, Math.min(frame + EXPORT_CHUNK_FRAMES, frames)), 44 + frame * 4);
     }
     return { ...await soundIPC("export_finish", { upload }), mode: loop ? "loop" : "song",
-      bars: [first, last], frames: channels[0].length, seconds: channels[0].length / RENDER_RATE,
+      bars: [first, last], frames, seconds: frames / RENDER_RATE,
       sample_rate: RENDER_RATE, gain_db: Math.round(200 * Math.log10(gain)) / 10, peak: peak * gain };
   } catch (error) {
     try { await soundIPC("export_cancel", { upload }); } catch { /* The host removes unfinished transfers on exit. */ }
@@ -231,20 +253,41 @@ async function saveMix(current, first, last, loop, documentName) {
   }
 }
 
-async function mixRequest(args, exporting = false) {
+async function mixRequest(args, exporting = false, wait = false) {
   if (args.job) return mixJob(args.job);
   await writePending();
+  if (exporting && pendingEdits.length) toolError("An edit is still pending. Retry the edit before exporting.");
   const snapshot = await window.minerva.document.snapshot();
   const current = parseSong(snapshot.text);
   const loop = exporting ? (args.mode ?? (lpOn && lp ? "loop" : "song")) === "loop" : lpOn;
   const selected = loop && lpOn ? lp : null;
   const first = args.from_bar ?? (selected ? selected[0] + 1 : 1);
   const last = args.to_bar ?? (args.from_bar == null && selected ? selected[1] + 1 : current.bars);
-  renderWindow(current, first, last);
+  renderWindow(current, first, last, exporting);
   const name = snapshot.path?.split(/[\\/]/).at(-1)?.replace(/\.minsong$/i, "") || "Untitled song";
-  return { revision: snapshot.version, ...startMixJob(() =>
-    exporting ? saveMix(current, first, last, loop, name) : checkMix(current, first, last)) };
+  const request = startMixJob(() =>
+    exporting ? saveMix(current, first, last, loop, name) : checkMix(current, first, last), wait);
+  return { revision: snapshot.version, ...await request };
 }
+
+$("export").onclick = async () => {
+  if (!song) return;
+  if (peek != null) {
+    stat("Return to the current version before exporting.");
+    return;
+  }
+  const button = $("export");
+  button.disabled = true;
+  stat("Exporting WAV…");
+  try {
+    const { status, result, message } = await mixRequest({}, true, true);
+    stat(status === "done" ? `Exported ${result.path}` : `Export failed: ${message}`);
+  } catch (error) {
+    stat(`Export failed: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+};
 
 if (typeof window.minerva?.registerPanelTool === "function") {
   registerMusicTool("instruments", async ({ query = "", get }) => {
