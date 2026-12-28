@@ -134,7 +134,7 @@ function tune(r) {
     b.e.gain.value = (k.echo / 100) * 0.7;
     b.ro.gain.value = (k.room / 100) ** 1.4 * 1.5;
     b.pn.pan.value = (k.pan || 0) / 50;
-    const rl = recordedBanks.has(recordingKey(p)) ? 0 : k.retro || 0;
+    const rl = recordingBank(p, r) ? 0 : k.retro || 0;
     b.sp.frequency.value =
       (I(p).amp ? 2600 + k.bright * 45 : 22000) * 2 ** (-rl / 36);
     const dv = k.drive + rl / 1000;

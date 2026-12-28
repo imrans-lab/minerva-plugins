@@ -59,6 +59,7 @@ function activeParts(current) {
 async function renderSection(current, window) {
   const context = new OfflineAudioContext(2, window.frames + window.crop, RENDER_RATE);
   const rig = makeRig(context, current, true);
+  rig.recordings = new Map(current.parts.map((part) => [part.id, recordingBank(part)]));
   tune(rig);
   // Schedule the notes by attack so the kick's sidechain follows the player.
   const attacks = new Map();

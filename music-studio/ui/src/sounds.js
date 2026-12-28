@@ -138,6 +138,10 @@ const chosenPreset = (p) => soundChoice(p).startsWith("sf2:") ? soundChoice(p) :
 const recordingKey = (p) => chosenPreset(p) ||
   (wantsRecording(p) && soundCatalog[p.inst]?.ready ? p.inst : "");
 
+function recordingBank(part, rig) {
+  return rig?.recordings ? rig.recordings.get(part.id) : recordedBanks.get(recordingKey(part));
+}
+
 function decodeBase64(text) {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
@@ -370,7 +374,7 @@ function bowedHit(c, filter, bank, part, midi, time, length, velocity, round, re
 }
 
 function recordedHit(r, part, midi, time, length, velocity, bus, k) {
-  const bank = recordedBanks.get(recordingKey(part));
+  const bank = recordingBank(part, r);
   if (!bank) return false;
   const c = r.c;
   const drum = isD(part);

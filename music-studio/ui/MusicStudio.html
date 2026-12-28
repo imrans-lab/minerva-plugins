@@ -1056,6 +1056,10 @@ const chosenPreset = (p) => soundChoice(p).startsWith("sf2:") ? soundChoice(p) :
 const recordingKey = (p) => chosenPreset(p) ||
   (wantsRecording(p) && soundCatalog[p.inst]?.ready ? p.inst : "");
 
+function recordingBank(part, rig) {
+  return rig?.recordings ? rig.recordings.get(part.id) : recordedBanks.get(recordingKey(part));
+}
+
 function decodeBase64(text) {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
@@ -1288,7 +1292,7 @@ function bowedHit(c, filter, bank, part, midi, time, length, velocity, round, re
 }
 
 function recordedHit(r, part, midi, time, length, velocity, bus, k) {
-  const bank = recordedBanks.get(recordingKey(part));
+  const bank = recordingBank(part, r);
   if (!bank) return false;
   const c = r.c;
   const drum = isD(part);
@@ -1514,7 +1518,7 @@ function tune(r) {
     b.e.gain.value = (k.echo / 100) * 0.7;
     b.ro.gain.value = (k.room / 100) ** 1.4 * 1.5;
     b.pn.pan.value = (k.pan || 0) / 50;
-    const rl = recordedBanks.has(recordingKey(p)) ? 0 : k.retro || 0;
+    const rl = recordingBank(p, r) ? 0 : k.retro || 0;
     b.sp.frequency.value =
       (I(p).amp ? 2600 + k.bright * 45 : 22000) * 2 ** (-rl / 36);
     const dv = k.drive + rl / 1000;
@@ -4381,6 +4385,7 @@ function activeParts(current) {
 async function renderSection(current, window) {
   const context = new OfflineAudioContext(2, window.frames + window.crop, RENDER_RATE);
   const rig = makeRig(context, current, true);
+  rig.recordings = new Map(current.parts.map((part) => [part.id, recordingBank(part)]));
   tune(rig);
   // Schedule the notes by attack so the kick's sidechain follows the player.
   const attacks = new Map();
