@@ -233,6 +233,7 @@
       "minerva_council_models",
       "minerva_council_chat_generate",
       "capability:mcp.proxy:minerva_create_chat",
+      "capability:mcp.proxy:minerva_create_note",
       "capability:mcp.proxy:minerva_send_message"
     ],
     "panels": [
@@ -253,6 +254,7 @@
           "minerva_council_models",
           "minerva_council_chat_generate",
           "capability:mcp.proxy:minerva_create_chat",
+          "capability:mcp.proxy:minerva_create_note",
           "capability:mcp.proxy:minerva_send_message"
         ],
         "file_extensions": [
@@ -283,6 +285,7 @@
     "host_capabilities": [
       "host.providers.chat",
       "mcp.proxy:minerva_create_chat",
+      "mcp.proxy:minerva_create_note",
       "mcp.proxy:minerva_send_message",
       "host.chat_providers.register",
       "host.models.list_providers",

@@ -139,6 +139,9 @@ A name that matches no member, or two, is refused with the list of seats —
 Council does not guess which member you meant. A seat held by a human member is
 the local user's own, and no round ever puts words in it.
 
+Use **Keep as note** below a chair’s synthesis to save its text in the project’s
+notes. The **Kept** section records which conclusion the note came from.
+
 ## The tool surface
 
 Nine tools. Five answer a caller; four belong to the host and the panel and are

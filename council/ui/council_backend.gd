@@ -43,6 +43,7 @@ const MODELS_CHANNEL := "minerva_council_models"
 const SEND_MESSAGE_CHANNEL := "capability:mcp.proxy:minerva_send_message"
 const CREATE_CHAT_CHANNEL := "capability:mcp.proxy:minerva_create_chat"
 const CHOOSE_COUNCIL_CHANNEL := "minerva_council_chat_generate"
+const CREATE_NOTE_CHANNEL := "capability:mcp.proxy:minerva_create_note"
 
 ## How long the panel waits for one hop. The broker gives the backend 1800 s;
 ## these calls are local engine work and a wait this long already means the
@@ -268,6 +269,13 @@ func ask_council(definition_id: String, question: String, current_record: Callab
 	if not bool(sent.get("ok", false)):
 		return {"ok": false, "message": "The question may not have reached Council. Check chat “%s”. %s" % [name, sent.get("message", "")]}
 	return {"ok": true, "chat_id": chat_id, "name": name, "sent": true}
+
+
+func create_note(title: String, text: String) -> Dictionary:
+	var result := await _send(CREATE_NOTE_CHANNEL, {"title": title, "content": text})
+	if result.get("code") == "permission_denied":
+		result["message"] = "In Plugin Manager, allow minerva_create_note for Council, then try again."
+	return result
 
 
 ## Hand `text` to the chat `chat_id` names. The caller resolves the id from the

@@ -820,6 +820,8 @@ func _wrapper_command(command: String, message: Dictionary, request_id: String,
 			return await _chat_handoff(payload, request_id, revision)
 		"wrapper.ask_council":
 			return await _ask_council(payload, request_id, revision)
+		"wrapper.keep_conclusion":
+			return await _keep_conclusion(payload, request_id, revision)
 		"wrapper.get_preferences":
 			return _ok(request_id, revision, _read_preferences())
 		"wrapper.set_preference":
@@ -847,6 +849,45 @@ func _ask_council(payload: Dictionary, request_id: String, revision: int) -> Dic
 	if not bool(answer.get("ok", false)):
 		return _err(request_id, _record.revision(), "internal", "%s. %s" % [definition_name, answer.get("message", "")], false)
 	return _ok(request_id, _record.revision(), answer)
+
+
+func _keep_conclusion(payload: Dictionary, request_id: String, revision: int) -> Dictionary:
+	if _backend == null or _record.is_unreadable():
+		return _err(request_id, revision, "internal", "Council could not reach the notes in this project.", false)
+	var epoch := _document_epoch
+	var session_id := str(payload.get("session_id", ""))
+	var run_id := str(payload.get("run_id", ""))
+	var contribution_id := str(payload.get("contribution_id", ""))
+	var session: Dictionary = _record.find_session(session_id)
+	var text := ""
+	for run: Dictionary in session.get("runs", []):
+		if run.get("run_id") != run_id:
+			continue
+		var synthesis: Variant = run.get("synthesis")
+		if synthesis is Dictionary and synthesis.get("contribution_id") == contribution_id \
+				and synthesis.get("status") == "complete":
+			text = str(synthesis.get("text", ""))
+		break
+	if text.strip_edges().is_empty():
+		return _err(request_id, revision, "internal", "This conclusion is no longer available.", false)
+	for outcome: Dictionary in session.get("outcomes", []):
+		if outcome.get("run_id") == run_id and outcome.get("contribution_id") == contribution_id:
+			return _err(request_id, revision, "internal", "This conclusion already has a note in Kept.", false)
+	var title := "Council conclusion · " + str(session.get("question", "")).replace("\n", " ").replace("\r", " ").left(65)
+	var created: Dictionary = await _backend.create_note(title, text)
+	if not bool(created.get("ok", false)):
+		return _err(request_id, _record.revision(), "internal", str(created.get("message", "")), false)
+	var note: Dictionary = created.get("body", {})
+	var note_id := str(note.get("note_id", ""))
+	var linked := false
+	if not note_id.is_empty() and epoch == _document_epoch:
+		var result := await _relay_to_engine({
+			"request_id": request_id, "command": "outcome.retain", "base_revision": _record.revision(),
+			"payload": {"session_id": session_id, "run_id": run_id, "contribution_id": contribution_id,
+				"note_ref": note_id, "note_label": title},
+		})
+		linked = bool(result.get("ok", false))
+	return _ok(request_id, _record.revision(), {"linked": linked, "note_name": title})
 
 
 ## Hand the selected contributions to the chat this session is bound to.

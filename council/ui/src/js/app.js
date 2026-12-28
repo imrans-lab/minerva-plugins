@@ -37,7 +37,9 @@
     modelsKnown: false,
     unreadable: '',
     refusal: null,
-    ask: { question: '', inFlight: false, chatId: '' }
+    ask: { question: '', inFlight: false, chatId: '' },
+    keep: Object.create(null),
+    keeping: false
   };
 
   var ui = {};
@@ -177,7 +179,10 @@
     }
     return D.frag([
       askBox(R.editableDefinition(state.snapshot, session)),
-      global.CouncilSessionPane.sessionPane(state.snapshot, session, { picked: state.picked })
+      global.CouncilSessionPane.sessionPane(state.snapshot, session, {
+        picked: state.picked,
+        keepButton: function (run) { return keepButton(session, run); }
+      })
     ]);
   }
 
@@ -242,6 +247,49 @@
     });
     state.snapshot.view = view;
     bridge.send('wrapper.set_view', { view: view });
+  }
+
+  function keepButton(session, run) {
+    var synthesis = run.synthesis;
+    if (synthesis.status !== 'complete' || !R.text(synthesis.text).trim()) { return null; }
+    var key = [state.snapshot.project_id, session.session_id, run.run_id, synthesis.contribution_id].join('/');
+    var status = state.keep[key];
+    var retained = R.list(session.outcomes).some(function (outcome) {
+      return outcome.run_id === run.run_id && outcome.contribution_id === synthesis.contribution_id;
+    });
+    return D.frag([
+      el('button', { class: 'action quiet', type: 'button',
+        disabled: state.keeping || retained || (status && status.created),
+        text: retained ? 'Kept as note' : 'Keep as note', onclick: function () {
+          keepConclusion(key, session.session_id, run.run_id, synthesis.contribution_id);
+        } }),
+      status && el('span', { role: 'status', text: status.message })
+    ]);
+  }
+
+  async function keepConclusion(key, sessionId, runId, contributionId) {
+    if (state.keeping) { return; }
+    state.keeping = true;
+    state.keep[key] = { message: 'Keeping conclusion…' };
+    render();
+    try {
+      var reply = await bridge.send('wrapper.keep_conclusion', {
+        session_id: sessionId, run_id: runId, contribution_id: contributionId
+      });
+      if (reply && reply.ok) {
+        var note = reply.payload;
+        state.keep[key] = { created: true, message: note.linked ? 'Saved as “' + note.note_name + '”.'
+          : 'The note “' + note.note_name + '” exists. Council could not add its link to Kept.' };
+        await bridge.read();
+      } else {
+        state.keep[key] = { message: reply && reply.error ? reply.error.message : 'Council could not confirm the note.' };
+      }
+    } catch (error) {
+      state.keep[key] = { message: 'Council could not confirm the note. Check project notes before trying again.' };
+    } finally {
+      state.keeping = false;
+      render();
+    }
   }
 
   function detailContent(session) {

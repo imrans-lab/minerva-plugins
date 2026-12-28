@@ -2014,22 +2014,6 @@ window.CouncilPresets = [
     ]);
   }
 
-  // Why there is no "Keep as a note" button.
-  //
-  // `outcome.retain` records a link from a conclusion to the note that holds it,
-  // and it needs the ref of a note that already exists. Creating that note is a
-  // host action, and this panel holds no grant that performs one — so a keep
-  // control here would be a button that could only ever fail. The retained
-  // outcomes an agent has made are shown; making one is not yet the panel's.
-  function keepingNote() {
-    return el('p', {
-      class: 'superseded group',
-      text: 'Conclusions are kept as notes by asking Council through its tools. The panel '
-        + 'cannot create a note itself yet, so it offers no button for it; what has been '
-        + 'kept appears under Kept.'
-    });
-  }
-
   function outcomes(session) {
     var kept = R.list(session.outcomes);
     if (!kept.length) { return null; }
@@ -2091,6 +2075,7 @@ window.CouncilPresets = [
             data: { compare: head.synthesis.contribution_id },
             text: 'Compare'
           }),
+          view.keepButton(head.run),
           el('label', { class: 'action quiet' }, [
             el('input', {
               type: 'checkbox',
@@ -2135,19 +2120,14 @@ window.CouncilPresets = [
         // "revised after the follow-up" can be checked against what it revised.
         // The newest one is not repeated here: it is already at the top of the
         // pane, where a reader looks for the conclusion.
-        run.synthesis && (!head || head.run !== run) && P.contributionBlock(definition, run.synthesis, {
-          picked: !!picked[run.synthesis.contribution_id]
-        })
+        run.synthesis && (!head || head.run !== run) && D.frag([
+          P.contributionBlock(definition, run.synthesis, { picked: !!picked[run.synthesis.contribution_id] }),
+          el('div', { class: 'row' }, [view.keepButton(run)])
+        ])
       ]));
     });
 
     blocks.push(outcomes(session));
-    // Said once, at the foot of the session, whether or not anything is kept —
-    // the absence of the control is what needs explaining, and it is most
-    // conspicuous when the list is empty.
-    if (R.completedContributions(session).length || R.list(session.outcomes).length) {
-      blocks.push(keepingNote());
-    }
     return D.frag(blocks);
   }
 
@@ -3077,7 +3057,9 @@ window.CouncilPresets = [
     modelsKnown: false,
     unreadable: '',
     refusal: null,
-    ask: { question: '', inFlight: false, chatId: '' }
+    ask: { question: '', inFlight: false, chatId: '' },
+    keep: Object.create(null),
+    keeping: false
   };
 
   var ui = {};
@@ -3217,7 +3199,10 @@ window.CouncilPresets = [
     }
     return D.frag([
       askBox(R.editableDefinition(state.snapshot, session)),
-      global.CouncilSessionPane.sessionPane(state.snapshot, session, { picked: state.picked })
+      global.CouncilSessionPane.sessionPane(state.snapshot, session, {
+        picked: state.picked,
+        keepButton: function (run) { return keepButton(session, run); }
+      })
     ]);
   }
 
@@ -3282,6 +3267,49 @@ window.CouncilPresets = [
     });
     state.snapshot.view = view;
     bridge.send('wrapper.set_view', { view: view });
+  }
+
+  function keepButton(session, run) {
+    var synthesis = run.synthesis;
+    if (synthesis.status !== 'complete' || !R.text(synthesis.text).trim()) { return null; }
+    var key = [state.snapshot.project_id, session.session_id, run.run_id, synthesis.contribution_id].join('/');
+    var status = state.keep[key];
+    var retained = R.list(session.outcomes).some(function (outcome) {
+      return outcome.run_id === run.run_id && outcome.contribution_id === synthesis.contribution_id;
+    });
+    return D.frag([
+      el('button', { class: 'action quiet', type: 'button',
+        disabled: state.keeping || retained || (status && status.created),
+        text: retained ? 'Kept as note' : 'Keep as note', onclick: function () {
+          keepConclusion(key, session.session_id, run.run_id, synthesis.contribution_id);
+        } }),
+      status && el('span', { role: 'status', text: status.message })
+    ]);
+  }
+
+  async function keepConclusion(key, sessionId, runId, contributionId) {
+    if (state.keeping) { return; }
+    state.keeping = true;
+    state.keep[key] = { message: 'Keeping conclusion…' };
+    render();
+    try {
+      var reply = await bridge.send('wrapper.keep_conclusion', {
+        session_id: sessionId, run_id: runId, contribution_id: contributionId
+      });
+      if (reply && reply.ok) {
+        var note = reply.payload;
+        state.keep[key] = { created: true, message: note.linked ? 'Saved as “' + note.note_name + '”.'
+          : 'The note “' + note.note_name + '” exists. Council could not add its link to Kept.' };
+        await bridge.read();
+      } else {
+        state.keep[key] = { message: reply && reply.error ? reply.error.message : 'Council could not confirm the note.' };
+      }
+    } catch (error) {
+      state.keep[key] = { message: 'Council could not confirm the note. Check project notes before trying again.' };
+    } finally {
+      state.keeping = false;
+      render();
+    }
   }
 
   function detailContent(session) {
