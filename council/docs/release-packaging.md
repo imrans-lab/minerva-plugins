@@ -112,20 +112,17 @@ The registry advertises one download URL per declared target.
 `registry.json` is generated **from tags**, so it can only ever describe a
 release that already exists. The order is fixed:
 
-1. **Merge to `main`.** The `council` workflow runs `test` and `package` on the
-   push. Nothing is tagged yet.
-2. **CI computes the tag** in the `release` job. While
-   `COUNCIL_STABLE_RELEASE` is `false`, every push (including `main`) produces
-   `council-v<version>-branch-<branch>` with `prerelease: true`. Artifacts and
-   staging installs remain available; the public registry skips these tags.
-   Enable the checked-in gate only after T13 and real-model/desktop acceptance
-   are recorded. Then `main` publishes `council-v<manifest.version>`; other
-   branches remain prereleases. `scripts/release-publish-guard.sh` refuses to move an existing
-   stable tag — a re-run of the same commit keeps the release it already
-   published, and a new release means bumping `version` in the manifest.
-3. **CI publishes the GitHub Release** and uploads
-   `council-<version>-linux-x86_64.tar.gz` to it. This is the point at which the
-   tag exists.
+1. **Merge to `main`.** The push builds installable artifacts. Publication
+   requires a separate workflow dispatch.
+2. **Dispatch the `council` workflow with `publish` enabled** after the package
+   and desktop acceptance checks. With `COUNCIL_STABLE_RELEASE` enabled on
+   `main`, the release job selects `council-v<manifest.version>`. Dispatches
+   on other branches or with the stable-release setting off use
+   `council-v<version>-branch-<branch>`, which the public registry skips.
+   The publish guard keeps existing stable tags fixed. Bump the manifest
+   version for each new stable release.
+3. **CI publishes the GitHub Release** with the package for each declared
+   target. The tag exists once the release is published.
 4. **Regenerate the registry, locally, afterwards:**
 
    ```bash

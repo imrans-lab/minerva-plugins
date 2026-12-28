@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import io
 import json
+import sys
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -73,6 +74,8 @@ def package(root: Path, manifest: dict[str, Any], binary: Path, target: str, out
 
 
 def main() -> None:
+    # The release workflow reads this filename with Bash on Windows too.
+    sys.stdout.reconfigure(newline="\n")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--print-name", action="store_true")
     parser.add_argument("target")

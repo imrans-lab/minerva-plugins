@@ -259,6 +259,7 @@ def check_smoke(root: Path, manifest: dict, target: str, smoke: Path) -> None:
     env = {
         "PATH": os.pathsep.join(("/usr/bin", "/bin")),
         "HOME": str(root),
+        "PYTHONUTF8": "1",
         "PLUGIN_SMOKE_TIMEOUT_SECONDS": os.environ.get("PLUGIN_SMOKE_TIMEOUT_SECONDS", "30"),
     }
     if os.name == "nt":
@@ -281,7 +282,7 @@ def check_smoke(root: Path, manifest: dict, target: str, smoke: Path) -> None:
     # Independence is carried by cwd and the reduced PATH, not by the spelling.
     result = subprocess.run(
         [sys.executable, str(smoke.resolve()), str(entrypoint.resolve())],
-        cwd=root, env=env, capture_output=True, text=True,
+        cwd=root, env=env, capture_output=True, text=True, encoding="utf-8",
     )
     sys.stdout.write(result.stdout)
     if result.returncode != 0:
