@@ -257,7 +257,7 @@ handoff to the bound chat, and refusal when the session has no chat binding.
 
 ---
 
-## 4. The real-model desktop scenario — NOT PERFORMED
+## 4. The real-model desktop walkthrough
 
 **The live run did not happen. No Council session has been consulted by a real
 model. Nothing in this document should be read as evidence that it has.**
@@ -295,15 +295,20 @@ launching Minerva from the command line (`godot --path .../src`) kills the
 owner's editor, and running a second Minerva was ruled out. So this thread stops
 here and reports, rather than improvising.
 
-### What is needed to perform it
+### Candidate setup
 
-1. The owner starts Minerva from the editor (or the orchestrator starts it once
-   the editor is down), with **at least one provider enabled and one model in
-   the catalogue**.
-2. Council installed from this worktree and started, so the entry appears in the
-   chat provider chooser.
-3. Then the script below, driven through `mcp__minerva__*`, in scratch documents
-   named with a `council-t11-` prefix, never in the owner's open work.
+Use an isolated Minerva build that includes the project save changes and the
+option to show a newly created chat. Use a fresh profile and its own Docket.
+Install the candidate Council archive through Minerva's installer. Create two
+scratch projects with a `council-t11-` prefix.
+
+Run the Linux walkthrough in the live-test container with its test account.
+Use GLM-5.3-Flash through TurnRock. For the failed member, configure a second
+model entry that points to a closed loopback port. Record the app's exit status,
+the system crash list for the run, and why any step could not be performed.
+
+For Windows and macOS, install the matching candidate archive, open a Council
+tab, complete one Ask, save, and reopen the project.
 
 ### The script, in order
 
@@ -329,10 +334,11 @@ chooser, and not the name that was asked for.
 
 **C. Consultation with a real model**
 
-- [ ] Open a chat, choose **Council**, and ask council A's question.
-- [ ] The chair's synthesis arrives as the assistant message inside the entry's
-      declared 120 s, or a reply that names the run and says it is still
-      deliberating.
+- [ ] Enter council A's question in the Council tab and press **Ask**. Minerva
+      opens and selects a new chat for the named council.
+- [ ] The chair's synthesis arrives as the assistant message. If a call needs
+      another wait, the chat continues waiting on the same round until it
+      receives the answer or reaches the chat's wait limit.
 - [ ] **Record `model_id` and `usage` from each contribution in the record.**
       A contribution with no `model_id`, or usage of zero, means no real call
       was made and this whole section is void.
@@ -353,12 +359,11 @@ chooser, and not the name that was asked for.
 - [ ] In the chat, `/ask <member> <question>`. Same rule, from the other side.
 - [ ] In the chat, `/bench`. The text equals what the record holds.
 
-**F. An outcome retained**
+**F. Keep a conclusion**
 
-- [ ] Retain a conclusion as a note. Reopen the session: the outcome is listed
-      with its link back to the contribution.
-- [ ] Delete the note, reopen: the outcome is still listed, marked as a note
-      that cannot be resolved. Never silently dropped.
+- [ ] Click **Keep as note** on a chair's synthesis and check the new note in
+      the project. Reopen the session and verify that **Kept** lists the note
+      linked to its source conclusion.
 
 **G. Save, restart, reopen**
 
@@ -374,7 +379,8 @@ chooser, and not the name that was asked for.
       (`council-t11-b`).
 - [ ] The export carries no session, no chat id and no question from A. Sweep
       the bytes.
-- [ ] Ask a question in B. It runs on B's copy and A is untouched.
+- [ ] Submit a question with **Ask** in B. The consultation appears in B's copy,
+      and A's saved record is unchanged.
 
 **I. The failure paths**
 
@@ -382,9 +388,9 @@ chooser, and not the name that was asked for.
       Refused before a round starts, naming the models that exist.
 - [ ] **Missing source** — import a definition without content and consult a
       member grounded in it. The refusal names the source.
-- [ ] **One failed member** — disable one provider mid-round, or use a member on
-      a provider with no key. The round is partial, the failed seat is named and
-      offers a retry, and the members that answered are still readable.
+- [ ] **One failed member** — assign the closed-loopback model entry to one
+      member. The round is partial, names the failed seat and offers a retry.
+      Answers from the other members are still readable.
 - [ ] **Plugin restart** — stop Council mid-round. The chat turn ends with a
       visible error rather than hanging. Start it, reopen: the interrupted run
       reads failed with an explicit retry and spent nothing.
