@@ -4321,7 +4321,8 @@ if (typeof window.minerva?.registerPanelTool === "function") {
 /* ---------- analysis and WAV export ---------- */
 const RENDER_RATE = 48000;
 const MAX_RENDER_SECONDS = 180;
-const EXPORT_TAIL_SECONDS = 8;
+// Allow the longest recorded release and its decaying echoes to finish.
+const EXPORT_TAIL_SECONDS = 18;
 const mixJobs = new Map();
 let mixQueue = Promise.resolve();
 
@@ -4517,11 +4518,13 @@ async function saveMix(current, first, last, loop, documentName) {
   await prepareBandSounds(new OfflineAudioContext(2, 1, RENDER_RATE), current.parts);
   const rendered = await renderSection(current, window);
   const channels = [0, 1].map((channel) => {
-    const audio = rendered.getChannelData(channel).subarray(window.crop);
-    if (!loop) return audio;
-    // Periodize the mix, so the delayed sound crossing the end arrives at the start.
-    const folded = Float32Array.from(audio.subarray(0, bodyFrames));
-    for (let index = bodyFrames; index < audio.length; index++) folded[index % bodyFrames] += audio[index];
+    const audio = rendered.getChannelData(channel);
+    if (!loop) return audio.subarray(window.crop);
+    const bodyEnd = window.crop + bodyFrames;
+    const folded = audio.slice(window.crop, bodyEnd);
+    // Wrap early attacks into the end and ringing after the last bar into the start.
+    for (let index = 0; index < window.crop; index++) folded[bodyFrames - window.crop + index] += audio[index];
+    for (let index = bodyEnd; index < audio.length; index++) folded[(index - bodyEnd) % bodyFrames] += audio[index];
     return folded;
   });
   let peak = 0;

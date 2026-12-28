@@ -82,14 +82,28 @@ jobs:
           manifest.pop("setup", None)
           (package / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           lines = []
-          for file in sorted(path for path in package.rglob("*") if path.is_file()):
+          checksums = package / "SHA256SUMS"
+          for file in sorted(path for path in package.rglob("*") if path.is_file() and path != checksums):
               with file.open("rb") as stream:
                   digest = hashlib.file_digest(stream, "sha256").hexdigest()
               lines.append(f"{digest}  {file.relative_to(package).as_posix()}")
-          (package / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          checksums.write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
           python3 ../scripts/verify-packed-manifest.py manifest.json package/manifest.json
-          python3 ../scripts/smoke/mcp_smoke.py "$PWD/package/$bin"
+          python3 - "$PWD/package/$bin" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          requests = [{"jsonrpc": "2.0", "id": index, "method": method}
+                      for index, method in enumerate(("initialize", "tools/list"), 1)]
+          result = subprocess.run([sys.argv[1]], input="".join(json.dumps(call) + "\n" for call in requests),
+                                  capture_output=True, text=True, check=True, timeout=12)
+          initialized, listed = map(json.loads, result.stdout.splitlines())
+          assert initialized["id"] == 1 and initialized["result"]["serverInfo"]["name"] == "music_studio", initialized
+          # The six agent tools are registered by the panel.
+          assert listed["id"] == 2 and listed["result"]["tools"] == [], listed
+          PY
           tar -czf "dist/music_studio-${version}-${TARGET}.tar.gz" -C package .
 
       - uses: actions/upload-artifact@v7
@@ -105,7 +119,7 @@ jobs:
 
   release:
     needs: [build, secret-scan]
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

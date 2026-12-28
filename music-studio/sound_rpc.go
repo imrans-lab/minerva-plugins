@@ -185,6 +185,15 @@ func exportName(title string, first, last int64) (string, error) {
 	if stem == "" {
 		stem = "Untitled song"
 	}
+	// Windows reserves device names even with a file extension.
+	device, _, _ := strings.Cut(stem, ".")
+	device = strings.ToUpper(strings.TrimSpace(device))
+	switch device {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³":
+		stem = "Music - " + stem
+	}
 	return fmt.Sprintf("%s - bars %d-%d", stem, first, last), nil
 }
 
