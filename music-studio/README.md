@@ -4,7 +4,7 @@ Write and edit songs in notation or tablature, by hand or with the six Music Stu
 
 ## Playing and exporting
 
-Choose an instrument, then use its Get button to approve a recording download. Until the recording is ready, the part plays with its synthesized sound. An installed FluidR3 GM or a SoundFont you import can be used without downloading a new library.
+Use an instrument’s Get button to download its recordings. An agent can use the instruments tool to start that download after you agree in the chat. Until the recording is ready, the part plays with its synthesized sound. An installed FluidR3 GM or a SoundFont you import can be used without downloading a new library.
 
 The Check tool measures loudness and clipping. Lower a part’s Volume before raising other parts to compensate, and use Left/right when instruments compete for space. Export writes a stereo WAV to Music Studio in your home Music folder, or to Music Studio in your home folder if Music does not exist. Loop mode carries the ringing tail into the start. Song mode keeps the tail at the end. The export status gives the full path and any overall gain reduction.
 

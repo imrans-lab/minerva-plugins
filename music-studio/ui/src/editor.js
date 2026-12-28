@@ -754,7 +754,7 @@ $("side").addEventListener("click", (e) => {
   if (!a) return;
   if (a == "get-sound") {
     const part = parts().find((p) => p.id === cs);
-    if (part) void getSound(part.inst, e.target);
+    if (part) void getSound(part.inst);
     return;
   }
   if (a == "hear") {

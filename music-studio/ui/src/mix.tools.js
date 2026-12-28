@@ -318,10 +318,14 @@ $("export").onclick = async () => {
 };
 
 if (typeof window.minerva?.registerPanelTool === "function") {
-  registerMusicTool("instruments", async ({ query = "", get }) => {
+  registerMusicTool("instruments", async ({ query = "", get, user_agreed }) => {
     if (!Object.keys(soundCatalog).length) await refreshRecordedCatalog();
     const ids = get ? [instrumentId(get)] : Object.keys(INST).filter((id) =>
       `${id} ${INST[id].n} ${INST[id].fam}`.toLowerCase().includes(query.toLowerCase()));
+    if (get && soundCatalog[ids[0]]) {
+      await refreshSoundStatus(ids[0]);
+      if (user_agreed === true) await getSound(ids[0]);
+    }
     const defaults = Object.fromEntries(Object.keys(INST).map((id) => [id, { ...defK(id), retro: 0 }]));
     const controls = [...KN, ["wires", "Snare wires"]].map(([key, label]) => {
       const [min, max] = controlLimits(key);
@@ -339,7 +343,8 @@ if (typeof window.minerva?.registerPanelTool === "function") {
         return { id, name: item.n, family: item.fam, drum: Boolean(item.drum), range: item.drum ? null : [noteName(item.lo), noteName(item.hi)],
           controls: extra.filter(({ key }) => Object.hasOwn(initial, key)).map((control) => ({ ...control, default: initial[control.key] })),
           control_defaults: Object.fromEntries(overrides), default_sound: initial.snd, choices: soundEntries({ inst: id, k: initial }),
-          recording: status, ...(get && status && !status.ready ? { next: "Select this part and press its Get button in Music Studio." } : {}) };
+          recording: status, ...(get && status && !status.ready && !status.getting && user_agreed !== true
+            ? { next: "After the person agrees to the download, call again with get and user_agreed: true. They can also press Get in Music Studio." } : {}) };
       }),
     };
   });

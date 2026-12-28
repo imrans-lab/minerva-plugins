@@ -113,23 +113,36 @@ async function refreshRecordedCatalog() {
   }
 }
 
-async function getSound(id, button) {
-  button.disabled = true;
+async function refreshSoundStatus(id) {
+  soundCatalog[id] = await soundIPC("status", { instrument: id });
+  refreshSoundControls();
+}
+
+async function getSound(id) {
+  const status = soundCatalog[id];
+  if (!status || status.ready || status.getting) return;
+  status.getting = true;
+  status.error = "";
+  refreshSoundControls();
+
+  const showFailure = (error) => {
+    soundCatalog[id].getting = false;
+    soundCatalog[id].error = error.message;
+    refreshSoundControls();
+  };
   try {
     soundCatalog[id] = await soundIPC("get", { instrument: id });
     refreshSoundControls();
-    while (soundCatalog[id].getting) {
-      await new Promise((resolve) => setTimeout(resolve, 450));
-      soundCatalog[id] = await soundIPC("status", { instrument: id });
-    }
-    await refreshRecordedCatalog();
-    prepareActiveRecordings();
+    void (async () => {
+      while (soundCatalog[id].getting) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        await refreshSoundStatus(id);
+      }
+      await refreshRecordedCatalog();
+      prepareActiveRecordings();
+    })().catch(showFailure);
   } catch (error) {
-    if (soundCatalog[id]) {
-      soundCatalog[id].getting = false;
-      soundCatalog[id].error = error.message;
-    }
-    refreshSoundControls();
+    showFailure(error);
   }
 }
 

@@ -331,6 +331,10 @@ text {
   font-size: 12px;
 }
 
+.sound-status a {
+  color: #6ea8ff;
+}
+
 .sound-status [role="status"] {
   flex-basis: 100%;
 }

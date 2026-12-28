@@ -338,6 +338,10 @@ text {
   font-size: 12px;
 }
 
+.sound-status a {
+  color: #6ea8ff;
+}
+
 .sound-status [role="status"] {
   flex-basis: 100%;
 }
@@ -1031,23 +1035,36 @@ async function refreshRecordedCatalog() {
   }
 }
 
-async function getSound(id, button) {
-  button.disabled = true;
+async function refreshSoundStatus(id) {
+  soundCatalog[id] = await soundIPC("status", { instrument: id });
+  refreshSoundControls();
+}
+
+async function getSound(id) {
+  const status = soundCatalog[id];
+  if (!status || status.ready || status.getting) return;
+  status.getting = true;
+  status.error = "";
+  refreshSoundControls();
+
+  const showFailure = (error) => {
+    soundCatalog[id].getting = false;
+    soundCatalog[id].error = error.message;
+    refreshSoundControls();
+  };
   try {
     soundCatalog[id] = await soundIPC("get", { instrument: id });
     refreshSoundControls();
-    while (soundCatalog[id].getting) {
-      await new Promise((resolve) => setTimeout(resolve, 450));
-      soundCatalog[id] = await soundIPC("status", { instrument: id });
-    }
-    await refreshRecordedCatalog();
-    prepareActiveRecordings();
+    void (async () => {
+      while (soundCatalog[id].getting) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        await refreshSoundStatus(id);
+      }
+      await refreshRecordedCatalog();
+      prepareActiveRecordings();
+    })().catch(showFailure);
   } catch (error) {
-    if (soundCatalog[id]) {
-      soundCatalog[id].getting = false;
-      soundCatalog[id].error = error.message;
-    }
-    refreshSoundControls();
+    showFailure(error);
   }
 }
 
@@ -3318,7 +3335,7 @@ $("side").addEventListener("click", (e) => {
   if (!a) return;
   if (a == "get-sound") {
     const part = parts().find((p) => p.id === cs);
-    if (part) void getSound(part.inst, e.target);
+    if (part) void getSound(part.inst);
     return;
   }
   if (a == "hear") {
@@ -4644,10 +4661,14 @@ $("export").onclick = async () => {
 };
 
 if (typeof window.minerva?.registerPanelTool === "function") {
-  registerMusicTool("instruments", async ({ query = "", get }) => {
+  registerMusicTool("instruments", async ({ query = "", get, user_agreed }) => {
     if (!Object.keys(soundCatalog).length) await refreshRecordedCatalog();
     const ids = get ? [instrumentId(get)] : Object.keys(INST).filter((id) =>
       `${id} ${INST[id].n} ${INST[id].fam}`.toLowerCase().includes(query.toLowerCase()));
+    if (get && soundCatalog[ids[0]]) {
+      await refreshSoundStatus(ids[0]);
+      if (user_agreed === true) await getSound(ids[0]);
+    }
     const defaults = Object.fromEntries(Object.keys(INST).map((id) => [id, { ...defK(id), retro: 0 }]));
     const controls = [...KN, ["wires", "Snare wires"]].map(([key, label]) => {
       const [min, max] = controlLimits(key);
@@ -4665,7 +4686,8 @@ if (typeof window.minerva?.registerPanelTool === "function") {
         return { id, name: item.n, family: item.fam, drum: Boolean(item.drum), range: item.drum ? null : [noteName(item.lo), noteName(item.hi)],
           controls: extra.filter(({ key }) => Object.hasOwn(initial, key)).map((control) => ({ ...control, default: initial[control.key] })),
           control_defaults: Object.fromEntries(overrides), default_sound: initial.snd, choices: soundEntries({ inst: id, k: initial }),
-          recording: status, ...(get && status && !status.ready ? { next: "Select this part and press its Get button in Music Studio." } : {}) };
+          recording: status, ...(get && status && !status.ready && !status.getting && user_agreed !== true
+            ? { next: "After the person agrees to the download, call again with get and user_agreed: true. They can also press Get in Music Studio." } : {}) };
       }),
     };
   });
