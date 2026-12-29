@@ -175,17 +175,14 @@ function renderWage(path) {
   container.innerHTML = "<h3></h3><dl></dl><p class='muted source'></p>";
   container.querySelector("h3").textContent = `What US ${wage.occupation} earn per year`;
   const list = container.querySelector("dl");
-  for (const [label, value] of [["Low · 25th", wage.low], ["Middle · 50th", wage.middle], ["High · 75th", wage.high]]) {
+  for (const band of wage.annual_wages) {
     const row = document.createElement("div");
     row.innerHTML = "<dt></dt><dd></dd>";
-    row.querySelector("dt").textContent = label;
-    row.querySelector("dd").textContent = dollars.format(value);
+    row.querySelector("dt").textContent = band.meaning;
+    row.querySelector("dd").textContent = dollars.format(band.dollars_per_year);
     list.append(row);
   }
-  const source = container.querySelector(".source");
-  const occupation = wage.occupationCode.replace("-", "");
-  const group = occupation.slice(0, 2) + "0000";
-  source.textContent = `Bureau of Labor Statistics · ${wage.year} · SOC ${wage.occupationCode}\nhttps://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=${group}&measure=01&occupation=${occupation}&year=${wage.year}`;
+  container.querySelector(".source").textContent = `${wage.publisher} · ${wage.year} · SOC ${wage.occupationCode}\n${wage.source}`;
 }
 
 function render() {

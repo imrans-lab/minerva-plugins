@@ -231,15 +231,19 @@ func (service *research) read(ctx context.Context, address, around string, part 
 	return pagePart{source, part, total, string(runes[start:min(start+partSize, len(runes))])}, nil
 }
 
+type wageBand struct {
+	Percentile     int    `json:"percentile"`
+	Meaning        string `json:"meaning"`
+	DollarsPerYear int    `json:"dollars_per_year"`
+	Source         string `json:"source"`
+}
+
 type wageRecord struct {
-	Occupation     string    `json:"occupation"`
-	OccupationCode string    `json:"occupation_code"`
-	Place          string    `json:"place"`
-	Year           int       `json:"year"`
-	Low            int       `json:"low"`
-	Middle         int       `json:"middle"`
-	High           int       `json:"high"`
-	Sources        [3]string `json:"sources"`
+	Occupation     string      `json:"occupation"`
+	OccupationCode string      `json:"occupation_code"`
+	Place          string      `json:"place"`
+	Year           int         `json:"year"`
+	AnnualWages    [3]wageBand `json:"annual_wages"`
 }
 
 var occupationCode = regexp.MustCompile(`^\d\d-\d{4}$`)
@@ -259,7 +263,6 @@ func (service *research) wage(ctx context.Context, code string) (wageRecord, err
 	record := wageRecord{Occupation: title, OccupationCode: code, Place: "US national"}
 	for index, kind := range [3]string{"12", "13", "14"} {
 		seriesIDs[index] = "OEUN" + strings.Repeat("0", 13) + strings.ReplaceAll(code, "-", "") + kind
-		record.Sources[index] = wageAPI + seriesIDs[index]
 	}
 	values, err := service.annualWages(ctx, seriesIDs)
 	if err != nil {
@@ -270,9 +273,14 @@ func (service *research) wage(ctx context.Context, code string) (wageRecord, err
 			record.Year = year
 		}
 	}
-	record.Low, record.Middle, record.High = values[0][record.Year], values[1][record.Year], values[2][record.Year]
-	if record.Year == 0 || record.Low > record.Middle || record.Middle > record.High {
+	low, middle, high := values[0][record.Year], values[1][record.Year], values[2][record.Year]
+	if record.Year == 0 || low > middle || middle > high {
 		return wageRecord{}, errors.New("there are no complete national annual wage percentiles for this occupation")
+	}
+	record.AnnualWages = [3]wageBand{
+		{25, "A quarter earn less than", low, wageAPI + seriesIDs[0]},
+		{50, "Half earn less than", middle, wageAPI + seriesIDs[1]},
+		{75, "Three quarters earn less than", high, wageAPI + seriesIDs[2]},
 	}
 	service.wages[code] = record
 	return record, nil

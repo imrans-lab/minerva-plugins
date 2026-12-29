@@ -155,9 +155,21 @@ export function movements(paths, scenario) {
 
 export function officialWage({ wage }) {
   if (!wage || typeof wage.occupation !== "string" || wage.place !== "US national" ||
-      !Number.isInteger(wage.year) || !/^https:\/\/api\.bls\.gov\//.test(wage.source)) return null;
-  const { low, middle, high } = wage;
+      !Number.isInteger(wage.year) || !/^\d{2}-\d{4}$/.test(wage.occupationCode)) return null;
+  const { low, middle, high, verificationSource, ...identity } = wage;
   if (![low, middle, high].every(value => Number.isInteger(value) && value > 0) ||
       low > middle || middle > high) return null;
-  return wage;
+  const occupation = wage.occupationCode.replace("-", "");
+  const group = occupation.slice(0, 2) + "0000";
+  const blsProfile = `https://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=${group}&measure=01&occupation=${occupation}&year=${wage.year}`;
+  return {
+    ...identity,
+    source: verificationSource ?? blsProfile,
+    publisher: verificationSource ? "Bureau of Labor Statistics via My Next Move" : "Bureau of Labor Statistics",
+    annual_wages: [
+      { percentile: 25, meaning: "A quarter earn less than", dollars_per_year: low },
+      { percentile: 50, meaning: "Half earn less than", dollars_per_year: middle },
+      { percentile: 75, meaning: "Three quarters earn less than", dollars_per_year: high },
+    ],
+  };
 }

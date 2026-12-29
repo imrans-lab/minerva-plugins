@@ -1,23 +1,18 @@
 // May 2025 OEWS, national annual 25th, 50th and 75th percentiles.
 const wageRecords = {
   nurse: { occupation: "registered nurses", occupationCode: "29-1141", place: "US national", year: 2025,
-    low: 80330, middle: 97550, high: 112350,
-    source: "https://api.bls.gov/publicAPI/v1/timeseries/data/OEUN000000000000029114113" },
+    low: 80330, middle: 97550, high: 112350 },
   cpa: { occupation: "accountants and auditors", occupationCode: "13-2011", place: "US national", year: 2025,
-    low: 67020, middle: 83680, high: 109810,
-    source: "https://api.bls.gov/publicAPI/v1/timeseries/data/OEUN000000000000013201113" },
+    low: 67020, middle: 83680, high: 109810 },
   phys: { occupation: "mechanical engineers", occupationCode: "17-2141", place: "US national", year: 2025,
     low: 84130, middle: 104110, high: 132590,
-    source: "https://api.bls.gov/publicAPI/v1/timeseries/data/OEUN000000000000017214113" },
+    verificationSource: "https://www.mynextmove.org/profile/wages/17-2141.00" },
   sales: { occupation: "sales engineers", occupationCode: "41-9031", place: "US national", year: 2025,
-    low: 92890, middle: 124900, high: 161230,
-    source: "https://api.bls.gov/publicAPI/v1/timeseries/data/OEUN000000000000041903113" },
+    low: 92890, middle: 124900, high: 161230 },
   elec: { occupation: "electricians", occupationCode: "47-2111", place: "US national", year: 2025,
-    low: 49430, middle: 63190, high: 83940,
-    source: "https://api.bls.gov/publicAPI/v1/timeseries/data/OEUN000000000000047211113" },
+    low: 49430, middle: 63190, high: 83940 },
   city: { occupation: "urban and regional planners", occupationCode: "19-3051", place: "US national", year: 2025,
-    low: 72020, middle: 89320, high: 110030,
-    source: "https://api.bls.gov/publicAPI/v1/timeseries/data/OEUN000000000000019305113" },
+    low: 72020, middle: 89320, high: 110030 },
 };
 
 const pathCatalog = [
