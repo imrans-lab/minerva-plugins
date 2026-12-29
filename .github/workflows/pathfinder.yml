@@ -50,6 +50,7 @@ jobs:
         if: matrix.target == 'linux-x86_64'
         run: |
           node ui/build.mjs --check
+          node --test ui/tests/model.test.mjs
           go test -race ./...
           go vet ./...
 
