@@ -397,11 +397,14 @@ function play() {
   if (playing || playbackStart) stop();
   else void startPlayback().finished;
 }
-function startPlayback() {
-  if (playbackStart) return playbackStart;
+function startPlayback(deadline = Infinity) {
+  if (playbackStart) {
+    playbackStart.deadline = Math.min(playbackStart.deadline, deadline);
+    return playbackStart;
+  }
   let cancel;
   const canceled = new Promise((resolve) => { cancel = () => resolve(false); });
-  const attempt = { cancel };
+  const attempt = { cancel, deadline };
   playbackStart = attempt;
   $("play").textContent = "Preparing…";
   attempt.finished = Promise.race([preparePlayback(attempt, song), canceled]).finally(() => {
@@ -418,17 +421,32 @@ function cancelPlaybackStart(attempt = playbackStart) {
   $("play").textContent = "Play";
   attempt.cancel();
 }
+function audioClockAdvanced(since) {
+  return ctx?.state === "running" && ctx.currentTime > since;
+}
+async function waitForAudioClock(since, canWait) {
+  while (canWait()) {
+    if (audioClockAdvanced(since)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 16));
+  }
+  return false;
+}
 async function preparePlayback(attempt, currentSong) {
+  const initialTime = ctx?.currentTime ?? 0;
+  const canStart = () => playbackStart === attempt && currentSong === song && performance.now() < attempt.deadline;
   try {
     await sound();
-    if (playbackStart !== attempt || currentSong !== song) return false;
+    if (!canStart()) return false;
     await prepareBandSounds(ctx);
-    if (playbackStart !== attempt || currentSong !== song) return false;
+    if (attempt.deadline !== Infinity && !(await waitForAudioClock(initialTime, canStart))) return false;
+    if (!canStart()) return false;
     tune(rig);
+    if (!canStart()) return false;
     beginPlayback();
     return true;
   } catch (error) {
     if (playbackStart === attempt) {
+      attempt.error = error.message;
       stop();
       stat(`Cannot play: ${error.message}`);
     }

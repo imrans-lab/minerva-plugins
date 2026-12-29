@@ -774,8 +774,14 @@ function renamePart(part, name) {
   changed();
 }
 
-function setPartFlag(targets, flag, enabled) {
-  for (const part of targets) part[flag] = enabled;
+function setPartFlags(targets, flag, enabled) {
+  for (const part of targets) {
+    if (Boolean(part[flag]) !== enabled) part[flag] = enabled;
+  }
+}
+
+function togglePartFlag(part, flag) {
+  setPartFlags([part], flag, !part[flag]);
   if (rig) tune(rig);
   if (flag === "mute" || flag === "solo") prepareActiveRecordings();
   band();
@@ -819,7 +825,7 @@ $("side").addEventListener("click", (e) => {
     removePart(p);
     return;
   }
-  setPartFlag([p], a, !p[a]);
+  togglePartFlag(p, a);
 });
 $("side").addEventListener("change", (e) => {
   const t = e.target,

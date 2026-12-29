@@ -238,6 +238,16 @@ function acceptSnapshot(snapshot) {
   }
 }
 
+function onlyPartFlagsChanged(before, after) {
+  const { parts: beforeParts, ...beforeSong } = before;
+  const { parts: afterParts, ...afterSong } = after;
+  return beforeParts.length === afterParts.length && same(beforeSong, afterSong) &&
+    beforeParts.every(({ mute, solo, ...part }, index) => {
+      const { mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
+      return same(part, nextPart);
+    });
+}
+
 function refreshWhenIdle() {
   if (
     writing ||
@@ -251,9 +261,16 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  stop();
+  const keepPlaying = playing && onlyPartFlagsChanged(song, replacement);
+  if (!keepPlaying) stop();
   song = replacement;
   displayedDraft = cp(song);
+  if (keepPlaying) {
+    tune(rig);
+    prepareActiveRecordings();
+    show();
+    return;
+  }
   peek = sel = bars = multi = null;
   if (!song.parts.some((part) => part.id === cs))
     cs = song.parts[0]?.id ?? null;

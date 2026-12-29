@@ -1797,11 +1797,14 @@ function play() {
   if (playing || playbackStart) stop();
   else void startPlayback().finished;
 }
-function startPlayback() {
-  if (playbackStart) return playbackStart;
+function startPlayback(deadline = Infinity) {
+  if (playbackStart) {
+    playbackStart.deadline = Math.min(playbackStart.deadline, deadline);
+    return playbackStart;
+  }
   let cancel;
   const canceled = new Promise((resolve) => { cancel = () => resolve(false); });
-  const attempt = { cancel };
+  const attempt = { cancel, deadline };
   playbackStart = attempt;
   $("play").textContent = "Preparing…";
   attempt.finished = Promise.race([preparePlayback(attempt, song), canceled]).finally(() => {
@@ -1818,17 +1821,32 @@ function cancelPlaybackStart(attempt = playbackStart) {
   $("play").textContent = "Play";
   attempt.cancel();
 }
+function audioClockAdvanced(since) {
+  return ctx?.state === "running" && ctx.currentTime > since;
+}
+async function waitForAudioClock(since, canWait) {
+  while (canWait()) {
+    if (audioClockAdvanced(since)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 16));
+  }
+  return false;
+}
 async function preparePlayback(attempt, currentSong) {
+  const initialTime = ctx?.currentTime ?? 0;
+  const canStart = () => playbackStart === attempt && currentSong === song && performance.now() < attempt.deadline;
   try {
     await sound();
-    if (playbackStart !== attempt || currentSong !== song) return false;
+    if (!canStart()) return false;
     await prepareBandSounds(ctx);
-    if (playbackStart !== attempt || currentSong !== song) return false;
+    if (attempt.deadline !== Infinity && !(await waitForAudioClock(initialTime, canStart))) return false;
+    if (!canStart()) return false;
     tune(rig);
+    if (!canStart()) return false;
     beginPlayback();
     return true;
   } catch (error) {
     if (playbackStart === attempt) {
+      attempt.error = error.message;
       stop();
       stat(`Cannot play: ${error.message}`);
     }
@@ -3381,8 +3399,14 @@ function renamePart(part, name) {
   changed();
 }
 
-function setPartFlag(targets, flag, enabled) {
-  for (const part of targets) part[flag] = enabled;
+function setPartFlags(targets, flag, enabled) {
+  for (const part of targets) {
+    if (Boolean(part[flag]) !== enabled) part[flag] = enabled;
+  }
+}
+
+function togglePartFlag(part, flag) {
+  setPartFlags([part], flag, !part[flag]);
   if (rig) tune(rig);
   if (flag === "mute" || flag === "solo") prepareActiveRecordings();
   band();
@@ -3426,7 +3450,7 @@ $("side").addEventListener("click", (e) => {
     removePart(p);
     return;
   }
-  setPartFlag([p], a, !p[a]);
+  togglePartFlag(p, a);
 });
 $("side").addEventListener("change", (e) => {
   const t = e.target,
@@ -3800,6 +3824,16 @@ function acceptSnapshot(snapshot) {
   }
 }
 
+function onlyPartFlagsChanged(before, after) {
+  const { parts: beforeParts, ...beforeSong } = before;
+  const { parts: afterParts, ...afterSong } = after;
+  return beforeParts.length === afterParts.length && same(beforeSong, afterSong) &&
+    beforeParts.every(({ mute, solo, ...part }, index) => {
+      const { mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
+      return same(part, nextPart);
+    });
+}
+
 function refreshWhenIdle() {
   if (
     writing ||
@@ -3813,9 +3847,16 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  stop();
+  const keepPlaying = playing && onlyPartFlagsChanged(song, replacement);
+  if (!keepPlaying) stop();
   song = replacement;
   displayedDraft = cp(song);
+  if (keepPlaying) {
+    tune(rig);
+    prepareActiveRecordings();
+    show();
+    return;
+  }
   peek = sel = bars = multi = null;
   if (!song.parts.some((part) => part.id === cs))
     cs = song.parts[0]?.id ?? null;
@@ -4352,6 +4393,107 @@ async function editSong({ revision, changes }) {
   return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping };
 }
 
+const playbackStartLimit = 4000;
+const clickToPlay = "Sound cannot start until the person clicks once in Music Studio.";
+
+function playbackStatus() {
+  const visibleParts = song ? parts() : [];
+  const namedParts = (flag) => visibleParts.filter((part) => part[flag]).map(({ id, name }) => ({ id, name }));
+  return {
+    state: playbackStart ? "starting" : playing && ctx?.state === "running" ? "playing" : "stopped",
+    playhead: song ? Math.floor(at / BS()) + 1 : null,
+    loop: lpOn && lp ? lp.map((bar) => bar + 1) : null,
+    revision: writing || pendingEdits.length ? null : latestSnapshot?.version ?? null,
+    muted: namedParts("mute"), soloed: namedParts("solo"),
+    viewing_version: song && peek !== null
+      ? { number: peek + 1, label: song.versions[peek].label, bars: visibleBars() }
+      : null,
+  };
+}
+
+function requireWrittenSong() {
+  if (writing || pendingEdits.length) toolError("A song edit is still pending. Try again when it has finished.");
+}
+
+async function syncPlaybackDocument() {
+  requireWrittenSong();
+  acceptSnapshot(await window.minerva.document.snapshot());
+  renderSnapshot();
+  requireWrittenSong();
+  if (!song) toolError("Open a song in Music Studio first.");
+  return latestSnapshot;
+}
+
+async function playFromTool(from, deadline) {
+  if (!navigator.userActivation?.hasBeenActive) toolError(clickToPlay);
+  if (from != null) seek((integer(from, "Start bar", 1, visibleBars()) - 1) * BS());
+  const initialTime = ctx?.currentTime ?? 0;
+  if (playing) {
+    if (await waitForAudioClock(initialTime, () => playing && performance.now() < deadline)) return;
+    toolError(playing ? clickToPlay : "Playback stopped before it could be confirmed.");
+  }
+  if (performance.now() >= deadline) toolError("Playback could not start in time. Call play again.");
+  const attempt = startPlayback(deadline);
+  let timer;
+  try {
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), Math.ceil(Math.max(0, deadline - performance.now())));
+    });
+    const started = await Promise.race([attempt.finished, timeout]);
+    if (started && playing) return;
+    if (attempt.error) toolError(`Cannot play: ${attempt.error}`);
+    if (started !== null && performance.now() < deadline) toolError("Playback was canceled.");
+    if (!audioClockAdvanced(initialTime)) toolError(clickToPlay);
+    toolError("Not playing: sounds are still loading, call play again.");
+  } finally {
+    clearTimeout(timer);
+    cancelPlaybackStart(attempt);
+  }
+}
+
+async function changePlaybackFlags(snapshot, names, flag, enabled) {
+  if (drag || knobEditing || peek !== null) toolError("Finish the current edit and return to the latest song.");
+  if (!Array.isArray(names) || !names.length) toolError("Give at least one part by name or ID.");
+  if (typeof enabled !== "boolean") toolError("Set enabled to true or false.");
+  const next = parseSong(snapshot.text);
+  const selected = names.map((name) => findPart(next, name));
+  if (selected.every((part) => Boolean(part[flag]) === enabled)) return;
+  setPartFlags(selected, flag, enabled);
+  const text = J(next, null, 2) + "\n";
+  let saved;
+  try {
+    saved = await window.minerva.document.replace(text, snapshot.version);
+  } catch (error) {
+    if (error.code !== "version_conflict") throw error;
+    await syncPlaybackDocument();
+    toolError("The song changed before those parts could be updated. Call again.");
+  }
+  acceptSnapshot({ ...snapshot, text, version: saved.version });
+  renderSnapshot();
+}
+
+async function playbackTool({ action, bar, from_bar, to_bar, parts: names, enabled }) {
+  const deadline = performance.now() + playbackStartLimit;
+  try {
+    const snapshot = await syncPlaybackDocument();
+    if (action === "go_to_bar") seek((integer(bar, "Bar", 1, visibleBars()) - 1) * BS());
+    else if (action === "play") await playFromTool(from_bar, deadline);
+    else if (action === "stop") stop();
+    else if (action === "set_loop") {
+      const [first, last] = barRange({ bars: visibleBars() }, from_bar, to_bar);
+      setLoop(first - 1, last - 1);
+    } else if (action === "clear_loop") clearLoop();
+    else if (action === "mute" || action === "solo") await changePlaybackFlags(snapshot, names, action, enabled);
+    else toolError("Unknown playback action: " + action);
+    await syncPlaybackDocument();
+    const state = playbackStatus();
+    if (action === "play" && state.state !== "playing") toolError("Playback stopped before it could be confirmed.");
+    return { ok: true, ...state };
+  } catch (error) {
+    return { ok: false, error: "music_studio", message: error.message, ...playbackStatus() };
+  }
+}
+
 function registerMusicTool(name, handler) {
   window.minerva.registerPanelTool("minerva_music_studio_" + name, async (args) => {
     try {
@@ -4384,6 +4526,7 @@ if (typeof window.minerva?.registerPanelTool === "function") {
     return { revision: snapshot.version, part: selected.name, ...readBars(selected, current, first, last) };
   });
   registerMusicTool("edit", editSong);
+  registerMusicTool("playback", playbackTool);
 }
 /* ---------- analysis and WAV export ---------- */
 const RENDER_RATE = 48000;
