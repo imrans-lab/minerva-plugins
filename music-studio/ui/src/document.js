@@ -268,10 +268,14 @@ function refreshWhenIdle() {
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
   const mixOnly = song !== null && onlyPartMixChanged(song, replacement);
+  const versionsOnly = song !== null && same({ ...song, versions: replacement.versions }, replacement);
+  const nextPreview = versionsOnly && peek !== null
+    ? replacement.versions.findIndex((version) => same(version, song.versions[peek])) : -1;
   if (playing && !mixOnly) stop();
   song = replacement;
   displayedDraft = cp(song);
-  if (mixOnly) {
+  if (mixOnly || (versionsOnly && (peek === null || nextPreview >= 0))) {
+    if (nextPreview >= 0) peek = nextPreview;
     if (playing) {
       tune(rig);
       prepareActiveRecordings();

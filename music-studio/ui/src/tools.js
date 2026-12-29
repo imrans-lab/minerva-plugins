@@ -145,13 +145,18 @@ function describeVersion(current, index) {
   return { number: index + 1, label: version.label, bars: version.bars ?? current.bars };
 }
 
+function visiblePlayhead() {
+  return song ? barOf(clamp(at, 0, END() - 1), song) : null;
+}
+
 function contextFor(current, revision) {
   const selection = selectionRange(current);
   const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
   const state = playbackState();
   return {
-    document: $("song-title").textContent, title: current.title, credit: current.credit, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
-    bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing: state === "playing", selection, loop,
+    document: $("song-title").textContent, title: current.title, credit: current.credit, revision,
+    tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4", fifths: current.fifths,
+    bars: current.bars, playhead: visiblePlayhead() ?? 1, playing: state === "playing", selection, loop,
     playback_state: state, loading_recordings: playbackProgress(), playback_error: playbackError,
     synthesized_fallbacks: synthesizedFallbacks(),
     versions: current.versions.map((_, index) => describeVersion(current, index)),
@@ -229,7 +234,7 @@ function resizeFromTool(current, action, amount) {
   return { action, bar_count: end };
 }
 
-function applyToolChange(current, change, here) {
+function applyToolChange(current, change, here, submittedSong) {
   const { action } = change;
   if (action === "create_song") {
     if (current.parts.length || current.versions.length) toolError("Open a New Song tab before creating a song.");
@@ -268,13 +273,13 @@ function applyToolChange(current, change, here) {
       ...(dropped ? { dropped_version: dropped.label } : {}) };
   }
   if (action === "restore_version") {
-    if (!current.versions.length) toolError("There are no kept versions.");
-    const number = integer(change.version, "Version", 1, current.versions.length);
-    const version = current.versions[number - 1];
+    if (!submittedSong.versions.length) toolError("There are no kept versions at this revision.");
+    const number = integer(change.version, "Version", 1, submittedSong.versions.length);
+    const version = submittedSong.versions[number - 1];
     const locked = current.parts.find((part) => part.lock &&
       !same(part, version.parts.find((saved) => saved.id === part.id)));
     if (locked) toolError(`Unlock ${locked.name} before restoring this version.`);
-    restoreSongVersion(current, version);
+    restoreSongVersion(current, { ...version, bars: version.bars ?? submittedSong.bars });
     return { action, version: number, label: version.label, bar_count: current.bars };
   }
   const part = findPart(current, change.part);
@@ -384,7 +389,7 @@ async function editSong({ revision, changes }) {
   const next = cp(current), applied = [];
   for (const [index, change] of changes.entries()) {
     try {
-      applied.push(applyToolChange(next, change, here));
+      applied.push(applyToolChange(next, change, here, current));
     } catch (error) {
       return { ok: false, error: "invalid_edit", message: error.message, change: index + 1,
         ...(error.bar != null ? { bar: error.bar } : {}), ...(error.range ? { range: error.range } : {}) };
@@ -433,7 +438,7 @@ function playbackStatus() {
     loading_recordings: playbackProgress(),
     playback_error: playbackError,
     synthesized_fallbacks: synthesizedFallbacks(),
-    playhead: song ? Math.floor(at / BS()) + 1 : null,
+    playhead: visiblePlayhead(),
     loop: lpOn && lp ? lp.map((bar) => bar + 1) : null,
     revision: writing || pendingEdits.length ? null : latestSnapshot?.version ?? null,
     muted: namedParts("mute"), soloed: namedParts("solo"),

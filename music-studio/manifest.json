@@ -54,7 +54,7 @@
   "tools": [
     {
       "name": "minerva_music_studio_context",
-      "description": "Read the song revision, transport, sound settings, mute and solo, and numbered versions. Here means the selected bars or the active loop.",
+      "description": "Read the song revision, signature, transport, mute and solo, and numbered versions. Playhead follows viewing_version while parts describes the editable song. Here means the selected bars or the active loop.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -83,7 +83,7 @@
     },
     {
       "name": "minerva_music_studio_edit",
-      "description": "Apply ordered changes as one Undo step at the current revision. Stale replies include current notes. Use part names or IDs and 1-based bars. create_song takes bars, meter, tempo and fifths. add_bars and remove_bars count from the end. write_bars uses one row per bar in read notation. set_sound uses controls from instruments. keep_version can replace the oldest with replace_oldest. restore_version uses a number from context and restores parts and bar count. Tempo and key stay current. Poll clipping jobs with check.",
+      "description": "Apply ordered changes as one Undo step at the current revision. Stale replies include current notes. Use part names or IDs and 1-based bars. create_song takes bars, meter, tempo and fifths. set_key changes the signature and leaves pitches unchanged. add_bars and remove_bars count from the end. write_bars uses read notation. set_sound uses controls from instruments. keep_version can replace the oldest. restore_version uses the submitted revision's number and restores parts and bar count. Tempo and key stay current. Poll clipping jobs with check.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -120,7 +120,7 @@
                 "direction": {"type": "string", "enum": ["in", "out"]},
                 "control": {"type": "string"},
                 "value": {"type": ["string", "number"]},
-                "version": {"type": "integer", "minimum": 1, "description": "Version number from context."},
+                "version": {"type": "integer", "minimum": 1, "description": "Version number from context at the submitted revision."},
                 "replace_oldest": {"type": "boolean", "description": "Allow dropping the oldest version when five are kept."}
               },
               "required": ["action"],
