@@ -750,16 +750,17 @@ function side() {
 }
 const me = () => song.parts.find((p) => p.id == cs);
 
-function duplicatePart(part) {
-  const copy = cp(part);
-  copy.id = newPart(part.inst).id;
-  copy.name = newPart(part.inst).name;
-  copy.lock = false;
-  addPart(copy);
+function copyPart(part, existingParts) {
+  const { id, name } = newPart(Object.hasOwn(INST, part.inst) ? part.inst : "piano", existingParts);
+  return { ...cp(part), id, name, lock: false };
+}
+
+function removeSongPart(current, part) {
+  current.parts = current.parts.filter((other) => other !== part);
 }
 
 function removePart(part) {
-  song.parts = song.parts.filter((other) => other !== part);
+  removeSongPart(song, part);
   cs = song.parts[0]?.id;
   sel = bars = multi = null;
   cur = { p: 0, s: 0 };
@@ -770,8 +771,6 @@ function removePart(part) {
 
 function renamePart(part, name) {
   part.name = name.trim() || I(part).n;
-  band();
-  changed();
 }
 
 function setPartFlags(targets, flag, enabled) {
@@ -818,7 +817,7 @@ $("side").addEventListener("click", (e) => {
     return;
   }
   if (a == "dup") {
-    duplicatePart(p);
+    addPart(copyPart(p, song.parts));
     return;
   }
   if (a == "rm") {
@@ -833,6 +832,8 @@ $("side").addEventListener("change", (e) => {
   if (!p || peek != null) return;
   if (t.id == "nm") {
     renamePart(p, t.value);
+    band();
+    changed();
     return;
   }
   if (t.dataset.k) {
@@ -863,6 +864,8 @@ $("side").addEventListener("input", (e) => {
   knobEditing = true;
 });
 /* ---------- kept versions ---------- */
+const keptVersionLimit = 5;
+
 function vers() {
   const v = song.versions;
   $("ver").innerHTML = v.length
@@ -879,20 +882,21 @@ function vers() {
   $("ab").textContent = peek != null ? "Back to now" : "Hear / see it";
   $("ab").classList.toggle("on", peek != null);
 }
+function keepSongVersion(current, author) {
+  const time = new Date().toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const version = { label: `${author}, ${time}`, bars: current.bars, parts: cp(current.parts) };
+  current.versions.push(version);
+  const dropped = current.versions.length > keptVersionLimit ? current.versions.shift() : null;
+  return { version, dropped };
+}
+
 function keepVersion() {
   if (!song || peek != null) return;
-  song.versions.push({
-    label:
-      "Yours, " +
-      new Date().toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-        second: "2-digit",
-      }),
-    bars: song.bars,
-    parts: cp(song.parts),
-  });
-  if (song.versions.length > 5) song.versions.shift();
+  keepSongVersion(song, "Yours");
   vers();
   changed();
   stat("Version kept");
@@ -913,14 +917,18 @@ $("ver").onchange = () => {
   if (peek != null) look(+$("ver").value);
 };
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
-function restoreVersion(v) {
-  const restoredCount = v.bars ?? song.bars;
-  if (playing && restoredCount !== visibleBars()) stop();
-  if (restoredCount !== song.bars) {
-    song.versions = versionsWithLengths(song.versions, song.bars);
-    song.bars = restoredCount;
+function restoreSongVersion(current, version) {
+  const restoredCount = version.bars ?? current.bars;
+  if (restoredCount !== current.bars) {
+    current.versions = versionsWithLengths(current.versions, current.bars);
+    current.bars = restoredCount;
   }
-  song.parts = cp(v.parts);
+  current.parts = cp(version.parts);
+}
+
+function restoreVersion(version) {
+  if (playing && (version.bars ?? song.bars) !== visibleBars()) stop();
+  restoreSongVersion(song, version);
   look(null);
   changed();
   stat("Went back. Undo returns to where you were.");

@@ -350,7 +350,7 @@ const defK = (i) => {
 const newPart = (i, existingParts = song.parts) => {
   let n = INST[i].n,
     j = 2;
-  while (existingParts.some((p) => p.name == n)) n = INST[i].n + " " + j++;
+  while (existingParts.some((p) => p.name.toLowerCase() === n.toLowerCase())) n = INST[i].n + " " + j++;
   return {
     id: crypto.randomUUID(),
     inst: i,

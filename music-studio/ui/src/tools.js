@@ -5,6 +5,7 @@ const DRUM_TOKEN = new RegExp(`^x(?:@${VELOCITY_TEXT})?$`, "i");
 const PITCHED_TOKEN = new RegExp(String.raw`^([A-G])([#b]?)(-?\d)/(\d+)(?:@${VELOCITY_TEXT})?(?:~([1-6]))?$`);
 const noteName = (midi) => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 const barOf = (step, current) => Math.floor(step / current.spb) + 1;
+const toolBarLimit = 2000;
 let agentBars = null;
 
 function toolError(message, details = {}) {
@@ -199,11 +200,32 @@ function copyBars(part, current, source, last, destination, repeat) {
   return [destination, end];
 }
 
+function uniquePartName(current, value, renamed = null) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name || name.length > 24 || current.parts.some((part) =>
+    part !== renamed && part.name.toLowerCase() === name.toLowerCase())) {
+    toolError("Part name must be unique and contain 1–24 characters.");
+  }
+  return name;
+}
+
+function resizeFromTool(current, action, amount) {
+  const adding = action === "add_bars";
+  const count = integer(amount ?? 1, "Bar count", 1, Math.max(current.bars, toolBarLimit));
+  const end = current.bars + (adding ? count : -count);
+  if (end < 1) toolError("Keep at least one bar in the song.");
+  if (adding && end > toolBarLimit) toolError(`The edit tool can extend a song to ${toolBarLimit} bars.`);
+  const locked = adding ? null : lockedPartBeyondEnd(current.parts, end * current.spb);
+  if (locked) toolError(`Unlock ${locked.name} before removing those bars.`);
+  Object.assign(current, resizeSong(current, end));
+  return { action, bar_count: end };
+}
+
 function applyToolChange(current, change, here) {
   const { action } = change;
   if (action === "create_song") {
     if (current.parts.length || current.versions.length) toolError("Open a New Song tab before creating a song.");
-    current.bars = integer(change.bars, "Bars", 1, 2000);
+    current.bars = integer(change.bars, "Bars", 1, toolBarLimit);
     if (!["3/4", "4/4"].includes(change.meter)) toolError("Meter must be 3/4 or 4/4.");
     current.spb = change.meter === "3/4" ? 12 : 16;
     current.bpm = integer(change.tempo ?? 120, "Tempo", 60, 200);
@@ -213,18 +235,56 @@ function applyToolChange(current, change, here) {
   }
   if (action === "add_instrument") {
     const part = newPart(instrumentId(change.instrument ?? ""), current.parts);
-    if (change.name != null) {
-      const name = change.name.trim();
-      if (!name || name.length > 24 || current.parts.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
-        toolError("Part name must be unique and contain 1–24 characters.");
-      }
-      part.name = name;
-    }
+    if (change.name != null) part.name = uniquePartName(current, change.name);
     current.parts.push(part);
     return { action, part: part.name, id: part.id };
   }
+  if (action === "set_tempo") {
+    if (!Number.isFinite(change.tempo) || change.tempo < 60 || change.tempo > 200) {
+      toolError("Tempo must be from 60 to 200 BPM.");
+    }
+    current.bpm = change.tempo;
+    return { action, tempo: current.bpm };
+  }
+  if (action === "set_key") {
+    current.fifths = integer(change.fifths, "Key signature fifths", -7, 7);
+    return { action, fifths: current.fifths };
+  }
+  if (action === "add_bars" || action === "remove_bars") return resizeFromTool(current, action, change.bars);
+  if (action === "keep_version") {
+    if (current.versions.length >= keptVersionLimit && change.replace_oldest !== true) {
+      toolError(`The oldest kept version is "${current.versions[0].label}". Set replace_oldest to replace it.`);
+    }
+    const { version, dropped } = keepSongVersion(current, "Agent");
+    return { action, version: current.versions.length, label: version.label,
+      ...(dropped ? { dropped_version: dropped.label } : {}) };
+  }
+  if (action === "restore_version") {
+    if (!current.versions.length) toolError("There are no kept versions.");
+    const number = integer(change.version, "Version", 1, current.versions.length);
+    const version = current.versions[number - 1];
+    const locked = current.parts.find((part) => part.lock &&
+      !same(part, version.parts.find((saved) => saved.id === part.id)));
+    if (locked) toolError(`Unlock ${locked.name} before restoring this version.`);
+    restoreSongVersion(current, version);
+    return { action, version: number, label: version.label, bar_count: current.bars };
+  }
   const part = findPart(current, change.part);
+  if (action === "duplicate_instrument") {
+    const duplicate = copyPart(part, current.parts);
+    if (change.name != null) duplicate.name = uniquePartName(current, change.name);
+    current.parts.push(duplicate);
+    return { action, part: duplicate.name, id: duplicate.id };
+  }
   if (part.lock) toolError(part.name + " is locked. Unlock it in the editor.");
+  if (action === "remove_instrument") {
+    removeSongPart(current, part);
+    return { action, part: part.name, id: part.id };
+  }
+  if (action === "rename_instrument") {
+    renamePart(part, uniquePartName(current, change.name, part));
+    return { action, part: part.name, id: part.id };
+  }
   if (action === "swap_instrument") {
     const issue = swapInstrument(part, instrumentId(change.instrument ?? ""), current.spb, 2);
     if (issue) toolError(issue.message, issue);
@@ -345,7 +405,10 @@ async function editSong({ revision, changes }) {
   acceptSnapshot({ ...snapshot, text, version: saved.version });
   renderSnapshot();
   draw();
-  const clipping = compareEditLevels(current, next, applied);
+  const replaced = applied.filter((change) => change.dropped_version !== undefined);
+  if (replaced.length) stat(replaced.map((change) => `Replaced "${change.dropped_version}".`).join(" "));
+  const audible = applied.filter(({ action }) => !["rename_instrument", "keep_version", "set_key"].includes(action));
+  const clipping = audible.length ? compareEditLevels(current, next, audible) : { status: "done", newly_clipped_samples: 0 };
   return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping,
     playback_stopped: stopsPlayback && !playing };
 }
