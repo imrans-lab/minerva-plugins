@@ -13,6 +13,7 @@ package main
 
 import (
 	"bufio"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -31,9 +32,6 @@ const (
 	protocolVersion = "2024-11-05"
 	serverName      = "council"
 
-	// serverVersion must equal the version in manifest.json; a test pins it.
-	serverVersion = "0.1.2"
-
 	// maxLine bounds one protocol line. It is generous next to the engine's own
 	// transport budget so an oversized request is refused by the protocol with
 	// a readable error rather than truncated by the reader. A line above it is
@@ -44,6 +42,24 @@ const (
 	// assembled across reads, up to maxLine.
 	readBuffer = 64 << 10
 )
+
+//go:embed manifest.json
+var manifestBytes []byte
+
+var serverVersion = readManifestVersion()
+
+func readManifestVersion() string {
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+		panic(fmt.Errorf("read embedded Council manifest: %w", err))
+	}
+	if manifest.Version == "" {
+		panic("embedded Council manifest is missing its version")
+	}
+	return manifest.Version
+}
 
 // ---------------------------------------------------------------------------
 // JSON-RPC 2.0 envelopes
