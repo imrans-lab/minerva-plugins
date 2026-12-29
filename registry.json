@@ -40,14 +40,16 @@
     {
       "id": "council",
       "name": "Council",
-      "version": "0.1.2",
-      "manifest_version": "0.1.2",
-      "release_tag": "council-v0.1.2",
-      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/council-v0.1.2/council/manifest.json",
+      "version": "0.2.0",
+      "manifest_version": "0.2.0",
+      "release_tag": "council-v0.2.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/council-v0.2.0/council/manifest.json",
       "downloads": {
-        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.1.2/council-0.1.2-linux-x86_64.tar.gz"
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.2.0/council-0.2.0-linux-x86_64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.2.0/council-0.2.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.2.0/council-0.2.0-windows-x86_64.tar.gz"
       },
-      "description": "Ask a question from an ordinary Minerva chat and get an answer from a small council: a chair plus a few advisors, some of them grounded in your own notes. The chat shows the chair's summary, and the Council editor shows each member's full argument with its sources. You need at least one AI model provider set up in Minerva. This version runs on Linux x86_64 only.",
+      "description": "Ask a question from an ordinary Minerva chat and get an answer from a small council: a chair plus a few advisors, some of them grounded in your own notes. The chat shows the chair's summary, and the Council editor shows each member's full argument with its sources. You need at least one AI model provider set up in Minerva.",
       "price": {
         "amount_minor": 0,
         "currency": "USD"
@@ -174,6 +176,25 @@
         "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/oscilloscope-v0.2.1/oscilloscope-0.2.1-linux-x86_64.tar.gz"
       },
       "description": "See and measure two-channel waveforms from a Hantek 6022BE USB oscilloscope inside Minerva. People and AI agents share capture controls, probe settings, measurements and saved data. Requires the scope and USB access; firmware and native dependencies are included.",
+      "price": {
+        "amount_minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "pathfinder",
+      "name": "Pathfinder",
+      "version": "0.1.0",
+      "manifest_version": "0.1.0",
+      "release_tag": "pathfinder-v0.1.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/pathfinder-v0.1.0/pathfinder/manifest.json",
+      "downloads": {
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-windows-x86_64.tar.gz"
+      },
+      "description": "Explore a first career, a career change, or study options in Minerva. Compare paths, try what-if changes, and plan a small experiment with help from your chosen chat model and public career sources.",
       "price": {
         "amount_minor": 0,
         "currency": "USD"
