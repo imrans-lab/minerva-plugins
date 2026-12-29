@@ -22,7 +22,7 @@
     "requires": [
       {
         "tool": "go",
-        "min": "1.26"
+        "min": "1.25"
       }
     ],
     "steps": [
