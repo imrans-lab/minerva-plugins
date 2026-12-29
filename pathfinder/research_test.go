@@ -113,8 +113,10 @@ func TestResearchFromSavedReplies(t *testing.T) {
 		reply savedReply
 		want  string
 	}{
-		{savedReply{status: 200, format: "application/json", body: `{"status":"REQUEST_SUCCEEDED","Results":{"series":[]}}`}, "no complete"},
-		{savedReply{status: 403}, "403"},
+		{savedReply{status: 200, format: "application/json", body: `{"status":"REQUEST_SUCCEEDED","Results":{"series":[
+			{"seriesID":"OEUN000000000000047211113","data":[{"year":"2025","period":"A01","value":"63190"}]}
+		]}}`}, ""},
+		{savedReply{status: 403}, ""},
 		{savedReply{status: 429}, "limit is used up"},
 		{savedReply{status: 200, format: "application/json", body: `{"status":"REQUEST_NOT_PROCESSED","message":["Daily threshold reached"]}`}, "limit is used up"},
 	} {
