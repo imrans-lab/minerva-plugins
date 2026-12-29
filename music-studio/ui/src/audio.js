@@ -374,6 +374,7 @@ function fire(r, step, t) {
 function tick() {
   if (!playing) return;
   while (nx < ctx.currentTime + 0.24) {
+    if (q.length && lpOn && pos == (lp[1] + 1) * BS()) pos = lp[0] * BS();
     if (pos >= END()) pos = 0;
     if (nx < ctx.currentTime) {
       late++;
@@ -383,7 +384,6 @@ function tick() {
     q.push([nx, pos]);
     nx += 15 / song.bpm;
     pos++;
-    if (lpOn && pos == (lp[1] + 1) * BS()) pos = lp[0] * BS();
   }
 }
 async function sound() {
@@ -454,7 +454,8 @@ function synthesizedFallbacks() {
   if (!song) return [];
   const failedRecordings = playbackStart?.failedRecordings ?? recordingErrors;
   return activeParts({ parts: parts() }).filter((part) => {
-    if (!part.notes.length || (!wantsRecording(part) && !chosenPreset(part))) return false;
+    const offersRecording = Object.hasOwn(soundCatalog, part.inst) || Object.hasOwn(recordedChoices, part.inst);
+    if (!part.notes.length || (!chosenPreset(part) && !(offersRecording && wantsRecording(part)))) return false;
     const key = recordingKey(part);
     return !key || (!recordedBanks.has(key) && failedRecordings.has(key));
   }).map(({ id, name }) => ({ id, name }));
@@ -634,7 +635,12 @@ function setLoop(a, b, go = true) {
   strip();
   if (go) {
     const p = playing ? pos : at;
-    if (p < lp[0] * BS() || p >= (lp[1] + 1) * BS()) seek(lp[0] * BS());
+    if (
+      p < lp[0] * BS() ||
+      p > (lp[1] + 1) * BS() ||
+      (!playing && p == (lp[1] + 1) * BS())
+    )
+      seek(lp[0] * BS());
     stat(
       lp[0] == lp[1]
         ? "Looping bar " + (lp[0] + 1)
