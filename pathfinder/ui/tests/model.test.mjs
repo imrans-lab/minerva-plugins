@@ -1,127 +1,64 @@
 import assert from "node:assert/strict";
-import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import * as model from "../src/model.mjs";
-import { paths } from "../src/paths.mjs";
+import { applyTurn, newScenario, orderedPaths, readScenario, readWage } from "../src/model.mjs";
 
-// Supply the document and tool boundaries for the same chat source the panel embeds.
-function chatPanel(scenario) {
-  function element() {
-    return {
-      children: [],
-      get childElementCount() { return this.children.length; },
+test("the wage card shows only the lookup result for the selected occupation", () => {
+  function node(tag, text = "") {
+    return { tagName: tag.toUpperCase(), textContent: text, children: [],
       append(...children) { this.children.push(...children); },
-      replaceChildren() { this.children = []; },
-      addEventListener(type, listener) { this[type] = listener; },
-    };
+      replaceChildren(...children) { this.textContent = ""; this.children = children; } };
   }
-  const elements = new Map(["ask", "chat-status", "proposal"].map(id => [id, element()]));
-  const tools = new Map();
-  const snapshot = { version: 1 };
-  const pathIds = paths.map(path => path.id);
-  let savedText = JSON.stringify(scenario);
-  const source = readFileSync(new URL("../src/chat.mjs", import.meta.url), "utf8");
-  const globals = {
-    ...model,
-    paths,
-    scenario,
-    scenarioCode: "sample",
-    snapshot,
-    crypto: webcrypto,
-    structuredClone,
-    el: id => elements.get(id),
-    document: { createElement: element, addEventListener() {} },
-    bridge: { registerPanelTool: (name, handler) => tools.set(name, handler) },
-    async edit(update, expectedVersion) {
-      assert.equal(expectedVersion, snapshot.version);
-      const draft = structuredClone(globals.scenario);
-      update(draft);
-      savedText = JSON.stringify(draft);
-      globals.scenario = model.readScenario(savedText, pathIds);
-      snapshot.version++;
-      return true;
-    },
+  const wages = node("div");
+  const sandbox = { window: {}, document: { getElementById: () => wages, createElement: node } };
+  const source = readFileSync(new URL("../src/panel.mjs", import.meta.url), "utf8");
+  const lookup = {
+    occupation_code: "15-1211", occupation: "Example analyst", place: "US national", year: 2025,
+    annual_wages: [
+      { percentile: 25, dollars_per_year: 40000, source: "https://example.edu/wages/low" },
+      { percentile: 50, dollars_per_year: 60000, source: "https://example.edu/wages/mid" },
+      { percentile: 75, dollars_per_year: 80000, source: "https://example.edu/wages/high" },
+    ],
   };
-  runInNewContext(source, globals);
-  const proposal = elements.get("proposal");
-  const descendants = node => node.children.flatMap(child => [child, ...descendants(child)]);
-  return {
-    context: () => tools.get("minerva_pathfinder_context")({ scenario_code: "sample", revision: snapshot.version }),
-    propose: changes => tools.get("minerva_pathfinder_propose_changes")({
-      scenario_code: "sample", revision: snapshot.version, understanding: "Debt is a deal-breaker", changes,
-    }),
-    get scenario() { return globals.scenario; },
-    get savedText() { return savedText; },
-    get cardVisible() { return !proposal.hidden && proposal.childElementCount > 0; },
-    confirm: () => descendants(proposal).find(node => node.textContent === "Yes, show me").click(),
-  };
-}
-
-test("a typed debt what-if only changes the picture once confirmed, and can be switched off after reopening", async () => {
-  const scenario = model.newScenario();
-  const panel = chatPanel(scenario);
-  const picture = current => paths.map(path => model.score(path, current));
-  const initialPicture = picture(scenario);
-  const initialContents = JSON.stringify(scenario);
-
-  assert.ok(panel.propose({ debt: 46, unknown: true }).error);
-  assert.ok(panel.propose({ debt: 46, risk: 35 }).error);
-  assert.equal(panel.cardVisible, false);
-  assert.equal(JSON.stringify(panel.scenario), initialContents);
-  assert.equal(panel.savedText, initialContents);
-
-  assert.ok(panel.propose({ debt: 46 }).status);
-  assert.equal(panel.cardVisible, true);
-  assert.equal(JSON.stringify(panel.scenario), initialContents);
-  assert.equal(panel.savedText, initialContents);
-  assert.deepEqual(picture(panel.scenario), initialPicture);
-  await panel.confirm();
-  assert.equal(panel.cardVisible, false);
-
-  const preset = model.newScenario();
-  model.setWhatIf(preset, { id: "nodebt", active: true, ...model.whatIfs.nodebt });
-  assert.notDeepEqual(picture(preset), initialPicture);
-  assert.deepEqual(picture(panel.scenario), picture(preset));
-  const moved = model.movements(paths, panel.scenario).map(({ path }) => path.id);
-  assert.ok(moved.length > 0);
-  assert.ok(!moved.includes("elec"));
-
-  const reopened = model.readScenario(panel.savedText, paths.map(path => path.id));
-  assert.deepEqual(reopened.whatIfs, panel.scenario.whatIfs);
-  assert.deepEqual(picture(reopened), picture(preset));
-  const [entry] = reopened.whatIfs;
-  model.setWhatIf(reopened, { ...entry, active: false });
-  assert.deepEqual(model.movements(paths, reopened), []);
-  assert.deepEqual(picture(reopened), initialPicture);
+  const wage = readWage(lookup.occupation_code, lookup);
+  const path = { occupationCode: lookup.occupation_code };
+  const ui = runInNewContext(source + "\n({ renderWage, wageCache })", {
+    ...sandbox,
+    httpsLink: url => new URL(url).protocol === "https:",
+  });
+  ui.wageCache.set("15-1212", wage);
+  ui.renderWage(path);
+  assert.deepEqual(wages.children, []);
+  assert.match(wages.textContent, /not available today/);
+  ui.wageCache.set(lookup.occupation_code, wage);
+  ui.renderWage(path);
+  const [job, attribution, table] = wages.children;
+  assert.equal(job.textContent, lookup.occupation);
+  assert.equal(attribution.textContent, "US national · 2025 · Bureau of Labor Statistics · SOC 15-1211");
+  assert.deepEqual(table.children.map(({ children: [label, amount] }) =>
+    [label.children[0].textContent, amount.textContent, label.children[0].href]), [
+    ["25th percentile", "$40,000", lookup.annual_wages[0].source],
+    ["50th percentile", "$60,000", lookup.annual_wages[1].source],
+    ["75th percentile", "$80,000", lookup.annual_wages[2].source],
+  ]);
 });
 
-test("unexplored paths stay untested and only dated official wages enter the picture", () => {
-  const scenario = model.newScenario();
-  const unexplored = paths.find(path => path.id === "biz");
-  for (const ability of Object.keys(unexplored.needs)) scenario.ability[ability] = 10;
-  const panel = chatPanel(scenario);
-  const pathFromContext = id => panel.context().paths.find(path => path.id === id);
-
-  assert.ok(model.score(unexplored, scenario).value < 48);
-  assert.equal(pathFromContext("biz").fit, "Not tested");
-  scenario.interest.biz = 0;
-  assert.equal(pathFromContext("biz").fit, "Poor fit so far");
-
-  const electrician = pathFromContext("elec").official_wage;
-  assert.equal(electrician.occupation, "electricians");
-  assert.equal(electrician.place, "US national");
-  assert.equal(electrician.year, 2025);
-  assert.equal(electrician.publisher, "Bureau of Labor Statistics");
-  assert.equal(electrician.source,
-    "https://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=470000&measure=01&occupation=472111&year=2025");
-  assert.deepEqual(electrician.annual_wages.map(({ percentile, dollars_per_year }) => [percentile, dollars_per_year]),
-    [[25, 49430], [50, 63190], [75, 83940]]);
-
-  const officialWages = () => Object.fromEntries(panel.context().paths.map(({ id, official_wage }) => [id, official_wage]));
-  const before = structuredClone(officialWages());
-  assert.ok(panel.propose({ wage: 95000 }).error);
-  assert.deepEqual(officialWages(), before);
-  assert.equal(pathFromContext("biz").official_wage, null);
+test("two writes change the exact weighted order and Undo restores the state after the first", () => {
+  const why = "Example reasoning";
+  const paths = ["a", "b", "c"].map(id => ({ id, name: `Path ${id}`, stages: ["Try a course"], why }));
+  const priorities = [{ id: "time", name: "Time", weight: 3, why }, { id: "cost", name: "Cost", weight: 1, why }];
+  const rating = (path, priority, value) => ({ path, priority, value, basis: "judgment", why });
+  const first = applyTurn(newScenario(), { paths, priorities, ratings: [
+    rating("a", "time", 5), rating("a", "cost", 1),
+    rating("b", "time", 4), rating("b", "cost", 3), rating("c", "time", 1),
+  ] });
+  const savedFirst = JSON.stringify(first);
+  const second = applyTurn(first, { ratings: [rating("b", "time", 5), rating("c", "cost", 5)] });
+  const strengths = state => orderedPaths(state).map(({ id, strength }) => [id, strength]);
+  assert.deepEqual(strengths(first), [["a", 4], ["b", 3.75], ["c", null]]);
+  assert.deepEqual(strengths(second), [["b", 4.5], ["a", 4], ["c", 2]]);
+  const restored = readScenario(savedFirst).scenario;
+  assert.deepEqual(restored, first);
+  assert.equal(JSON.stringify(restored), savedFirst);
 });
