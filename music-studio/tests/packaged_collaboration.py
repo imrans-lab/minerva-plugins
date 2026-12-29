@@ -173,12 +173,33 @@ def check_mixing_scene(studio: Callable[..., dict[str, Any]],
             part["mute"] = True
     assert contents() == muted_song
 
+    evaluate(url, """(() => {
+      const schedule = fire;
+      const observation = window.__musicStudioTestPlayback = { bars: [], schedule };
+      fire = (rig, step, time) => {
+        const scheduledBar = Math.floor(step / BS()) + 1;
+        if (observation.bars.length < 3 && observation.bars.at(-1) !== scheduledBar) {
+          observation.bars.push(scheduledBar);
+        }
+        return schedule(rig, step, time);
+      };
+    })()""")
     started = studio("playback", action="play")
     assert (started["state"], started["revision"]) in (("starting", muted["revision"]), ("playing", muted["revision"]))
     wait_for_playback(studio)
-    playhead = "Math.floor(at / BS()) + 1"
-    eventually(lambda: evaluate(url, playhead) == 22)
-    eventually(lambda: evaluate(url, playhead) == 21)
+    transitions = eventually(lambda: evaluate(url, """(() => {
+      const observation = window.__musicStudioTestPlayback;
+      return observation.bars.length === 3 ? observation.bars : null;
+    })()"""))
+    assert transitions == [21, 22, 21], transitions
+    guitar_ids = json.dumps([original_parts[name]["id"] for name in sorted(guitars)])
+    eventually(lambda: evaluate(url, f"playing && {guitar_ids}.every(id => (rig.p[id]?.v.gain.value ?? 0) < 0.001)"))
+    evaluate(url, """(() => {
+      const observation = window.__musicStudioTestPlayback;
+      fire = observation.schedule;
+      observation.player = playingAttempt;
+      observation.rig = rig;
+    })()""")
 
     violin = original_parts["Violins"]
     violin_id = json.dumps(violin["id"])
@@ -188,7 +209,9 @@ def check_mixing_scene(studio: Callable[..., dict[str, Any]],
     raised = studio("edit", revision=muted["revision"], changes=[{
         "action": "set_sound", "part": "Violins", "control": "vol", "value": volume,
     }])
-    eventually(lambda: evaluate(url, f"playing && {gain} > {previous_gain} + 0.01"))
+    eventually(lambda: evaluate(url, f"""playing && playingAttempt === window.__musicStudioTestPlayback.player &&
+      rig === window.__musicStudioTestPlayback.rig && {gain} > {previous_gain} + 0.01"""))
+    evaluate(url, "delete window.__musicStudioTestPlayback")
     stopped = studio("playback", action="stop")
     assert (stopped["state"], stopped["revision"]) == ("stopped", raised["revision"])
     raised_song = deepcopy(muted_song)
@@ -212,7 +235,6 @@ def check_mixing_scene(studio: Callable[..., dict[str, Any]],
     eventually(lambda: contents() == original)
     studio("playback", action="play")
     wait_for_playback(studio)
-    guitar_ids = json.dumps([original_parts[name]["id"] for name in sorted(guitars)])
     eventually(lambda: evaluate(url, f"playing && {guitar_ids}.every(id => rig.p[id].v.gain.value > 0)"))
     studio("playback", action="stop")
     print("PASS Music Studio playback, mix controls, and Undo")
@@ -226,6 +248,11 @@ def check_kept_versions(studio: Callable[..., dict[str, Any]],
         return studio("edit", revision=studio("context")["revision"], changes=list(changes),
                       allow_failure=allow_failure)
 
+    def arrangement() -> tuple[list[dict[str, Any]], int]:
+        current = contents()
+        return current["parts"], current["bars"]
+
+    before_keep = [arrangement()]
     click_page(url, "#keep")
     eventually(lambda: len(contents()["versions"]) == 1)
     assert contents()["versions"][0]["label"].startswith("Yours, ")
@@ -234,6 +261,7 @@ def check_kept_versions(studio: Callable[..., dict[str, Any]],
         if number == 4:
             changes.append({"action": "add_bars", "bars": 1})
         edit(*changes)
+        before_keep.append(arrangement())
         edit({"action": "keep_version"})
 
     edit({"action": "rename_instrument", "part": violin_id, "name": "Violins final"})
@@ -252,11 +280,12 @@ def check_kept_versions(studio: Callable[..., dict[str, Any]],
     assert kept["versions"][-1]["parts"] == full["parts"] and kept["versions"][-1]["bars"] == full["bars"]
     eventually(lambda: oldest in evaluate(url, "document.querySelector('#st').textContent"))
 
-    version = studio("context")["versions"][0]
+    middle = len(kept["versions"]) // 2
+    version = studio("context")["versions"][middle]
+    # Replacing the oldest moved every surviving snapshot one slot earlier.
+    expected = before_keep[middle + 1]
     edit({"action": "restore_version", "version": version["number"]})
-    expected = kept["versions"][0]
-    restored = contents()
-    assert (restored["parts"], restored["bars"]) == (expected["parts"], expected["bars"])
+    assert arrangement() == expected
     click_page(url, "#undo")
     eventually(lambda: contents() == kept)
     print("PASS Music Studio kept versions, replacement, restore, and Undo")
