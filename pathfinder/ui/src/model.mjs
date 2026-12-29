@@ -1,175 +1,186 @@
-export const abilities = {
-  think: "Learning and problem solving",
-  finish: "Following through",
-  people: "Winning people over",
-  start: "Starting things alone",
-  calm: "Staying steady under stress",
-};
-
-export const evidenceWords = ["A guess", "Some evidence", "Seen in real work"];
-const evidenceWeights = [.3, .55, .75];
-
-export const whatIfs = {
-  pay: { label: "School is paid for", changes: { familyPays: true } },
-  nodebt: { label: "I refuse debt", changes: { debt: 46 } },
-  desk: { label: "I hate desk work", changes: { desk: 32 } },
-  move: { label: "I want to choose where I live", changes: { placeChoice: true } },
-  safe: { label: "I want it steady", changes: { risk: 34 } },
-  big: { label: "I want a shot at something huge", changes: { upside: 30 } },
-  help: { label: "A friend covers my weak spots", changes: { partnerCovers: true } },
-};
-
-const defaults = { debt: 15, risk: 10, upside: 7, desk: 0, familyPays: false, partnerCovers: false, placeChoice: false };
-const weightLimits = { debt: 46, risk: 34, upside: 30, desk: 32 };
-
-export function validateChanges(changes) {
-  if (!changes || typeof changes !== "object" || Array.isArray(changes) || !Object.keys(changes).length) {
-    return { error: "A what-if needs at least one change." };
-  }
-  for (const [name, value] of Object.entries(changes)) {
-    if (Object.hasOwn(weightLimits, name)) {
-      if (Number.isInteger(value) && value >= 0 && value <= weightLimits[name]) continue;
-      return { error: `${name} must be a whole number from 0 to ${weightLimits[name]}.` };
-    }
-    if (["familyPays", "partnerCovers", "placeChoice"].includes(name)) {
-      if (typeof value === "boolean") continue;
-      return { error: `${name} must be on or off.` };
-    }
-    return { error: `${name} is outside the allowed what-if changes.` };
-  }
-  return { changes: { ...changes } };
-}
+export const limits = { background: 10000, goals: 3000, answer: 300, context: 8000 };
+const wageBudget = 520;
+const codePattern = /^\d{2}-\d{4}$/;
+const reasonLimit = 240;
+const idPattern = /^[a-z][a-z0-9_-]{0,23}$/;
 
 export function newScenario() {
-  return {
-    version: 1,
-    example: true,
-    age: null,
-    area: "",
-    ability: { think: 66, finish: 58, people: 52, start: 50, calm: 60 },
-    evidence: { think: 2, finish: 1, people: 0, start: 0, calm: 0 },
-    whatIfs: [],
-    interest: {},
-    nextExperiments: {},
-    chatId: "",
-    chatName: "",
-  };
+  return { version: 2, background: "", goals: "", webSearch: false, age: null, ageReason: "",
+    paths: [], priorities: [], ratings: [], questions: [], experiments: [], wages: {}, edits: [],
+    chatId: "", chatName: "" };
 }
 
-export function readScenario(text, pathIds) {
-  if (!text.length) return newScenario();
-  const record = JSON.parse(text);
-  const expected = newScenario();
-  const object = value => value && typeof value === "object" && !Array.isArray(value);
-  const integer = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
-  const validEntries = (value, keys, valid) => object(value) &&
-    Object.entries(value).every(([key, item]) => keys.includes(key) && valid(item));
-  const complete = (value, valid) => validEntries(value, Object.keys(abilities), valid) &&
-    Object.keys(value).length === Object.keys(abilities).length;
-  if (!object(record) || record.version !== 1 || Object.keys(record).length !== Object.keys(expected).length ||
-      !Object.keys(expected).every(key => Object.hasOwn(record, key)) ||
-      typeof record.example !== "boolean" || (record.age !== null && !integer(record.age, 13, 99)) ||
-      typeof record.area !== "string" || record.area.length > 80 ||
-      !complete(record.ability, value => integer(value, 10, 95)) ||
-      !complete(record.evidence, value => integer(value, 0, 2)) ||
-      !validEntries(record.interest, pathIds, value => integer(value, -1, 1)) ||
-      !validEntries(record.nextExperiments, pathIds, validExperiment) ||
-      typeof record.chatId !== "string" || !/^[a-zA-Z0-9-]{0,96}$/.test(record.chatId) ||
-      typeof record.chatName !== "string" || record.chatName.length > 120 ||
-      !Array.isArray(record.whatIfs) || !record.whatIfs.every(validWhatIf) ||
-      new Set(record.whatIfs.map(entry => entry.id)).size !== record.whatIfs.length) {
-    throw new Error("This file is not a complete Pathfinder scenario.");
+export function readScenario(text) {
+  const value = text.trim() ? JSON.parse(text) : null;
+  if (!value || value.version === 1) return { scenario: newScenario(), legacy: value?.version === 1 };
+  if (value.version !== 2 || !["paths", "priorities", "ratings", "questions", "experiments", "edits"]
+    .every(key => Array.isArray(value[key]))) throw new Error("This is not a complete Pathfinder scenario.");
+  return { scenario: { ...newScenario(), ...value }, legacy: false };
+}
+
+function requireValue(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function textValue(value, max, label) {
+  requireValue(typeof value === "string" && value.trim() && value.length <= max,
+    `${label} needs text of at most ${max} characters.`);
+  return value.trim();
+}
+
+function entries(rows, min, max, label, normalize) {
+  requireValue(Array.isArray(rows) && rows.length >= min && rows.length <= max,
+    `${label} needs between ${min} and ${max} entries.`);
+  const result = rows.map(normalize);
+  requireValue(new Set(result.map(row => row.id)).size === result.length, `${label} has duplicate IDs.`);
+  return result;
+}
+
+function idOf(id) {
+  requireValue(typeof id === "string" && idPattern.test(id), "Use a short lowercase ID.");
+  return id;
+}
+
+function scale(value) {
+  requireValue(Number.isInteger(value) && value >= 1 && value <= 5, "Use a whole number from 1 to 5.");
+  return value;
+}
+
+export function httpsLink(value) {
+  if (typeof value !== "string" || value.length > 300) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch { return false; }
+}
+
+function sourceFor({ url, date }) {
+  requireValue(httpsLink(url) && typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date),
+    "A source needs an HTTPS address and a date (YYYY-MM-DD).");
+  return { url, date };
+}
+
+export function applyTurn(current, change) {
+  const next = { ...current };
+  if (change.paths !== undefined) next.paths = entries(change.paths, 3, 5, "Paths", row => {
+    const { id, name, stages, occupationCode = "", sources = [], why } = row;
+    requireValue(typeof occupationCode === "string" && (!occupationCode || codePattern.test(occupationCode)),
+      "Use an official occupation code in NN-NNNN format.");
+    requireValue(Array.isArray(stages) && stages.length >= 1 && stages.length <= 5, "A path needs one to five stages.");
+    requireValue(Array.isArray(sources) && sources.length <= 5, "Use at most five sources per path.");
+    return { id: idOf(id), name: textValue(name, 40, "Path name"), occupationCode,
+      stages: stages.map(stage => textValue(stage, 40, "Stage")), sources: sources.map(sourceFor),
+      why: textValue(why, reasonLimit, "Path reason") };
+  });
+  if (change.priorities !== undefined) next.priorities = entries(change.priorities, 2, 6, "Priorities", row => {
+    const { id, name, weight, why } = row;
+    const old = current.priorities.find(priority => priority.id === id);
+    return { id: idOf(id), name: textValue(name, 40, "Priority"), weight: scale(weight),
+      suggested: old?.weight !== weight || old.suggested, why: textValue(why, reasonLimit, "Priority reason") };
+  });
+  if (change.questions !== undefined) next.questions = entries(change.questions, 0, 3, "Questions", row => {
+    const { id, text, why } = row;
+    const question = textValue(text, 160, "Question");
+    const old = current.questions.find(item => item.id === id && item.text === question);
+    return { id: idOf(id), text: question, answer: old?.answer ?? "", why: textValue(why, reasonLimit, "Question reason") };
+  });
+  const paths = new Set(next.paths.map(path => path.id));
+  const priorities = new Set(next.priorities.map(priority => priority.id));
+  const ratings = new Map(current.ratings.filter(row => paths.has(row.path) && priorities.has(row.priority))
+    .map(row => [row.id, row]));
+  const experiments = new Map(current.experiments.filter(row => paths.has(row.id)).map(row => [row.id, row]));
+  if (change.ratings !== undefined) for (const row of entries(change.ratings, 0, 30, "Ratings", row => {
+    const { path, priority, value, basis, why, source } = row;
+    requireValue(paths.has(path) && priorities.has(priority), "A rating must name a current path and priority.");
+    requireValue((basis === "source" && source) || (basis === "judgment" && !source),
+      "Use judgment or cite the dated source for the rating.");
+    return { id: `${path}:${priority}`, path, priority, value: scale(value), basis,
+      why: textValue(why, reasonLimit, "Rating reason"), ...(source ? { source: sourceFor(source) } : {}) };
+  })) ratings.set(row.id, row);
+  if (change.experiments !== undefined) for (const row of entries(change.experiments, 0, 5, "Experiments", row => {
+    requireValue(paths.has(row.path), "An experiment must name a current path.");
+    return { id: row.path, activity: textValue(row.activity, reasonLimit, "Activity"),
+      cost: textValue(row.cost, reasonLimit, "Cost"), learn: textValue(row.learn, reasonLimit, "What you can learn"),
+      why: textValue(row.why, reasonLimit, "Experiment reason") };
+  })) experiments.set(row.id, row);
+  next.ratings = [...ratings.values()];
+  next.experiments = [...experiments.values()];
+  if (change.age !== undefined) {
+    requireValue(change.age === null || (Number.isInteger(change.age) && change.age >= 0 && change.age <= 125),
+      "Use a known age in whole years, or leave it unknown.");
+    next.age = change.age;
+    next.ageReason = textValue(change.ageReason, reasonLimit, "Age reason");
   }
-  return record;
+  requireValue(JSON.stringify(next) !== JSON.stringify(current), "The write contains no changes.");
+  next.edits = [];
+  checkContextSize(next);
+  return next;
 }
 
-export function validWhatIfLabel(label) {
-  return typeof label === "string" && label.trim() !== "" && [...label].length <= 240;
+export function orderedPaths(scenario) {
+  const totalWeight = scenario.priorities.reduce((sum, priority) => sum + priority.weight, 0);
+  return scenario.paths.map(path => {
+    const ratings = new Map(scenario.ratings.filter(row => row.path === path.id).map(row => [row.priority, row.value]));
+    const complete = totalWeight && scenario.priorities.every(priority => ratings.has(priority.id));
+    const weighted = complete ? scenario.priorities.reduce((sum, { id, weight }) => sum + weight * ratings.get(id), 0) : null;
+    return { ...path, strength: weighted === null ? null : weighted / totalWeight };
+  }).sort((a, b) => (b.strength ?? -1) - (a.strength ?? -1));
 }
 
-function validWhatIf(entry) {
-  return entry && typeof entry.id === "string" && entry.id.length <= 96 && validWhatIfLabel(entry.label) &&
-    typeof entry.active === "boolean" && !validateChanges(entry.changes).error;
+export function wageForPath(scenario, path) {
+  const wage = scenario.wages?.[path.occupationCode];
+  return wage?.occupation_code === path.occupationCode ? wage : null;
 }
 
-export function setWhatIf(scenario, entry) {
-  const wish = field => field === "familyPays" ? "debt" : field;
-  const touched = new Set(Object.keys(entry.changes).map(wish));
-  scenario.whatIfs = scenario.whatIfs.filter(item => item.id !== entry.id);
-  if (entry.active) {
-    for (const item of scenario.whatIfs) {
-      if (item.active && Object.keys(item.changes).some(field => touched.has(wish(field)))) item.active = false;
-    }
+function compactWage(wage) {
+  if (!wage) return null;
+  return { job: wage.occupation, place: wage.place, year: wage.year,
+    annual: wage.annual_wages.map(({ percentile, dollars_per_year, source }) => [percentile, dollars_per_year, source]) };
+}
+
+export function cleanAnswer(answer) {
+  return answer.slice(0, limits.answer).toWellFormed().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ");
+}
+
+export function readWage(code, record) {
+  if (record?.occupation_code !== code || !codePattern.test(code) ||
+    typeof record.occupation !== "string" || !record.occupation.trim() ||
+    typeof record.place !== "string" || !record.place.trim() || !Number.isInteger(record.year) || record.year < 1 ||
+    !Array.isArray(record.annual_wages) || record.annual_wages.length !== 3 ||
+    ![25, 50, 75].every((percentile, i) => {
+      const row = record.annual_wages[i];
+      return row?.percentile === percentile && Number.isSafeInteger(row.dollars_per_year) &&
+        row.dollars_per_year > 0 && httpsLink(row.source);
+    })) return null;
+  const { occupation, occupation_code, place, year, annual_wages } = record;
+  const wage = { occupation, occupation_code, place, year, annual_wages: annual_wages.map(
+    ({ percentile, dollars_per_year, source }) => ({ percentile, dollars_per_year, source })) };
+  return JSON.stringify(compactWage(wage)).length <= wageBudget ? wage : null;
+}
+
+export function contextFor(scenario, pathId, reserve = false) {
+  const wage = path => reserve && path.occupationCode ? "x".repeat(wageBudget) :
+    compactWage(wageForPath(scenario, path));
+  const paths = orderedPaths(scenario);
+  if (pathId) {
+    const path = paths.find(row => row.id === pathId);
+    requireValue(path, "That path no longer exists. Read the current picture.");
+    return { path: { ...path, wage: wage(path),
+      ratings: scenario.ratings.filter(row => row.path === pathId),
+      experiment: scenario.experiments.find(row => row.id === pathId) ?? null } };
   }
-  scenario.whatIfs.push(entry);
+  return { age: scenario.age ?? "unknown",
+    paths: paths.map(({ why, sources, ...path }) => ({ ...path, wage: wage(path) })),
+    priorities: scenario.priorities.map(({ why, ...priority }) => priority),
+    ratings: scenario.ratings.map(({ path, priority, value, basis }) => [path, priority, value, basis]),
+    questions: scenario.questions.map(({ id, text, answer }) =>
+      ({ id, text, answer: reserve ? '"'.repeat(limits.answer) : cleanAnswer(answer) })),
+    changed_by_you: scenario.edits };
 }
 
-export function validExperiment(experiment) {
-  return experiment && ["activity", "cost", "learn"].every(key =>
-    typeof experiment[key] === "string" && experiment[key].trim() && experiment[key].length <= 240);
-}
-
-export function scenarioWeights(scenario, includeWhatIfs = true) {
-  const weights = { ...defaults };
-  if (includeWhatIfs) {
-    for (const entry of scenario.whatIfs) if (entry.active) Object.assign(weights, entry.changes);
+export function checkContextSize(scenario) {
+  for (const id of [undefined, ...scenario.paths.map(path => path.id)]) {
+    const response = { scenario_code: "000000", revision: Number.MAX_SAFE_INTEGER, ...contextFor(scenario, id, true) };
+    requireValue(JSON.stringify(response).length < limits.context, "Too long. Shorten the reasons or sources.");
   }
-  if (weights.familyPays) weights.debt = 2;
-  return weights;
-}
-
-export function score(path, scenario, includeWhatIfs = true) {
-  const weights = scenarioWeights(scenario, includeWhatIfs);
-  let value = 78;
-  let evidence = 0;
-  const needs = Object.entries(path.needs);
-  for (const [ability, target] of needs) {
-    let gap = target - scenario.ability[ability];
-    if (weights.partnerCovers && path.partner && gap > 0) gap *= 1 - .8 * path.partner;
-    value += gap > 0 ? -.95 * gap : .35 * Math.min(-gap, 20);
-    evidence += evidenceWeights[scenario.evidence[ability]];
-  }
-  value -= path.debt * weights.debt;
-  value += path.upside * weights.upside - path.risk * weights.risk - path.desk * weights.desk;
-  if (weights.placeChoice) value += 12 * (path.portability - .5);
-  const tried = Object.hasOwn(scenario.interest, path.id);
-  if (tried) value += scenario.interest[path.id] * 13;
-  const confidence = Math.min(1, path.known * .5 + evidence / needs.length * .5 + (tried ? .22 : 0));
-  return { value: Math.min(97, Math.max(6, Math.round(value))), confidence, tried };
-}
-
-export function fitWord({ value, tried }) {
-  if (!tried) return "Not tested";
-  if (value >= 66) return "Looks promising";
-  if (value >= 48) return "Possible";
-  return "Poor fit so far";
-}
-
-export function movements(paths, scenario) {
-  return paths.map(path => ({
-    path,
-    change: score(path, scenario).value - score(path, scenario, false).value,
-  })).filter(entry => Math.abs(entry.change) >= 4)
-    .sort((left, right) => Math.abs(right.change) - Math.abs(left.change));
-}
-
-export function officialWage({ wage }) {
-  if (!wage || typeof wage.occupation !== "string" || wage.place !== "US national" ||
-      !Number.isInteger(wage.year) || !/^\d{2}-\d{4}$/.test(wage.occupationCode)) return null;
-  const { low, middle, high, verificationSource, ...identity } = wage;
-  if (![low, middle, high].every(value => Number.isInteger(value) && value > 0) ||
-      low > middle || middle > high) return null;
-  const occupation = wage.occupationCode.replace("-", "");
-  const group = occupation.slice(0, 2) + "0000";
-  const blsProfile = `https://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=${group}&measure=01&occupation=${occupation}&year=${wage.year}`;
-  return {
-    ...identity,
-    source: verificationSource ?? blsProfile,
-    publisher: verificationSource ? "Bureau of Labor Statistics via My Next Move" : "Bureau of Labor Statistics",
-    annual_wages: [
-      { percentile: 25, meaning: "A quarter earn less than", dollars_per_year: low },
-      { percentile: 50, meaning: "Half earn less than", dollars_per_year: middle },
-      { percentile: 75, meaning: "Three quarters earn less than", dollars_per_year: high },
-    ],
-  };
 }

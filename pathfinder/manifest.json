@@ -71,154 +71,145 @@
   "tools": [
     {
       "name": "minerva_pathfinder_context",
-      "description": "Read the current scenario, what-ifs, and evidence. Use the scenario code and revision from the latest Pathfinder question. Add the document_id locator only when Minerva asks you to choose between open panels.",
       "executor": "panel",
+      "description": "Read the current Pathfinder picture and revision. Supply the active scenario code. Use path_id for one full path. Add document_id only when Minerva asks you to choose a panel.",
       "input_schema": {
         "type": "object",
         "properties": {
-          "scenario_code": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{6}$"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0
-          }
+          "scenario_code": {"type": "string", "pattern": "^[a-z0-9]{6}$"},
+          "path_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"}
         },
-        "required": [
-          "scenario_code",
-          "revision"
-        ],
+        "required": ["scenario_code"],
         "additionalProperties": false
       }
     },
     {
-      "name": "minerva_pathfinder_propose_changes",
-      "description": "Show one what-if for the person to confirm. Use the scenario code and revision from the latest Pathfinder question. Add the document_id locator only when Minerva asks you to choose between open panels.",
+      "name": "minerva_pathfinder_write_turn",
       "executor": "panel",
+      "description": "Apply one Pathfinder write at the given revision and return its revision. Supply only the parts you mean to change. Paths, priorities and questions replace their lists using stable IDs. Ratings update individual path/priority pairs. Experiments update individual paths. Each changed item needs a reason. One successful write is one Undo step.",
       "input_schema": {
         "type": "object",
         "properties": {
-          "scenario_code": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{6}$"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "understanding": {
-            "type": "string",
-            "maxLength": 240
-          },
-          "changes": {
-            "type": "object",
-            "properties": {
-              "debt": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 46
-              },
-              "risk": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 34
-              },
-              "upside": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 30
-              },
-              "desk": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 32
-              },
-              "familyPays": {
-                "type": "boolean"
-              },
-              "partnerCovers": {
-                "type": "boolean"
-              },
-              "placeChoice": {
-                "type": "boolean"
-              }
-            },
-            "additionalProperties": false
-          }
-        },
-        "required": [
-          "scenario_code",
-          "revision",
-          "understanding",
-          "changes"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "name": "minerva_pathfinder_suggest_experiments",
-      "description": "Show one to three small, safe experiments. Use the path ID from context. For each experiment, supply activity, cost (time and money), and learn in a short sentence of at most 240 characters each. Use the scenario code and revision from the latest Pathfinder question. Add the document_id locator only when Minerva asks you to choose between open panels.",
-      "executor": "panel",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "scenario_code": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{6}$"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "path": {
-            "type": "string",
-            "enum": [
-              "nurse",
-              "cpa",
-              "phys",
-              "sales",
-              "vid",
-              "biz",
-              "elec",
-              "city"
-            ]
-          },
-          "experiments": {
+          "scenario_code": {"type": "string", "pattern": "^[a-z0-9]{6}$"},
+          "revision": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "paths": {
             "type": "array",
-            "minItems": 1,
-            "maxItems": 3,
             "items": {
               "type": "object",
               "properties": {
-                "activity": {
-                  "type": "string",
-                  "maxLength": 240
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "name": {"type": "string", "maxLength": 40},
+                "stages": {
+                  "type": "array",
+                  "items": {"type": "string", "maxLength": 40},
+                  "minItems": 1,
+                  "maxItems": 5
                 },
-                "cost": {
+                "occupationCode": {
                   "type": "string",
-                  "maxLength": 240
+                  "maxLength": 7,
+                  "description": "Official occupation code NN-NNNN, if verified"
                 },
-                "learn": {
-                  "type": "string",
-                  "maxLength": 240
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "url": {"type": "string", "maxLength": 300, "description": "HTTPS source address"},
+                      "date": {"type": "string", "maxLength": 10, "description": "Date in YYYY-MM-DD form"}
+                    },
+                    "required": ["url", "date"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 5
+                },
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["id", "name", "stages", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 3,
+            "maxItems": 5
+          },
+          "priorities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "name": {"type": "string", "maxLength": 40},
+                "weight": {"type": "integer", "minimum": 1, "maximum": 5},
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["id", "name", "weight", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "maxItems": 6
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "priority": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "value": {"type": "integer", "minimum": 1, "maximum": 5},
+                "basis": {"enum": ["judgment", "source"]},
+                "why": {"type": "string", "maxLength": 240},
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "url": {"type": "string", "maxLength": 300, "description": "HTTPS source address"},
+                    "date": {"type": "string", "maxLength": 10, "description": "Date in YYYY-MM-DD form"}
+                  },
+                  "required": ["url", "date"],
+                  "additionalProperties": false
                 }
               },
-              "required": [
-                "activity",
-                "cost",
-                "learn"
-              ],
+              "required": ["path", "priority", "value", "basis", "why"],
               "additionalProperties": false
-            }
-          }
+            },
+            "minItems": 0,
+            "maxItems": 30
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "text": {"type": "string", "maxLength": 160},
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["id", "text", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 3
+          },
+          "experiments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "activity": {"type": "string", "maxLength": 240},
+                "cost": {"type": "string", "maxLength": 240},
+                "learn": {"type": "string", "maxLength": 240},
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["path", "activity", "cost", "learn", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 5
+          },
+          "age": {"type": ["integer", "null"], "minimum": 0, "maximum": 125},
+          "ageReason": {"type": "string", "maxLength": 240}
         },
-        "required": [
-          "scenario_code",
-          "revision",
-          "path",
-          "experiments"
-        ],
+        "required": ["scenario_code", "revision"],
         "additionalProperties": false
       }
     }

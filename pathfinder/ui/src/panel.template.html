@@ -13,92 +13,12 @@
   <main>
     <header class="page-head">
       <h1>Pathfinder</h1>
-      <button type="button" id="undo">Undo</button>
+      <button type="button" id="undo" disabled>Undo</button>
     </header>
     <p id="status" role="status"></p>
-    <div id="workspace" hidden>
-    <section class="ask" aria-label="Ask Pathfinder">
-      <label class="scenario-age">Your age <input id="age" type="number" min="13" max="99" inputmode="numeric"></label>
-      <form id="ask">
-        <label for="question">Ask a question or try a what-if</label>
-        <div class="question-row">
-          <input id="question" maxlength="1000" required>
-          <button id="send-question" type="submit">Ask</button>
-        </div>
-      </form>
-      <p class="muted">Your question, this scenario, and any notes switched on in Minerva go to the model you chose. Research asks only about jobs and places.</p>
-      <p id="chat-name" class="muted"></p>
-      <p id="chat-status" class="muted" role="status"></p>
-      <div id="proposal" hidden></div>
-    </section>
-    <div class="scenario">
-      <div class="column">
-        <section class="cloth" aria-label="Possible paths">
-          <h2>Possible paths</h2>
-          <svg id="threads" viewBox="0 0 440 373" role="img" aria-label="Eight career paths. Thicker threads indicate a closer fit. Dashed threads need more evidence.">
-            <defs><pattern id="weft" width="8" height="8" patternUnits="userSpaceOnUse">
-              <path d="M0 2h4M4 6h4" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/>
-            </pattern></defs>
-            <rect width="440" height="373" fill="url(#weft)"/>
-            <g id="thread-lines"></g>
-            <g id="thread-labels"></g>
-            <g id="milestones"></g>
-            <circle cx="220" cy="20" r="5" fill="#fbeef4"/>
-            <text x="232" y="25">Now</text>
-            <text class="year" x="5" y="160">4 years</text>
-            <text class="year" x="5" y="260">10 years</text>
-          </svg>
-          <p>Thicker threads suggest a closer fit. Dashed threads need more evidence.</p>
-        </section>
-        <section aria-labelledby="what-if-heading">
-          <h2 id="what-if-heading">What if…</h2>
-          <div class="chips" id="what-ifs"></div>
-          <p id="movement" class="muted" aria-live="polite"></p>
-          <p id="portability-note" class="muted" hidden>Pathfinder estimates how widely each kind of work is available.</p>
-        </section>
-        <section aria-labelledby="paths-heading">
-          <h2 id="paths-heading">Explore the paths</h2>
-          <div id="paths" class="paths"></div>
-        </section>
-      </div>
-      <div class="column">
-        <section aria-labelledby="selected-name">
-          <h2 id="selected-name" tabindex="-1"></h2>
-          <p id="fit" class="muted"></p>
-          <ol id="stages" class="stages"></ol>
-          <div id="wages"></div>
-        </section>
-        <section class="experiment" aria-labelledby="experiment-heading">
-          <h2 id="experiment-heading">Try a small experiment</h2>
-          <p id="activity"></p>
-          <p id="cost" class="muted"></p>
-          <p id="learn"></p>
-          <div class="chips">
-            <button id="keep-experiment" type="button">Make this my next experiment</button>
-          </div>
-          <div id="suggestions"></div>
-          <div id="interest-feedback" hidden>
-            <p>How was it?</p>
-            <div class="chips" id="interest">
-              <button type="button" data-interest="1">I want to try more</button>
-              <button type="button" data-interest="0">Mixed</button>
-              <button type="button" data-interest="-1">Less interested</button>
-            </div>
-          </div>
-        </section>
-        <section aria-labelledby="profile-heading">
-          <h2 id="profile-heading">About your scenario</h2>
-          <div class="profile">
-            <label>Rough area <input id="area" maxlength="80" placeholder="e.g. Chicago"></label>
-          </div>
-          <div id="abilities"></div>
-        </section>
-      </div>
-    </div>
-    </div>
+    <div id="picture"></div>
   </main>
   <script type="module">
-  /* @include paths.mjs */
   /* @include model.mjs */
   /* @include panel.mjs */
   /* @include chat.mjs */
