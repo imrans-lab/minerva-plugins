@@ -192,6 +192,9 @@ def check_mixing_scene(studio: Callable[..., dict[str, Any]],
       return observation.bars.length === 3 ? observation.bars : null;
     })()"""))
     assert transitions == [21, 22, 21], transitions
+    playhead = "Math.floor(at / BS()) + 1"
+    eventually(lambda: evaluate(url, playhead) == 22)
+    eventually(lambda: evaluate(url, playhead) == 21)
     guitar_ids = json.dumps([original_parts[name]["id"] for name in sorted(guitars)])
     eventually(lambda: evaluate(url, f"playing && {guitar_ids}.every(id => (rig.p[id]?.v.gain.value ?? 0) < 0.001)"))
     evaluate(url, """(() => {
