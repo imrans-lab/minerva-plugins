@@ -83,9 +83,12 @@ export function readScenario(text, pathIds) {
   return record;
 }
 
+export function validWhatIfLabel(label) {
+  return typeof label === "string" && label.trim() !== "" && [...label].length <= 240;
+}
+
 function validWhatIf(entry) {
-  return entry && typeof entry.id === "string" && entry.id.length <= 96 &&
-    typeof entry.label === "string" && entry.label.length <= 240 &&
+  return entry && typeof entry.id === "string" && entry.id.length <= 96 && validWhatIfLabel(entry.label) &&
     typeof entry.active === "boolean" && !validateChanges(entry.changes).error;
 }
 

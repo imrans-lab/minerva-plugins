@@ -12,6 +12,7 @@ let sending = false;
 let rejected = [];
 let undone = [];
 let previous = [];
+const appliedNotice = "What-if applied. You can undo it or switch it off.";
 let appliedId;
 let rememberedChat;
 const suggestions = new Map();
@@ -47,6 +48,7 @@ function propose(args) {
   const denied = available(args);
   if (denied) return denied;
   if (proposal) return { error: "The student still has a proposal to decide on." };
+  if (!validWhatIfLabel(args.understanding)) return { error: "Explain the what-if in up to 240 characters." };
   const checked = validateChanges(args.changes);
   if (checked.error) return checked;
   proposal = { ...args, changes: checked.changes, id: newId() };
@@ -77,7 +79,7 @@ async function decide(candidate, accepted) {
     chatStatus("The scenario changed before you decided. Ask again to get a current proposal.");
     return;
   }
-  const change = { id: candidate.id, label: candidate.understanding || "Your what-if",
+  const change = { id: candidate.id, label: candidate.understanding.trim(),
     active: accepted, changes: candidate.changes };
   proposal = null;
   if (accepted && !await edit(next => setWhatIf(next, change), candidate.revision)) {
@@ -88,7 +90,7 @@ async function decide(candidate, accepted) {
   if (accepted) appliedId = candidate.id;
   else rejected = [...rejected.slice(-9), change];
   renderProposal();
-  chatStatus(accepted ? "What-if applied. You can undo it or switch it off." : "What-if dismissed.");
+  chatStatus(accepted ? appliedNotice : "What-if dismissed.");
 }
 
 function renderProposal() {
@@ -222,13 +224,13 @@ if (bridge) {
   bridge.registerPanelTool(toolName("suggest_experiments"), suggest);
   el("ask").addEventListener("submit", ask);
   document.addEventListener("pathfinder-scenario-change", () => {
+    if (appliedId && !scenario.whatIfs.some(entry => entry.id === appliedId && entry.active)) {
+      appliedId = null;
+      if (el("chat-status").textContent === appliedNotice) chatStatus("");
+    }
     if (proposal && available(proposal)) {
       proposal = null;
       chatStatus("The scenario changed. Ask again for an updated what-if.");
-    }
-    if (appliedId && !scenario.whatIfs.some(entry => entry.id === appliedId && entry.active)) {
-      appliedId = null;
-      chatStatus("");
     }
     if (!rememberedChat && scenario.chatName) el("chat-name").textContent = scenario.chatName;
     const currentIds = new Set(scenario.whatIfs.map(item => item.id));
