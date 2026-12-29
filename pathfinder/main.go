@@ -41,14 +41,19 @@ func researchTools() []tool {
 			"properties":           map[string]any{property: map[string]any{"type": "string"}},
 			"additionalProperties": false}
 	}
+	page := schema("url")
+	page["properties"] = map[string]any{
+		"url": map[string]any{"type": "string"}, "around": map[string]any{"type": "string"},
+		"part": map[string]any{"type": "integer", "minimum": 1},
+	}
 	return []tool{
 		{"search", "Search Wikipedia for public information about a job, school, or place.", schema("query")},
-		{"read_page", "Read an HTTPS page on a .gov, .edu, or Wikipedia host.", schema("url")},
+		{"read_page", "Read an HTTPS page on a .gov, .edu, or Wikipedia host. Use around for the first part near a word, or part to read another part.", page},
 		{"wage", "Look up the national annual BLS wage percentiles for an occupation code.", schema("occupation_code")},
 	}
 }
 
-func reply(call request) response {
+func reply(ctx context.Context, service *research, call request) response {
 	message := response{JSONRPC: "2.0", ID: call.ID}
 	switch call.Method {
 	case "initialize":
@@ -60,14 +65,24 @@ func reply(call request) response {
 	case "tools/list":
 		message.Result = map[string]any{"tools": researchTools()}
 	case "tools/call":
-		message.Error = &rpcError{-32601, "Research is unavailable in this build."}
+		result, err := service.call(ctx, call.Params)
+		if err != nil {
+			message.Result = map[string]any{"content": []map[string]string{{"type": "text", "text": err.Error()}}, "isError": true}
+		} else {
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				message.Error = &rpcError{-32603, "Could not encode the research result"}
+			} else {
+				message.Result = map[string]any{"content": []map[string]string{{"type": "text", "text": string(encoded)}}}
+			}
+		}
 	default:
 		message.Error = &rpcError{-32601, "Method not found"}
 	}
 	return message
 }
 
-func serve(ctx context.Context, input io.Reader, output io.Writer) error {
+func serve(ctx context.Context, service *research, input io.Reader, output io.Writer) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 16<<10), 1<<20)
 	encoder := json.NewEncoder(output)
@@ -82,7 +97,7 @@ func serve(ctx context.Context, input io.Reader, output io.Writer) error {
 		if len(call.ID) == 0 {
 			continue
 		}
-		if err := encoder.Encode(reply(call)); err != nil {
+		if err := encoder.Encode(reply(ctx, service, call)); err != nil {
 			return fmt.Errorf("write response: %w", err)
 		}
 	}
@@ -95,7 +110,7 @@ func serve(ctx context.Context, input io.Reader, output io.Writer) error {
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	if err := serve(ctx, os.Stdin, os.Stdout); err != nil {
+	if err := serve(ctx, newResearch(), os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
