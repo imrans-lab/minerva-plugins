@@ -276,6 +276,8 @@ function refreshWhenIdle() {
   displayedDraft = cp(song);
   if (mixOnly || (versionsOnly && (peek === null || nextPreview >= 0))) {
     if (nextPreview >= 0) peek = nextPreview;
+    // show() replaces the side controls, so keys can reach the score after focus drops.
+    if ($("side").contains(document.activeElement)) sel = bars = multi = null;
     if (playing) {
       tune(rig);
       prepareActiveRecordings();
