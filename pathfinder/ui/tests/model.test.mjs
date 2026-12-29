@@ -74,6 +74,7 @@ test("a typed debt what-if only changes the picture once confirmed, and can be s
 
   assert.ok(panel.propose({ debt: 46 }).status);
   assert.equal(panel.cardVisible, true);
+  assert.equal(JSON.stringify(panel.scenario), initialContents);
   assert.equal(panel.savedText, initialContents);
   assert.deepEqual(picture(panel.scenario), initialPicture);
   await panel.confirm();
