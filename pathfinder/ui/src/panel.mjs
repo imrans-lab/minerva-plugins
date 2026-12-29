@@ -183,7 +183,7 @@ function renderWage(path) {
   container.innerHTML = "<h3></h3><dl></dl><a>Source at the U.S. Bureau of Labor Statistics</a>";
   container.querySelector("h3").textContent = `What US ${wage.occupation} earn`;
   const list = container.querySelector("dl");
-  for (const [label, value] of [["Low", wage.low], ["Middle", wage.middle], ["High", wage.high]]) {
+  for (const [label, value] of [["Low · 25th", wage.low], ["Middle · 50th", wage.middle], ["High · 75th", wage.high]]) {
     const row = document.createElement("div");
     row.innerHTML = "<dt></dt><dd></dd>";
     row.querySelector("dt").textContent = label;
