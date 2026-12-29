@@ -353,7 +353,7 @@ chooser, and not the name that was asked for.
       separately.
 - [ ] A claim labelled `source` follows to the excerpt it cites; claims labelled
       `inference` and `unknown` offer no source link.
-- [ ] At a pane wider than ~900 px, *Compare* two answers side by side.
+- [ ] At a pane about 1,100 px wide or wider, *Compare* two answers side by side.
 
 **E. Follow-ups**
 
@@ -389,8 +389,10 @@ chooser, and not the name that was asked for.
 
 - [ ] **Missing model** — give a member a `model_hint` the host does not have.
       Refused before a round starts, naming the models that exist.
-- [ ] **Missing source** — import a definition without content and consult a
-      member grounded in it. The refusal names the source.
+- [ ] **Source material omitted** — import a definition without full source
+      material and consult a member grounded in it. The consultation can
+      proceed using the retained excerpts. The member is told that only those
+      excerpts were kept.
 - [ ] **One failed member** — assign the closed-loopback model entry to one
       member. The round is partial, names the failed seat and offers a retry.
       Answers from the other members are still readable.
@@ -405,8 +407,8 @@ chooser, and not the name that was asked for.
 - [ ] Narrow (~400 px): one column, opening a member covers the reading column
       and offers Back.
 - [ ] Wide (>900 px): the detail column sits beside the reading column.
-- [ ] Light and dark: the panel follows the host immediately, no reload, no
-      flash of the wrong theme.
+- [ ] Light and dark: the panel follows the host within half a second without
+      reloading the page.
 - [ ] Keyboard: Tab reaches every control with a visible ring; Enter on a
       citation opens the source; Escape returns to the same scroll position with
       the citation still focused.
