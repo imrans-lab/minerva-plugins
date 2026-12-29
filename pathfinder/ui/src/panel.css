@@ -13,7 +13,7 @@
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
 main { width: min(100%, 1100px); margin-inline: auto; padding: clamp(12px, 3vw, 32px); }
-h1, h2, p, ol { margin: 0; }
+h1, h2, h3, p, ol, ul { margin: 0; }
 h1, h2 { letter-spacing: -.025em; line-height: 1.15; }
 h1 { font-size: clamp(27px, 5vw, 42px); }
 h2 { font-size: 20px; }
@@ -24,16 +24,12 @@ section { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line)
 .cloth { color: var(--on-cloth); background: var(--cloth); overflow: hidden; }
 .cloth p { color: #e8cee3; font-size: .875em; }
 svg { width: 100%; display: block; }
-svg .year { font-size: 12px; }
 svg text { fill: var(--on-cloth); font-size: 14px; paint-order: stroke; stroke: var(--cloth); stroke-width: 5px; }
-.trace, .trace-halo { fill: none; stroke-linecap: round; }
+.trace { fill: none; stroke-linecap: round; }
 .trace { transition: stroke-width .25s, opacity .25s; }
 .thread { cursor: pointer; }
-.thread[data-selected="true"][data-uncertain="false"] .trace-halo { stroke: #fff; opacity: .5; }
-.thread .trace-halo { opacity: 0; }
 .thread .hit { fill: none; stroke: transparent; stroke-width: 18; }
 .muted { color: var(--soft); }
-.chips { display: flex; gap: 7px; flex-wrap: wrap; }
 button, input, select { font: inherit; color: inherit; }
 button, input:not([type="range"]), select {
   min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: transparent; padding: 6px 10px;
@@ -51,28 +47,23 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 #wages dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 8px 0; }
 #wages dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
 a { color: var(--accent); overflow-wrap: anywhere; }
-.experiment { border-color: var(--accent); }
-#interest-feedback:not([hidden]) { display: grid; gap: 7px; }
-.scenario-age { display: grid; grid-template-columns: max-content 68px; align-items: center; gap: 10px; }
-.profile label { display: grid; gap: 3px; }
-#abilities { display: grid; gap: 10px; }
-.ability { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 7px; align-items: center; }
-.ability input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
-.ability label { overflow-wrap: anywhere; }
 @media (min-width: 720px) {
   .scenario { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .trace { transition: none; }
 }
-.ask { margin-bottom: 14px; }
-.ask form, #proposal:not([hidden]), .suggestion { display: grid; gap: 7px; }
-.question-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
-#ask label { font-weight: 650; }
-#chat-status:empty, #suggestions:empty { display: none; }
-#proposal, .suggestion { border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
-#suggestions:not(:empty) { display: grid; gap: 7px; }
-.ask input { width: 100%; }
-#thread-labels text { font-size: 12px; }
-#chat-name:empty { display: none; }
 .source { white-space: pre-line; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+#analysis { margin-bottom: 14px; }
+label, #ratings, #priorities, #questions { display: grid; gap: 7px; }
+.web-search { display: block; }
+textarea { width: 100%; resize: vertical; font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+#priorities label, #questions label, #ratings div, #experiment:not(:empty) {
+  border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px;
+}
+#questions small, #priorities small, #ratings small, #experiment small { color: var(--soft); }
+#sources { padding-inline-start: 20px; overflow-wrap: anywhere; }
+.cloth button { color: var(--on-cloth); }
+.cloth button[aria-pressed="true"] { color: var(--card); }

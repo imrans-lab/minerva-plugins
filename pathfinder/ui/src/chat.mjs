@@ -24,7 +24,7 @@ function context(args) {
   const denied = scenarioError(args);
   if (denied) return denied;
   try {
-    const reply = { scenario_code: scenarioCode, revision: snapshot.version, ...contextFor(scenario, args.path_id) };
+    const reply = { scenario_code: scenarioCode, revision: snapshot.version, ...contextFor(withWages(scenario), args.path_id) };
     if (JSON.stringify(reply).length >= limits.context) throw new Error("Too long. Shorten the reasons or sources.");
     return reply;
   } catch (error) { return { error: error.message }; }

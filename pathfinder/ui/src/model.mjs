@@ -172,10 +172,12 @@ export function contextFor(scenario, pathId, reserve = false) {
   return { age: scenario.age ?? "unknown",
     paths: paths.map(({ why, sources, ...path }) => ({ ...path, wage: wage(path) })),
     priorities: scenario.priorities.map(({ why, ...priority }) => priority),
+    rating_columns: ["path", "priority", "rating", "basis"],
     ratings: scenario.ratings.map(({ path, priority, value, basis }) => [path, priority, value, basis]),
     questions: scenario.questions.map(({ id, text, answer }) =>
       ({ id, text, answer: reserve ? '"'.repeat(limits.answer) : cleanAnswer(answer) })),
-    changed_by_you: scenario.edits };
+    changed_by_you: reserve ? ["priorities", "questions"].flatMap(collection =>
+      scenario[collection].map(row => `${collection}:${row.id}`)) : scenario.edits };
 }
 
 export function checkContextSize(scenario) {
