@@ -688,7 +688,7 @@ $("pick").addEventListener("click", (e) => {
     stat(issue.message);
     return;
   }
-  if (playing) stop();
+  stop();
   sel = bars = multi = null;
   show();
   changed();
@@ -895,7 +895,7 @@ $("keep").onclick = keepVersion;
 const look = (i) => {
   const previousCount = visibleBars();
   peek = i;
-  if (playing && visibleBars() !== previousCount) stop();
+  if (visibleBars() !== previousCount) stop();
   sel = bars = multi = null;
   at = Math.min(at, END() - 1);
   cur.s = Math.min(cur.s, END() - 1);
@@ -909,7 +909,7 @@ $("ver").onchange = () => {
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
 function restoreVersion(v) {
   const restoredCount = v.bars ?? song.bars;
-  if (playing && restoredCount !== visibleBars()) stop();
+  if (restoredCount !== visibleBars()) stop();
   if (restoredCount !== song.bars) {
     song.versions = versionsWithLengths(song.versions, song.bars);
     song.bars = restoredCount;

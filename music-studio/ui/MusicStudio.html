@@ -926,7 +926,6 @@ const recordedBanks = new Map();
 const pendingBanks = new Map();
 const importChunkBytes = 1 << 20;
 let fontChoices = [];
-let playingStart = false;
 
 // The approved Music Lab songs already use these sound IDs.
 const recordedChoices = {
@@ -1750,6 +1749,7 @@ function hit(r, p, m, t, len, vel) {
 let ctx = null,
   rig = null,
   playing = false,
+  playbackStart = null,
   nx = 0,
   pos = 0,
   late = 0,
@@ -1792,27 +1792,50 @@ async function sound() {
   await ctx.resume();
   tune(rig);
 }
-async function play() {
-  if (!song || playingStart) return;
-  if (playing) {
-    stop();
-    return;
-  }
-  const currentSong = song;
-  playingStart = true;
+function play() {
+  if (!song) return;
+  if (playing || playbackStart) stop();
+  else void startPlayback().finished;
+}
+function startPlayback() {
+  if (playbackStart) return playbackStart;
+  let cancel;
+  const canceled = new Promise((resolve) => { cancel = () => resolve(false); });
+  const attempt = { cancel };
+  playbackStart = attempt;
   $("play").textContent = "Preparing…";
+  attempt.finished = Promise.race([preparePlayback(attempt, song), canceled]).finally(() => {
+    if (playbackStart === attempt) {
+      playbackStart = null;
+      $("play").textContent = playing ? "Pause" : "Play";
+    }
+  });
+  return attempt;
+}
+function cancelPlaybackStart(attempt = playbackStart) {
+  if (!attempt || playbackStart !== attempt) return;
+  playbackStart = null;
+  $("play").textContent = "Play";
+  attempt.cancel();
+}
+async function preparePlayback(attempt, currentSong) {
   try {
     await sound();
+    if (playbackStart !== attempt || currentSong !== song) return false;
     await prepareBandSounds(ctx);
+    if (playbackStart !== attempt || currentSong !== song) return false;
     tune(rig);
+    beginPlayback();
+    return true;
   } catch (error) {
-    stat(`Cannot play: ${error.message}`);
-    return;
-  } finally {
-    playingStart = false;
-    $("play").textContent = "Play";
+    if (playbackStart === attempt) {
+      stop();
+      stat(`Cannot play: ${error.message}`);
+    }
+    return false;
   }
-  if (currentSong !== song) return;
+}
+function beginPlayback() {
   refreshSoundControls();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
   playing = true;
@@ -1839,6 +1862,7 @@ async function play() {
   requestAnimationFrame(head);
 }
 function stop() {
+  cancelPlaybackStart();
   if (!playing) return;
   playing = false;
   $("play").textContent = "Play";
@@ -1849,7 +1873,6 @@ function stop() {
   document
     .querySelectorAll(".card.lit")
     .forEach((c) => c.classList.remove("lit"));
-  song.diag = { late, state: ctx.state };
   stat(late ? late + " late notes in that play" : "Played with no late notes");
 }
 function head() {
@@ -2084,7 +2107,7 @@ async function blip(p, m) {
   await sound();
   await loadRecordedBank(ctx, p);
   refreshSoundControls();
-  if (playing || playingStart) return;
+  if (playing || playbackStart) return;
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.005);
   hit(rig, p, m ?? I(p).hear, ctx.currentTime + 0.03, isD(p) ? 0.2 : 0.45, 90);
 }
@@ -3272,7 +3295,7 @@ $("pick").addEventListener("click", (e) => {
     stat(issue.message);
     return;
   }
-  if (playing) stop();
+  stop();
   sel = bars = multi = null;
   show();
   changed();
@@ -3479,7 +3502,7 @@ $("keep").onclick = keepVersion;
 const look = (i) => {
   const previousCount = visibleBars();
   peek = i;
-  if (playing && visibleBars() !== previousCount) stop();
+  if (visibleBars() !== previousCount) stop();
   sel = bars = multi = null;
   at = Math.min(at, END() - 1);
   cur.s = Math.min(cur.s, END() - 1);
@@ -3493,7 +3516,7 @@ $("ver").onchange = () => {
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
 function restoreVersion(v) {
   const restoredCount = v.bars ?? song.bars;
-  if (playing && restoredCount !== visibleBars()) stop();
+  if (restoredCount !== visibleBars()) stop();
   if (restoredCount !== song.bars) {
     song.versions = versionsWithLengths(song.versions, song.bars);
     song.bars = restoredCount;
@@ -3790,7 +3813,7 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  if (playing) stop();
+  stop();
   song = replacement;
   displayedDraft = cp(song);
   peek = sel = bars = multi = null;
@@ -3901,7 +3924,7 @@ function renderSnapshot() {
   try {
     refreshWhenIdle();
   } catch (error) {
-    if (playing) stop();
+    stop();
     song = displayedDraft = null;
     $("score").replaceChildren();
     $("band").replaceChildren();
@@ -3914,7 +3937,7 @@ function renderSnapshot() {
 $("retry").onclick = writePending;
 $("meter").onchange = () => {
   if (!song || $("meter").disabled) return;
-  if (playing) stop();
+  stop();
   song.spb = Number($("meter").value);
   at = 0;
   lp = null;
@@ -3949,7 +3972,7 @@ function changeBarCount(delta) {
       return;
     }
   }
-  if (playing) stop();
+  stop();
   song = resizeSong(song, count);
   if (delta < 0) {
     sel = bars = multi = null;

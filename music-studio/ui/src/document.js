@@ -251,7 +251,7 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  if (playing) stop();
+  stop();
   song = replacement;
   displayedDraft = cp(song);
   peek = sel = bars = multi = null;
@@ -362,7 +362,7 @@ function renderSnapshot() {
   try {
     refreshWhenIdle();
   } catch (error) {
-    if (playing) stop();
+    stop();
     song = displayedDraft = null;
     $("score").replaceChildren();
     $("band").replaceChildren();
@@ -375,7 +375,7 @@ function renderSnapshot() {
 $("retry").onclick = writePending;
 $("meter").onchange = () => {
   if (!song || $("meter").disabled) return;
-  if (playing) stop();
+  stop();
   song.spb = Number($("meter").value);
   at = 0;
   lp = null;
@@ -410,7 +410,7 @@ function changeBarCount(delta) {
       return;
     }
   }
-  if (playing) stop();
+  stop();
   song = resizeSong(song, count);
   if (delta < 0) {
     sel = bars = multi = null;

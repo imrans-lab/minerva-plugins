@@ -349,6 +349,7 @@ function hit(r, p, m, t, len, vel) {
 let ctx = null,
   rig = null,
   playing = false,
+  playbackStart = null,
   nx = 0,
   pos = 0,
   late = 0,
@@ -391,27 +392,50 @@ async function sound() {
   await ctx.resume();
   tune(rig);
 }
-async function play() {
-  if (!song || playingStart) return;
-  if (playing) {
-    stop();
-    return;
-  }
-  const currentSong = song;
-  playingStart = true;
+function play() {
+  if (!song) return;
+  if (playing || playbackStart) stop();
+  else void startPlayback().finished;
+}
+function startPlayback() {
+  if (playbackStart) return playbackStart;
+  let cancel;
+  const canceled = new Promise((resolve) => { cancel = () => resolve(false); });
+  const attempt = { cancel };
+  playbackStart = attempt;
   $("play").textContent = "Preparing…";
+  attempt.finished = Promise.race([preparePlayback(attempt, song), canceled]).finally(() => {
+    if (playbackStart === attempt) {
+      playbackStart = null;
+      $("play").textContent = playing ? "Pause" : "Play";
+    }
+  });
+  return attempt;
+}
+function cancelPlaybackStart(attempt = playbackStart) {
+  if (!attempt || playbackStart !== attempt) return;
+  playbackStart = null;
+  $("play").textContent = "Play";
+  attempt.cancel();
+}
+async function preparePlayback(attempt, currentSong) {
   try {
     await sound();
+    if (playbackStart !== attempt || currentSong !== song) return false;
     await prepareBandSounds(ctx);
+    if (playbackStart !== attempt || currentSong !== song) return false;
     tune(rig);
+    beginPlayback();
+    return true;
   } catch (error) {
-    stat(`Cannot play: ${error.message}`);
-    return;
-  } finally {
-    playingStart = false;
-    $("play").textContent = "Play";
+    if (playbackStart === attempt) {
+      stop();
+      stat(`Cannot play: ${error.message}`);
+    }
+    return false;
   }
-  if (currentSong !== song) return;
+}
+function beginPlayback() {
   refreshSoundControls();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
   playing = true;
@@ -438,6 +462,7 @@ async function play() {
   requestAnimationFrame(head);
 }
 function stop() {
+  cancelPlaybackStart();
   if (!playing) return;
   playing = false;
   $("play").textContent = "Play";
@@ -448,7 +473,6 @@ function stop() {
   document
     .querySelectorAll(".card.lit")
     .forEach((c) => c.classList.remove("lit"));
-  song.diag = { late, state: ctx.state };
   stat(late ? late + " late notes in that play" : "Played with no late notes");
 }
 function head() {
@@ -683,7 +707,7 @@ async function blip(p, m) {
   await sound();
   await loadRecordedBank(ctx, p);
   refreshSoundControls();
-  if (playing || playingStart) return;
+  if (playing || playbackStart) return;
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.005);
   hit(rig, p, m ?? I(p).hear, ctx.currentTime + 0.03, isD(p) ? 0.2 : 0.45, 90);
 }

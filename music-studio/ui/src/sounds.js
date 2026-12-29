@@ -4,7 +4,6 @@ const recordedBanks = new Map();
 const pendingBanks = new Map();
 const importChunkBytes = 1 << 20;
 let fontChoices = [];
-let playingStart = false;
 
 // The approved Music Lab songs already use these sound IDs.
 const recordedChoices = {
