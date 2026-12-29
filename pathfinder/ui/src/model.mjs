@@ -54,6 +54,7 @@ export function newScenario() {
     interest: {},
     nextExperiments: {},
     chatId: "",
+    chatName: "",
   };
 }
 
@@ -74,6 +75,7 @@ export function readScenario(text, pathIds) {
   if (typeof record.area === "string") scenario.area = record.area.slice(0, 80);
   if (pathIds.includes(record.selected)) scenario.selected = record.selected;
   if (typeof record.chatId === "string" && /^[a-zA-Z0-9-]{1,96}$/.test(record.chatId)) scenario.chatId = record.chatId;
+  if (typeof record.chatName === "string" && record.chatName.startsWith("Pathfinder · ")) scenario.chatName = record.chatName;
   if (Array.isArray(record.whatIfs)) scenario.whatIfs = record.whatIfs.filter(validWhatIf);
   if (Array.isArray(record.rejected)) scenario.rejected = record.rejected.filter(validWhatIf);
   scenario.interest = safeMap(record.interest, pathIds, value => [-1, 0, 1].includes(value));

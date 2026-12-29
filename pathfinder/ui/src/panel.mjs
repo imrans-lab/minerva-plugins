@@ -19,6 +19,7 @@ function useSnapshot(current) {
     scenario = readScenario(current.text, pathIds);
     el("status").textContent = "";
     render();
+    document.dispatchEvent(new Event("pathfinder-scenario-change"));
   } catch (error) {
     scenario = null;
     say(error instanceof SyntaxError ? "This scenario contains invalid JSON. Check its source tab." : error.message);

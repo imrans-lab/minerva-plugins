@@ -67,5 +67,158 @@
       "panel": "Pathfinder",
       "default_filename": "untitled.minpath"
     }
+  ],
+  "tools": [
+    {
+      "name": "minerva_pathfinder_context",
+      "description": "Read the current scenario, what-ifs, and evidence. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scenario_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "scenario_id",
+          "revision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_pathfinder_propose_changes",
+      "description": "Show one what-if for the student to confirm. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scenario_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "understanding": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "debt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 46
+              },
+              "risk": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 34
+              },
+              "upside": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "desk": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32
+              },
+              "familyPays": {
+                "type": "boolean"
+              },
+              "partnerCovers": {
+                "type": "boolean"
+              },
+              "place": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scenario_id",
+          "revision",
+          "understanding",
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_pathfinder_suggest_experiments",
+      "description": "Show up to three small, safe experiments for one listed path. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scenario_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "path": {
+            "type": "string",
+            "enum": [
+              "nurse",
+              "cpa",
+              "phys",
+              "sales",
+              "vid",
+              "biz",
+              "elec",
+              "city"
+            ]
+          },
+          "experiments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "properties": {
+                "activity": {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                "cost": {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                "learn": {
+                  "type": "string",
+                  "maxLength": 240
+                }
+              },
+              "required": [
+                "activity",
+                "cost",
+                "learn"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "scenario_id",
+          "revision",
+          "path",
+          "experiments"
+        ],
+        "additionalProperties": false
+      }
+    }
   ]
 }

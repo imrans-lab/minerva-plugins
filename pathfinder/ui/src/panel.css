@@ -64,3 +64,11 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   .trace { transition: none; }
 }
+.ask { margin-bottom: 14px; }
+.ask form, #proposal:not([hidden]), .suggestion { display: grid; gap: 7px; }
+.question-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+#ask label { font-weight: 650; }
+#chat-status:empty, #suggestions:empty { display: none; }
+#proposal, .suggestion { border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
+#suggestions:not(:empty) { display: grid; gap: 7px; }
+.ask input { width: 100%; }
