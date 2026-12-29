@@ -2,6 +2,7 @@ const el = id => document.getElementById(id);
 const pathIds = paths.map(path => path.id);
 const svgNamespace = "http://www.w3.org/2000/svg";
 const laneOrder = ["phys", "cpa", "sales", "vid", "nurse", "biz", "city", "elec"];
+const milestoneHeights = [160, 260];
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const bridge = window.minerva;
 let snapshot;
@@ -72,7 +73,7 @@ function initialize() {
   el("thread-lines").replaceChildren(...paths.map((path, index) => {
     const start = 54 + 48 * index;
     const end = 54 + 48 * laneOrder.indexOf(path.id);
-    const curve = `M220 20 C220 67 ${start} 55 ${start} 106 S${end} 185 ${end} 249`;
+    const curve = `M220 20 C220 67 ${start} 55 ${start} 106 S${end} 185 ${end} ${milestoneHeights[1]}`;
     const group = svg("g", { class: "thread", "data-thread": path.id });
     group.append(svg("path", { d: curve, class: "trace-halo" }),
       svg("path", { d: curve, class: "trace", stroke: path.color }),
@@ -81,7 +82,7 @@ function initialize() {
     return group;
   }));
   el("thread-labels").replaceChildren(...laneOrder.map((id, index) => {
-    const label = svg("text", { x: 54 + 48 * index, y: 260, transform: `rotate(55 ${54 + 48 * index} 260)` });
+    const label = svg("text", { x: 54 + 48 * index, y: 278, transform: `rotate(55 ${54 + 48 * index} 278)` });
     label.textContent = paths.find(path => path.id === id).name;
     return label;
   }));
@@ -111,9 +112,9 @@ function initialize() {
     return control;
   }));
   el("age").addEventListener("change", event => {
-    if (event.target.reportValidity()) edit(next => { next.age = event.target.valueAsNumber; next.example = false; });
+    if (event.target.reportValidity()) edit(next => { next.age = event.target.valueAsNumber; });
   });
-  el("area").addEventListener("change", event => edit(next => { next.area = event.target.value.trim(); next.example = false; }));
+  el("area").addEventListener("change", event => edit(next => { next.area = event.target.value.trim(); }));
   el("keep-experiment").addEventListener("click", () => edit(next => {
     const path = paths.find(item => item.id === selectedPath);
     next.nextExperiments[path.id] ??= path.experiment;
@@ -185,6 +186,17 @@ function renderWage(path) {
   container.querySelector(".source").textContent = `${wage.publisher} · ${wage.year} · SOC ${wage.occupationCode}\n${wage.source}`;
 }
 
+function xAtHeight(line, height) {
+  let start = 0;
+  let end = line.getTotalLength();
+  for (let step = 0; step < 12; step++) {
+    const middle = (start + end) / 2;
+    if (line.getPointAtLength(middle).y < height) start = middle;
+    else end = middle;
+  }
+  return line.getPointAtLength(end).x;
+}
+
 function render() {
   const active = paths.find(path => path.id === selectedPath);
   for (const path of paths) {
@@ -195,13 +207,14 @@ function render() {
     const width = 1.5 + result.value * .12;
     const line = thread.querySelector(".trace");
     line.setAttribute("stroke-width", width);
-    line.setAttribute("stroke-dasharray", result.confidence < .5 ? `${width * 1.4} ${width * 1.15}` : "none");
+    const uncertain = result.confidence < .5;
+    thread.dataset.uncertain = uncertain;
+    line.setAttribute("stroke-dasharray", uncertain ? `${width * 1.4} ${width * 1.9}` : "none");
     line.setAttribute("opacity", selected ? "1" : ".65");
     const halo = thread.querySelector(".trace-halo");
     halo.setAttribute("stroke-width", width + 4);
-    halo.setAttribute("stroke-dasharray", line.getAttribute("stroke-dasharray"));
-    if (selected) el("milestones").replaceChildren(...[.36, .72].flatMap((fraction, index) => {
-      const { x, y } = line.getPointAtLength(line.getTotalLength() * fraction);
+    if (selected) el("milestones").replaceChildren(...milestoneHeights.flatMap((y, index) => {
+      const x = xAtHeight(line, y);
       const label = svg("text", { x: x > 270 ? x - 9 : x + 9, y: y - 8, "text-anchor": x > 270 ? "end" : "start" });
       label.textContent = active.stages[index + 1];
       return [svg("circle", { cx: x, cy: y, r: 5, fill: path.color, stroke: "#fbeef4" }), label];

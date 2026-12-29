@@ -156,7 +156,7 @@
     },
     {
       "name": "minerva_pathfinder_suggest_experiments",
-      "description": "Show up to three small, safe experiments for one listed path. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "description": "Show one to three small, safe experiments. Use the path ID from context. For each experiment, supply activity, cost (time and money), and learn in a short sentence of at most 240 characters each. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
       "executor": "panel",
       "input_schema": {
         "type": "object",

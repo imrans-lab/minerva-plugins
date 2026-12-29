@@ -24,11 +24,12 @@ section { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line)
 .cloth { color: var(--on-cloth); background: var(--cloth); overflow: hidden; }
 .cloth p { color: #e8cee3; font-size: .875em; }
 svg { width: 100%; display: block; }
+svg .year { font-size: 12px; }
 svg text { fill: var(--on-cloth); font-size: 14px; paint-order: stroke; stroke: var(--cloth); stroke-width: 5px; }
 .trace, .trace-halo { fill: none; stroke-linecap: round; }
 .trace { transition: stroke-width .25s, opacity .25s; }
 .thread { cursor: pointer; }
-.thread[data-selected="true"] .trace-halo { stroke: #fff; opacity: .5; }
+.thread[data-selected="true"][data-uncertain="false"] .trace-halo { stroke: #fff; opacity: .5; }
 .thread .trace-halo { opacity: 0; }
 .thread .hit { fill: none; stroke: transparent; stroke-width: 18; }
 .muted { color: var(--soft); }

@@ -49,7 +49,7 @@ func researchTools() []tool {
 	return []tool{
 		{"search", "Search Wikipedia for public information about a job, school, or place.", schema("query")},
 		{"read_page", "Read an HTTPS page on a .gov, .edu, or Wikipedia host. Use around for the first part near a word, or part to read another part.", page},
-		{"wage", "Look up the national annual BLS wage percentiles for an occupation code.", schema("occupation_code")},
+		{"wage", "Look up the national annual BLS wage percentiles for an official NN-NNNN occupation code. If unsure of the code, verify it from a reliable source before calling.", schema("occupation_code")},
 	}
 }
 
