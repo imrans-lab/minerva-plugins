@@ -7,6 +7,7 @@ const words = ["Serves this priority poorly", "Serves this priority a little", "
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const wageCache = new Map();
 const requestedWages = new Set();
+let answerInputs = new Map();
 let snapshot;
 let scenario;
 let scenarioCode;
@@ -23,6 +24,7 @@ function useSnapshot(current) {
   if (!sameDocument) {
     scenarioCode = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).padStart(7, "0").slice(-6);
     selectedPath = undefined;
+    answerInputs.clear();
   }
   snapshot = current;
   try {
@@ -67,13 +69,23 @@ async function editCard(collection, id, field, value) {
   const rows = scenario[collection].map(row => row.id === id ?
     { ...row, [field]: value, ...(field === "weight" ? { suggested: false } : {}) } : row);
   const edits = [...new Set([...scenario.edits, `${collection}:${id}`])];
+  await commitEdit({ ...scenario, [collection]: rows, edits });
+}
+
+async function commitEdit(next) {
   try {
-    await saveScenario({ ...scenario, [collection]: rows, edits });
+    await saveScenario(next);
   } catch (error) {
     if (error.code === "version_conflict") useSnapshot(await bridge.document.snapshot());
     render(scenario);
     say(error.code === "version_conflict" ? "The scenario changed. Try your edit again." : error.message);
   }
+}
+
+function editRating(path, priority, value) {
+  const id = `${path}:${priority}`;
+  const rating = { id, path, priority, value, basis: "judgment", why: "Your rating.", yours: true, personEdit: true };
+  return commitEdit({ ...scenario, ratings: [...scenario.ratings.filter(row => row.id !== id), rating] });
 }
 
 function element(tag, text = "") {
@@ -110,7 +122,9 @@ function draw(paths) {
     const group = svg("g", { class: "thread" });
     const label = svg("title", {});
     label.textContent = path.name;
-    group.append(label, line, hit);
+    const number = svg("text", { x: end, y: 283, "text-anchor": "middle" });
+    number.textContent = index + 1;
+    group.append(label, line, hit, number);
     group.addEventListener("click", () => select(path.id));
     if (selected) { selectedLine = line; selectedColor = colors[index]; }
     return group;
@@ -127,7 +141,8 @@ function draw(paths) {
     button.setAttribute("aria-pressed", path.id === selectedPath);
     const swatch = element("i");
     swatch.style.backgroundColor = colors[index];
-    button.append(swatch, element("span", revisedPaths.has(path.id) ? path.name + " · Updated" : path.name), element("small",
+    const title = `${index + 1}. ${path.name}${revisedPaths.has(path.id) ? " · Updated" : ""}`;
+    button.append(swatch, element("span", title), element("small",
       path.strength === null ? "Not rated yet" : `${path.strength.toFixed(2)} / 5`));
     button.addEventListener("click", () => select(path.id));
     return button;
@@ -192,16 +207,26 @@ function renderPriorities() {
 }
 
 function renderQuestions() {
+  const previous = answerInputs;
+  const focused = document.activeElement;
+  answerInputs = new Map();
   el("questions-card").hidden = !scenario.questions.length;
   el("questions").replaceChildren(...scenario.questions.map(question => {
     const label = element("label", question.text);
-    const input = element("textarea");
-    input.value = question.answer;
-    input.maxLength = limits.answer;
-    input.addEventListener("change", () => editCard("questions", question.id, "answer", cleanAnswer(input.value)));
+    let input = previous.get(question.id);
+    if (input?.dataset.question !== question.text) {
+      input = element("textarea");
+      input.dataset.question = question.text;
+      input.value = question.answer;
+      input.maxLength = limits.answer;
+      input.addEventListener("change", () => editCard("questions", question.id, "answer", cleanAnswer(input.value)));
+    } else if (input.value === input.dataset.savedAnswer) input.value = question.answer;
+    input.dataset.savedAnswer = question.answer;
+    answerInputs.set(question.id, input);
     label.append(element("small", question.why), input);
     return label;
   }));
+  if ([...answerInputs.values()].includes(focused)) focused.focus({ preventScroll: true });
 }
 
 function renderPicture() {
@@ -217,8 +242,17 @@ function renderPicture() {
   el("ratings").replaceChildren(...scenario.priorities.map(priority => {
     const rating = scenario.ratings.find(row => row.path === active.id && row.priority === priority.id);
     const card = element("div");
+    const select = element("select");
+    select.setAttribute("aria-label", `${active.name}: rating for ${priority.name}`);
+    select.add(new Option("Not rated yet", ""));
+    select.options[0].disabled = true;
+    words.forEach((word, i) => select.add(new Option(`${i + 1} · ${word}`, String(i + 1))));
+    select.value = rating?.value ?? "";
+    select.addEventListener("change", () => editRating(active.id, priority.id, Number(select.value)));
     card.append(element("strong", priority.name), element("p", rating ?
-      `${rating.value}/5 · ${words[rating.value - 1]}` : "Not rated yet"));
+      `${rating.value}/5 · ${words[rating.value - 1]}` : "Not rated yet"), select);
+    if (rating?.yours) card.append(element("small", "Your rating"));
+    if (rating?.changeReason) card.append(element("p", `Updated: ${rating.changeReason}`));
     if (rating) card.append(element("p", rating.why),
       rating.source ? sourceLink(rating.source.url, `Source · ${rating.source.date}`) : element("small", "Judgment"));
     return card;

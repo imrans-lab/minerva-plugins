@@ -1,11 +1,12 @@
-export const limits = { background: 10000, goals: 3000, answer: 300, context: 8000 };
+export const limits = { background: 10000, goals: 3000, answer: 300, context: 7800 };
 const wageBudget = 520;
+const wageSummaryBudget = 240;
 const codePattern = /^\d{2}-\d{4}$/;
 const reasonLimit = 240;
 const idPattern = /^[a-z][a-z0-9_-]{0,23}$/;
 
 export function newScenario() {
-  return { version: 2, background: "", goals: "", webSearch: false, age: null, ageReason: "",
+  return { version: 2, background: "", goals: "", webSearch: false, age: null,
     paths: [], priorities: [], ratings: [], questions: [], experiments: [], wages: {}, edits: [],
     chatId: "", chatName: "" };
 }
@@ -61,6 +62,7 @@ function sourceFor({ url, date }) {
 }
 
 export function applyTurn(current, change) {
+  requireValue(current.paths.length || change.paths, "Send the paths first.");
   const next = { ...current };
   if (change.paths !== undefined) next.paths = entries(change.paths, 3, 5, "Paths", row => {
     const { id, name, stages, occupationCode = "", sources = [], why } = row;
@@ -90,11 +92,18 @@ export function applyTurn(current, change) {
     .map(row => [row.id, row]));
   const experiments = new Map(current.experiments.filter(row => paths.has(row.id)).map(row => [row.id, row]));
   if (change.ratings !== undefined) for (const row of entries(change.ratings, 0, 30, "Ratings", row => {
-    const { path, priority, value, basis, why, source } = row;
+    const { path, priority, value, basis, why, source, changeReason } = row;
     requireValue(paths.has(path) && priorities.has(priority), "A rating must name a current path and priority.");
     requireValue((basis === "source" && source) || (basis === "judgment" && !source),
       "Use judgment or cite the dated source for the rating.");
-    return { id: `${path}:${priority}`, path, priority, value: scale(value), basis,
+    const id = `${path}:${priority}`;
+    const previous = ratings.get(id);
+    if (previous?.yours) {
+      if (previous.value === value) return previous;
+      requireValue(changeReason, "Explain why you are changing the person's rating.");
+    }
+    return { id, path, priority, value: scale(value), basis,
+      ...(previous?.yours ? { changeReason: textValue(changeReason, reasonLimit, "Rating change reason") } : {}),
       why: textValue(why, reasonLimit, "Rating reason"), ...(source ? { source: sourceFor(source) } : {}) };
   })) ratings.set(row.id, row);
   if (change.experiments !== undefined) for (const row of entries(change.experiments, 0, 5, "Experiments", row => {
@@ -109,10 +118,10 @@ export function applyTurn(current, change) {
     requireValue(change.age === null || (Number.isInteger(change.age) && change.age >= 0 && change.age <= 125),
       "Use a known age in whole years, or leave it unknown.");
     next.age = change.age;
-    next.ageReason = textValue(change.ageReason, reasonLimit, "Age reason");
   }
   requireValue(JSON.stringify(next) !== JSON.stringify(current), "The write contains no changes.");
   next.edits = [];
+  next.ratings = next.ratings.map(({ personEdit, ...rating }) => rating);
   checkContextSize(next);
   return next;
 }
@@ -132,10 +141,11 @@ export function wageForPath(scenario, path) {
   return wage?.occupation_code === path.occupationCode ? wage : null;
 }
 
-function compactWage(wage) {
+function compactWage(wage, detailed) {
   if (!wage) return null;
   return { job: wage.occupation, place: wage.place, year: wage.year,
-    annual: wage.annual_wages.map(({ percentile, dollars_per_year, source }) => [percentile, dollars_per_year, source]) };
+    annual: wage.annual_wages.map(({ percentile, dollars_per_year, source }) =>
+      detailed ? [percentile, dollars_per_year, source] : [percentile, dollars_per_year]) };
 }
 
 export function cleanAnswer(answer) {
@@ -155,27 +165,37 @@ export function readWage(code, record) {
   const { occupation, occupation_code, place, year, annual_wages } = record;
   const wage = { occupation, occupation_code, place, year, annual_wages: annual_wages.map(
     ({ percentile, dollars_per_year, source }) => ({ percentile, dollars_per_year, source })) };
-  return JSON.stringify(compactWage(wage)).length <= wageBudget ? wage : null;
+  return JSON.stringify(compactWage(wage, true)).length <= wageBudget &&
+    JSON.stringify(compactWage(wage, false)).length <= wageSummaryBudget ? wage : null;
 }
 
 export function contextFor(scenario, pathId, reserve = false) {
-  const wage = path => reserve && path.occupationCode ? "x".repeat(wageBudget) :
-    compactWage(wageForPath(scenario, path));
+  const wage = path => reserve && path.occupationCode ? "x".repeat(pathId ? wageBudget : wageSummaryBudget) :
+    compactWage(wageForPath(scenario, path), Boolean(pathId));
   const paths = orderedPaths(scenario);
   if (pathId) {
     const path = paths.find(row => row.id === pathId);
     requireValue(path, "That path no longer exists. Read the current picture.");
+    const experiment = scenario.experiments.find(row => row.id === pathId);
     return { path: { ...path, wage: wage(path),
-      ratings: scenario.ratings.filter(row => row.path === pathId),
-      experiment: scenario.experiments.find(row => row.id === pathId) ?? null } };
+      rating_columns: ["priority", "rating", "basis", "reason", "source", "your_rating", "change_reason"],
+      ratings: scenario.ratings.filter(row => row.path === pathId)
+        .map(({ priority, value, basis, why, source, yours, changeReason }) =>
+          [priority, value, basis, why, source, Boolean(yours), changeReason]),
+      experiment: experiment ? { activity: experiment.activity, cost: experiment.cost,
+        learn: experiment.learn, why: experiment.why } : null } };
   }
   return { age: scenario.age ?? "unknown",
     paths: paths.map(({ why, sources, ...path }) => ({ ...path, wage: wage(path) })),
     priorities: scenario.priorities.map(({ why, ...priority }) => priority),
-    rating_columns: ["path", "priority", "rating", "basis"],
-    ratings: scenario.ratings.map(({ path, priority, value, basis }) => [path, priority, value, basis]),
+    rating_columns: ["rating", "basis", "your_rating", "changed_by_you"],
+    ratings_by_path_then_priority: paths.map(path => scenario.priorities.map(priority => {
+      const rating = scenario.ratings.find(row => row.path === path.id && row.priority === priority.id);
+      return rating ? [rating.value, rating.basis, Boolean(rating.yours), Boolean(rating.personEdit)] : null;
+    })),
     questions: scenario.questions.map(({ id, text, answer }) =>
-      ({ id, text, answer: reserve ? '"'.repeat(limits.answer) : cleanAnswer(answer) })),
+      ({ id, text, answer: reserve ? "x".repeat(limits.answer) : cleanAnswer(answer)
+        .replace(/["\\\t\r\n]/g, char => char === '"' ? "’" : char === "\\" ? "∖" : " ") })),
     changed_by_you: reserve ? ["priorities", "questions"].flatMap(collection =>
       scenario[collection].map(row => `${collection}:${row.id}`)) : scenario.edits };
 }
@@ -183,6 +203,11 @@ export function contextFor(scenario, pathId, reserve = false) {
 export function checkContextSize(scenario) {
   for (const id of [undefined, ...scenario.paths.map(path => path.id)]) {
     const response = { scenario_code: "000000", revision: Number.MAX_SAFE_INTEGER, ...contextFor(scenario, id, true) };
-    requireValue(JSON.stringify(response).length < limits.context, "Too long. Shorten the reasons or sources.");
+    requireValue(JSON.stringify(response).length <= limits.context, contextSizeError(id));
   }
+}
+
+export function contextSizeError(pathId) {
+  return pathId ? `Path ${pathId} is too long in the full path reply. Shorten its reasons or sources.` :
+    "The picture summary is too long. Shorten path names, stages, priorities or questions.";
 }
