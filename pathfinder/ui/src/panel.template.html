@@ -10,6 +10,78 @@
   </style>
 </head>
 <body>
-  <main><h1>Pathfinder</h1></main>
+  <main>
+    <header class="page-head">
+      <h1>Pathfinder</h1>
+      <button type="button" id="undo">Undo</button>
+    </header>
+    <p id="status" role="status"></p>
+    <div class="scenario">
+      <div class="column">
+        <section class="cloth" aria-label="Possible paths">
+          <h2>Possible paths</h2>
+          <svg id="threads" viewBox="0 0 440 288" role="img" aria-label="Eight career paths. Thicker threads indicate a closer fit. Dashed threads need more evidence.">
+            <defs><pattern id="weft" width="8" height="8" patternUnits="userSpaceOnUse">
+              <path d="M0 2h4M4 6h4" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/>
+            </pattern></defs>
+            <rect width="440" height="288" fill="url(#weft)"/>
+            <g id="thread-lines"></g>
+            <circle cx="220" cy="20" r="5" fill="#fbeef4"/>
+            <text x="232" y="25">Now</text>
+            <text x="16" y="160">4 years</text>
+            <text x="16" y="260">10 years</text>
+          </svg>
+          <p>Thicker threads suggest a closer fit. Dashed threads need more evidence.</p>
+        </section>
+        <section aria-labelledby="what-if-heading">
+          <h2 id="what-if-heading">What if…</h2>
+          <div class="chips" id="what-ifs"></div>
+          <p id="movement" class="muted" aria-live="polite"></p>
+        </section>
+        <section aria-labelledby="paths-heading">
+          <h2 id="paths-heading">Explore the paths</h2>
+          <div id="paths" class="paths"></div>
+        </section>
+      </div>
+      <div class="column">
+        <section aria-labelledby="selected-name">
+          <h2 id="selected-name" tabindex="-1"></h2>
+          <p id="fit" class="muted"></p>
+          <ol id="stages" class="stages"></ol>
+          <div id="wages"></div>
+        </section>
+        <section class="experiment" aria-labelledby="experiment-heading">
+          <h2 id="experiment-heading">Try a small experiment</h2>
+          <p id="activity"></p>
+          <p id="cost" class="muted"></p>
+          <p id="learn"></p>
+          <div class="chips">
+            <button id="keep-experiment" type="button">Make this my next experiment</button>
+          </div>
+          <div id="interest-feedback" hidden>
+            <p>How was it?</p>
+            <div class="chips" id="interest">
+              <button type="button" data-interest="1">I want to try more</button>
+              <button type="button" data-interest="0">Mixed</button>
+              <button type="button" data-interest="-1">Less interested</button>
+            </div>
+          </div>
+        </section>
+        <section aria-labelledby="profile-heading">
+          <h2 id="profile-heading">About your scenario</h2>
+          <div class="profile">
+            <label>Age <input id="age" type="number" min="13" max="99" required></label>
+            <label>Rough area <input id="area" maxlength="80" placeholder="e.g. near Tacoma"></label>
+          </div>
+          <div id="abilities"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+  /* @include paths.mjs */
+  /* @include model.mjs */
+  /* @include panel.mjs */
+  </script>
 </body>
 </html>
