@@ -91,9 +91,14 @@ func forwardHostEvent(raw json.RawMessage, encoder *json.Encoder) error {
 		} `json:"payload"`
 	}
 	if err := json.Unmarshal(raw, &event); err != nil {
-		return fmt.Errorf("decode host event: %w", err)
+		return nil
 	}
 	if event.Event != "chat.turn_completed" || event.Payload.ChatID == "" {
+		return nil
+	}
+	switch event.Payload.Outcome {
+	case "ok", "error", "cancelled":
+	default:
 		return nil
 	}
 	return encoder.Encode(map[string]any{"jsonrpc": "2.0", "method": "minerva/plugin_event",

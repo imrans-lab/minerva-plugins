@@ -144,6 +144,7 @@
                 "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
                 "name": {"type": "string", "maxLength": 40},
                 "weight": {"type": "integer", "minimum": 1, "maximum": 5},
+                "changeReason": {"type": "string", "maxLength": 240},
                 "why": {"type": "string", "maxLength": 240}
               },
               "required": ["id", "name", "weight", "why"],

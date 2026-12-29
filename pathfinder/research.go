@@ -255,6 +255,8 @@ func (service *research) wage(ctx context.Context, code string) (wageRecord, err
 	if cached, ok := service.wages[code]; ok {
 		return cached, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	title, err := service.occupationTitle(ctx, code)
 	if err != nil {
 		return wageRecord{}, err

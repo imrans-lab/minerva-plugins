@@ -57,7 +57,9 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
 #analysis { margin-bottom: 14px; }
 label, #ratings, #priorities, #questions { display: grid; gap: 7px; }
-.web-search { display: block; }
+.web-search { display: flex; align-items: flex-start; gap: 7px; }
+.web-search input { min-height: 0; padding: 0; margin-block-start: .3em; flex: none; }
+#analyze { background: var(--accent); border-color: var(--accent); color: var(--card); text-align: center; font-weight: 650; }
 textarea { width: 100%; resize: vertical; font: inherit; color: inherit; background: var(--bg);
   border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 #priorities label, #questions label, #ratings div, #experiment:not(:empty) {

@@ -4,14 +4,13 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { applyTurn, newScenario, orderedPaths, readScenario, readWage } from "../src/model.mjs";
 
-test("the wage card shows only the lookup result for the selected occupation", () => {
+test("the wage card shows only the lookup result for the selected occupation", async () => {
   function node(tag, text = "") {
     return { tagName: tag.toUpperCase(), textContent: text, children: [],
-      append(...children) { this.children.push(...children); },
+      addEventListener() {}, append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.textContent = ""; this.children = children; } };
   }
   const wages = node("div");
-  const sandbox = { window: {}, document: { getElementById: () => wages, createElement: node } };
   const source = readFileSync(new URL("../src/panel.mjs", import.meta.url), "utf8");
   const lookup = {
     occupation_code: "15-1211", occupation: "Example analyst", place: "US national", year: 2025,
@@ -21,18 +20,32 @@ test("the wage card shows only the lookup result for the selected occupation", (
       { percentile: 75, dollars_per_year: 80000, source: "https://example.edu/wages/high" },
     ],
   };
-  const wage = readWage(lookup.occupation_code, lookup);
-  const path = { occupationCode: lookup.occupation_code };
-  const ui = runInNewContext(source + "\n({ renderWage, wageCache })", {
-    ...sandbox,
+  const requests = [];
+  const ui = runInNewContext(source + `
+    async (occupationCode) => {
+      const path = { id: "example", occupationCode };
+      scenario = { paths: [path] };
+      selectedPath = path.id;
+      renderWage(path);
+      await requestWages();
+    }`, {
+    window: { minerva: {
+      document: { onChanged() {}, snapshot: () => new Promise(() => {}) },
+      async call(tool, { occupation_code }) {
+        assert.equal(tool, "minerva_pathfinder_wage");
+        requests.push(occupation_code);
+        return occupation_code === lookup.occupation_code ? lookup : { error: "Missing fixture" };
+      },
+    } },
+    document: { getElementById: () => wages, createElement: node },
+    readWage, toolName: name => `minerva_pathfinder_${name}`,
     httpsLink: url => new URL(url).protocol === "https:",
   });
-  ui.wageCache.set("15-1212", wage);
-  ui.renderWage(path);
+  await ui("15-1212");
   assert.deepEqual(wages.children, []);
   assert.match(wages.textContent, /not available today/);
-  ui.wageCache.set(lookup.occupation_code, wage);
-  ui.renderWage(path);
+  await ui(lookup.occupation_code);
+  assert.deepEqual(requests, ["15-1212", lookup.occupation_code]);
   const [job, attribution, table] = wages.children;
   assert.equal(job.textContent, lookup.occupation);
   assert.equal(attribution.textContent, "US national · 2025 · Bureau of Labor Statistics · SOC 15-1211");

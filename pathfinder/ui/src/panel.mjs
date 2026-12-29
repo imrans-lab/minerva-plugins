@@ -7,6 +7,7 @@ const words = ["Serves this priority poorly", "Serves this priority a little", "
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const wageCache = new Map();
 const requestedWages = new Set();
+let loadingWage = false;
 let answerInputs = new Map();
 let snapshot;
 let scenario;
@@ -25,6 +26,7 @@ function useSnapshot(current) {
     scenarioCode = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).padStart(7, "0").slice(-6);
     selectedPath = undefined;
     answerInputs.clear();
+    resetDelivery();
   }
   snapshot = current;
   try {
@@ -67,7 +69,7 @@ async function editCard(collection, id, field, value) {
   const old = scenario[collection].find(row => row.id === id);
   if (!old || old[field] === value) return;
   const rows = scenario[collection].map(row => row.id === id ?
-    { ...row, [field]: value, ...(field === "weight" ? { suggested: false } : {}) } : row);
+    { ...row, [field]: value, ...(field === "weight" ? { suggested: false, changeReason: undefined } : {}) } : row);
   const edits = [...new Set([...scenario.edits, `${collection}:${id}`])];
   await commitEdit({ ...scenario, [collection]: rows, edits });
 }
@@ -162,7 +164,7 @@ function renderWage(path) {
   container.replaceChildren();
   if (!code) return;
   if (!wage) {
-    container.textContent = requestedWages.has(code) && !wageCache.has(code) ?
+    container.textContent = !wageCache.has(code) ?
       `Looking up national wages for occupation ${code}…` : `Wages for occupation ${code} are not available today.`;
     return;
   }
@@ -179,18 +181,20 @@ function renderWage(path) {
     element("p", `${wage.place} · ${wage.year} · Bureau of Labor Statistics · SOC ${code}`), list);
 }
 
-function requestWages() {
-  for (const { occupationCode: code } of scenario.paths) {
-    if (!code || wageCache.has(code) || requestedWages.has(code)) continue;
-    requestedWages.add(code);
-    void bridge.call(toolName("wage"), { occupation_code: code })
-      .then(result => wageCache.set(code, readWage(code, result)))
-      .catch(() => wageCache.set(code, null))
-      .finally(() => {
-        const selected = scenario?.paths.find(path => path.id === selectedPath && path.occupationCode === code);
-        if (selected) renderWage(selected);
-      });
-  }
+async function requestWages() {
+  if (loadingWage) return;
+  loadingWage = true;
+  try {
+    let code;
+    while ((code = scenario?.paths.map(path => path.occupationCode)
+      .find(code => code && !wageCache.has(code) && !requestedWages.has(code)))) {
+      requestedWages.add(code);
+      try { wageCache.set(code, readWage(code, await bridge.call(toolName("wage"), { occupation_code: code }))); }
+      catch { wageCache.set(code, null); }
+      const selected = scenario?.paths.find(path => path.id === selectedPath && path.occupationCode === code);
+      if (selected) renderWage(selected);
+    }
+  } finally { loadingWage = false; }
 }
 
 function renderPriorities() {
@@ -202,6 +206,7 @@ function renderPriorities() {
     input.value = priority.weight;
     input.addEventListener("change", () => editCard("priorities", priority.id, "weight", Number(input.value)));
     label.append(input, element("small", priority.suggested ? "Suggested weight" : "Your weight"));
+    if (priority.changeReason) label.append(element("small", `Updated: ${priority.changeReason}`));
     return label;
   }));
 }
@@ -249,8 +254,7 @@ function renderPicture() {
     words.forEach((word, i) => select.add(new Option(`${i + 1} · ${word}`, String(i + 1))));
     select.value = rating?.value ?? "";
     select.addEventListener("change", () => editRating(active.id, priority.id, Number(select.value)));
-    card.append(element("strong", priority.name), element("p", rating ?
-      `${rating.value}/5 · ${words[rating.value - 1]}` : "Not rated yet"), select);
+    card.append(element("strong", priority.name), select);
     if (rating?.yours) card.append(element("small", "Your rating"));
     if (rating?.changeReason) card.append(element("p", `Updated: ${rating.changeReason}`));
     if (rating) card.append(element("p", rating.why),
@@ -271,7 +275,7 @@ function renderPicture() {
     row.append(sourceLink(url, url), document.createTextNode(` · ${date}`));
     return row;
   }));
-  requestWages();
+  void requestWages();
   renderWage(active);
 }
 

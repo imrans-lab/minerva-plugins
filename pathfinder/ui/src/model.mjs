@@ -75,10 +75,14 @@ export function applyTurn(current, change) {
       why: textValue(why, reasonLimit, "Path reason") };
   });
   if (change.priorities !== undefined) next.priorities = entries(change.priorities, 2, 6, "Priorities", row => {
-    const { id, name, weight, why } = row;
+    const { id, name, weight, why, changeReason } = row;
     const old = current.priorities.find(priority => priority.id === id);
+    const personalChange = old?.suggested === false && old.weight !== weight;
+    if (personalChange) requireValue(changeReason, "Explain why you are changing the person's weight.");
     return { id: idOf(id), name: textValue(name, 40, "Priority"), weight: scale(weight),
-      suggested: old?.weight !== weight || old.suggested, why: textValue(why, reasonLimit, "Priority reason") };
+      suggested: old?.weight !== weight || old.suggested, why: textValue(why, reasonLimit, "Priority reason"),
+      ...(personalChange ? { changeReason: textValue(changeReason, reasonLimit, "Weight change reason") } :
+        old?.weight === weight && old.changeReason ? { changeReason: old.changeReason } : {}) };
   });
   if (change.questions !== undefined) next.questions = entries(change.questions, 0, 3, "Questions", row => {
     const { id, text, why } = row;
@@ -120,9 +124,8 @@ export function applyTurn(current, change) {
     next.age = change.age;
   }
   requireValue(JSON.stringify(next) !== JSON.stringify(current), "The write contains no changes.");
-  next.edits = [];
-  next.ratings = next.ratings.map(({ personEdit, ...rating }) => rating);
-  checkContextSize(next);
+  next.edits = next.edits.filter(key => next.priorities.some(row => key === `priorities:${row.id}`) ||
+    next.questions.some(row => key === `questions:${row.id}`));
   return next;
 }
 
@@ -187,7 +190,7 @@ export function contextFor(scenario, pathId, reserve = false) {
   }
   return { age: scenario.age ?? "unknown",
     paths: paths.map(({ why, sources, ...path }) => ({ ...path, wage: wage(path) })),
-    priorities: scenario.priorities.map(({ why, ...priority }) => priority),
+    priorities: scenario.priorities.map(({ why, changeReason, ...priority }) => priority),
     rating_columns: ["rating", "basis", "your_rating", "changed_by_you"],
     ratings_by_path_then_priority: paths.map(path => scenario.priorities.map(priority => {
       const rating = scenario.ratings.find(row => row.path === path.id && row.priority === priority.id);
