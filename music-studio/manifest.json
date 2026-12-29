@@ -1,7 +1,7 @@
 {
   "id": "music_studio",
   "name": "Music Studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Compose and edit songs with a person and an agent in standard notation and tablature. Play the whole band, loop a passage, and export a stereo WAV.",
   "price": {"amount_minor": 0, "currency": "USD"},
   "host_api_version": "2",
@@ -54,7 +54,7 @@
   "tools": [
     {
       "name": "minerva_music_studio_context",
-      "description": "Read the document name, song title, revision, current sound settings by part, selection, focused part, active loop, and playhead. Here means the selected bars, otherwise the active loop.",
+      "description": "Read the song revision, transport, sound settings, mute and solo, and numbered versions. Here means the selected bars or the active loop.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -83,7 +83,7 @@
     },
     {
       "name": "minerva_music_studio_edit",
-      "description": "Apply the changes as one Minerva undo step at the revision from context. Stale revisions return current notes. Later changes can use parts created earlier in the same edit. Use part names or IDs and 1-based bars. create_song sets bars, meter, tempo, key signature (fifths is -1 for one flat), and optional title and credit. add_instrument and swap_instrument take an instrument name. A new part uses the instrument's name unless you name it. write_bars uses one string per bar in the read notation. Notes may overlap and flats are accepted. Copy or repeat sends source bars to destination_bar. Repeat takes times, transpose takes semitones, and fade takes direction. For set_sound use short control keys from instruments, such as vol or pan. Use snd with a value from choices. Poll the returned clipping job with check. For example, in a 4/4 song at revision 7, send {\"revision\":7,\"changes\":[{\"action\":\"add_instrument\",\"instrument\":\"piano\",\"name\":\"Keys\"},{\"action\":\"write_bars\",\"part\":\"Keys\",\"from_bar\":1,\"rows\":[\"C4/4@80 - - - - - - - - - - - - - - -\"]},{\"action\":\"set_sound\",\"part\":\"Keys\",\"control\":\"vol\",\"value\":65}]}",
+      "description": "Apply ordered changes as one Undo step at the current revision. Stale replies include current notes. Use part names or IDs and 1-based bars. create_song takes bars, meter, tempo and fifths. add_bars and remove_bars count from the end. write_bars uses one row per bar in read notation. set_sound uses controls from instruments. keep_version can replace the oldest with replace_oldest. restore_version uses a number from context and restores parts and bar count. Tempo and key stay current. Poll clipping jobs with check.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -96,25 +96,32 @@
             "items": {
               "type": "object",
               "properties": {
-                "action": {"type": "string", "enum": ["create_song", "add_instrument", "swap_instrument", "write_bars", "copy_bars", "repeat_bars", "transpose", "fade", "clear", "set_sound"]},
+                "action": {"type": "string", "enum": [
+                  "create_song", "set_tempo", "set_key", "add_bars", "remove_bars",
+                  "add_instrument", "swap_instrument", "remove_instrument", "duplicate_instrument", "rename_instrument",
+                  "write_bars", "copy_bars", "repeat_bars", "transpose", "fade", "clear", "set_sound",
+                  "keep_version", "restore_version"
+                ]},
                 "part": {"type": "string"},
                 "from_bar": {"type": "integer", "minimum": 1},
                 "to_bar": {"type": "integer", "minimum": 1},
-                "bars": {"type": "integer", "minimum": 1},
+                "bars": {"type": "integer", "minimum": 1, "description": "Song length for create_song or count to add or remove at the end."},
                 "meter": {"type": "string", "enum": ["3/4", "4/4"]},
-                "tempo": {"type": "integer"},
-                "fifths": {"type": "integer"},
+                "tempo": {"type": "number", "minimum": 60, "maximum": 200, "description": "BPM. Use a whole number for create_song."},
+                "fifths": {"type": "integer", "minimum": -7, "maximum": 7, "description": "Key signature. Negative values are flats."},
                 "title": {"type": "string", "maxLength": 160},
                 "credit": {"type": "string", "maxLength": 160},
                 "instrument": {"type": "string"},
-                "name": {"type": "string"},
+                "name": {"type": "string", "description": "Name for add, duplicate or rename."},
                 "rows": {"type": "array", "items": {"type": "string"}},
                 "destination_bar": {"type": "integer", "minimum": 1},
                 "times": {"type": "integer", "minimum": 1},
                 "semitones": {"type": "integer"},
                 "direction": {"type": "string", "enum": ["in", "out"]},
                 "control": {"type": "string"},
-                "value": {"type": ["string", "number"]}
+                "value": {"type": ["string", "number"]},
+                "version": {"type": "integer", "minimum": 1, "description": "Version number from context."},
+                "replace_oldest": {"type": "boolean", "description": "Allow dropping the oldest version when five are kept."}
               },
               "required": ["action"],
               "additionalProperties": false
@@ -122,6 +129,26 @@
           }
         },
         "required": ["revision", "changes"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_playback",
+      "description": "Move the playhead, play, stop, loop bars, mute or solo. Bars are 1-based and inclusive. Play may report starting while recordings load. Mute or solo all named parts in one Undo step.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["go_to_bar", "play", "stop", "set_loop", "clear_loop", "mute", "solo"]},
+          "bar": {"type": "integer", "minimum": 1, "description": "Destination for go_to_bar."},
+          "from_bar": {"type": "integer", "minimum": 1, "description": "First bar for set_loop, or optional starting bar for play."},
+          "to_bar": {"type": "integer", "minimum": 1, "description": "Last bar for set_loop. Defaults to the first bar."},
+          "parts": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Part names or IDs for mute and solo."},
+          "enabled": {"type": "boolean", "description": "Turn mute or solo on or off for all selected parts."}
+        },
+        "required": ["action"],
         "additionalProperties": false
       }
     },
@@ -139,7 +166,7 @@
     },
     {
       "name": "minerva_music_studio_check",
-      "description": "Assess a bar range before the final ceiling: mix and part loudness, clipping, quiet parts and early stops. Uses the active loop or whole song by default. Start without job, then poll this tool with the returned job ID. An edit's clipping job compares new and prior clipped sample positions.",
+      "description": "Check mix and part loudness, clipping, omissions and early stops. Defaults to the loop or whole song. Start without job, then poll by job ID. An edit's clipping job reports newly clipped samples.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
@@ -149,7 +176,7 @@
     },
     {
       "name": "minerva_music_studio_export",
-      "description": "Export a stereo 48 kHz WAV into Music Studio in the person's Music folder or home directory. Choose loop to fold the ringing tail into the start, or song to keep the ending tail. The default is loop when bars are looped and song otherwise. To make a loop from a 1-based range with no loop set on the page, give mode loop, from_bar and to_bar. Start without job and poll with the returned job ID for the full path, exact length and gain adjustment.",
+      "description": "Export a stereo 48 kHz WAV and name omitted parts. Loop folds the tail into the start, song keeps the tail. Defaults to the active loop or whole song. Use mode loop with from_bar and to_bar to export another loop. Poll by job ID for the path, length and gain adjustment.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
