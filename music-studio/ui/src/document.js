@@ -267,13 +267,15 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  const keepPlaying = playing && onlyPartMixChanged(song, replacement);
-  if (playing && !keepPlaying) stop();
+  const mixOnly = song !== null && onlyPartMixChanged(song, replacement);
+  if (playing && !mixOnly) stop();
   song = replacement;
   displayedDraft = cp(song);
-  if (keepPlaying) {
-    tune(rig);
-    prepareActiveRecordings();
+  if (mixOnly) {
+    if (playing) {
+      tune(rig);
+      prepareActiveRecordings();
+    }
     show();
     return;
   }

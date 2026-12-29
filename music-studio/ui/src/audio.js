@@ -349,6 +349,7 @@ function hit(r, p, m, t, len, vel) {
 let ctx = null,
   rig = null,
   playing = false,
+  playingAttempt = null,
   playbackStart = null,
   playbackError = null,
   nx = 0,
@@ -373,7 +374,6 @@ function fire(r, step, t) {
 function tick() {
   if (!playing) return;
   while (nx < ctx.currentTime + 0.24) {
-    if (lpOn && pos == (lp[1] + 1) * BS()) pos = lp[0] * BS();
     if (pos >= END()) pos = 0;
     if (nx < ctx.currentTime) {
       late++;
@@ -383,6 +383,7 @@ function tick() {
     q.push([nx, pos]);
     nx += 15 / song.bpm;
     pos++;
+    if (lpOn && pos == (lp[1] + 1) * BS()) pos = lp[0] * BS();
   }
 }
 async function sound() {
@@ -400,7 +401,7 @@ function play() {
 }
 function startPlayback(deadline = Infinity) {
   if (playbackStart) return playbackStart;
-  const attempt = { deadline };
+  const attempt = { deadline, failedRecordings: new Set() };
   playbackStart = attempt;
   playbackError = null;
   $("play").textContent = "Preparing…";
@@ -444,8 +445,19 @@ function playbackProgress() {
   if (playbackState() !== "starting") return null;
   const required = playbackRecordings();
   let ready = 0;
-  for (const key of required.keys()) if (recordedBanks.has(key)) ready++;
+  for (const key of required.keys()) {
+    if (recordedBanks.has(key) || playbackStart.failedRecordings.has(key)) ready++;
+  }
   return { ready, total: required.size };
+}
+function synthesizedFallbacks() {
+  if (!song) return [];
+  const failedRecordings = playbackStart?.failedRecordings ?? recordingErrors;
+  return activeParts({ parts: parts() }).filter((part) => {
+    if (!part.notes.length || (!wantsRecording(part) && !chosenPreset(part))) return false;
+    const key = recordingKey(part);
+    return !key || (!recordedBanks.has(key) && failedRecordings.has(key));
+  }).map(({ id, name }) => ({ id, name }));
 }
 async function preparePlayback(attempt) {
   const initialTime = ctx?.currentTime ?? 0;
@@ -454,19 +466,18 @@ async function preparePlayback(attempt) {
     await sound();
     if (!(await waitForAudioClock(initialTime, canStart))) return;
     while (canStart()) {
-      const missing = [...playbackRecordings()].find(([key]) => !recordedBanks.has(key));
+      const missing = [...playbackRecordings()].find(([key]) =>
+        !recordedBanks.has(key) && !attempt.failedRecordings.has(key));
       if (!missing) break;
       const [key, part] = missing;
       // A canceled start leaves the shared bank load available to the next start.
       await loadRecordedBank(ctx, part);
-      if (canStart() && recordingErrors.has(key) && playbackRecordings().has(key)) {
-        throw new Error(`Could not prepare the recording for ${part.name}.`);
-      }
+      if (recordingErrors.has(key)) attempt.failedRecordings.add(key);
     }
     if (!canStart()) return;
     tune(rig);
     if (!canStart()) return;
-    beginPlayback();
+    beginPlayback(attempt);
   } catch (error) {
     if (playbackStart === attempt) {
       attempt.error = error.message;
@@ -477,13 +488,11 @@ async function preparePlayback(attempt) {
   }
 }
 window.addEventListener("pagehide", () => cancelPlaybackStart());
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) cancelPlaybackStart();
-});
-function beginPlayback() {
+function beginPlayback(attempt) {
   refreshSoundControls();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
   playing = true;
+  playingAttempt = attempt;
   away = false;
   late = 0;
   q = [];
@@ -510,6 +519,7 @@ function stop() {
   cancelPlaybackStart();
   if (!playing) return;
   playing = false;
+  playingAttempt = null;
   $("play").textContent = "Play";
   away = false;
   folBtn();
@@ -624,12 +634,7 @@ function setLoop(a, b, go = true) {
   strip();
   if (go) {
     const p = playing ? pos : at;
-    if (
-      p < lp[0] * BS() ||
-      p > (lp[1] + 1) * BS() ||
-      (!playing && p == (lp[1] + 1) * BS())
-    )
-      seek(lp[0] * BS());
+    if (p < lp[0] * BS() || p >= (lp[1] + 1) * BS()) seek(lp[0] * BS());
     stat(
       lp[0] == lp[1]
         ? "Looping bar " + (lp[0] + 1)

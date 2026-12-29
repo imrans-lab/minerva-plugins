@@ -141,10 +141,12 @@ function selectionRange(current) {
 function contextFor(current, revision) {
   const selection = selectionRange(current);
   const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
+  const state = playbackState();
   return {
     document: $("song-title").textContent, title: current.title, credit: current.credit, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
-    bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing, selection, loop,
-    playback_state: playbackState(), loading_recordings: playbackProgress(), playback_error: playbackError,
+    bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing: state === "playing", selection, loop,
+    playback_state: state, loading_recordings: playbackProgress(), playback_error: playbackError,
+    synthesized_fallbacks: synthesizedFallbacks(),
     here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
     parts: current.parts.map((part) => describePart(part, current)),
   };
@@ -349,6 +351,7 @@ async function editSong({ revision, changes }) {
 }
 
 const playbackStartLimit = 4000;
+const playbackReplyMargin = 50;
 const clickToPlay = "Sound cannot start until the person clicks once in Music Studio.";
 
 function playbackStatus() {
@@ -358,6 +361,7 @@ function playbackStatus() {
     state: playbackState(),
     loading_recordings: playbackProgress(),
     playback_error: playbackError,
+    synthesized_fallbacks: synthesizedFallbacks(),
     playhead: song ? Math.floor(at / BS()) + 1 : null,
     loop: lpOn && lp ? lp.map((bar) => bar + 1) : null,
     revision: writing || pendingEdits.length ? null : latestSnapshot?.version ?? null,
@@ -384,32 +388,45 @@ async function syncPlaybackDocument() {
 async function playReply(from, deadline) {
   if (!navigator.userActivation?.hasBeenActive) toolError(clickToPlay);
   if (performance.now() >= deadline) toolError("Playback could not start in time. Call play again.");
-  if (from != null && !playbackStart) seek((integer(from, "Start bar", 1, visibleBars()) - 1) * BS());
+  if (from != null) seek((integer(from, "Start bar", 1, visibleBars()) - 1) * BS());
   const initialTime = ctx?.currentTime ?? 0;
+  const ownsStart = !playing && !playbackStart;
   const attempt = playing ? null : startPlayback(deadline);
+  const canObserve = () => attempt ? playbackStart === attempt || playingAttempt === attempt : playing;
+  const replyBy = deadline - playbackReplyMargin;
+  let replied = false;
   try {
-    while (performance.now() < deadline && (playing || (attempt && playbackStart === attempt))) {
+    while (performance.now() < deadline && canObserve()) {
       if (audioClockAdvanced(initialTime)) {
         requireWrittenSong();
         const reply = { ok: true, ...playbackStatus() };
-        if (reply.state === "playing") return reply;
+        if (performance.now() >= deadline) break;
+        if (reply.state === "playing") {
+          replied = true;
+          return reply;
+        }
         const progress = reply.loading_recordings;
-        if (progress && progress.ready < progress.total && performance.now() < deadline) {
+        if (progress && (progress.ready < progress.total || performance.now() >= replyBy)) {
           // A timely starting reply lets this attempt continue past the tool deadline.
-          reply.message = `Starting: loading sounds, ${progress.ready} of ${progress.total} ready. It will play when they are ready.`;
+          reply.message = progress.ready < progress.total
+            ? `Starting: loading sounds, ${progress.ready} of ${progress.total} ready. It will play when they are ready.`
+            : `Starting: ${progress.ready} of ${progress.total} recordings ready. Playback is still preparing.`;
           attempt.deadline = Infinity;
+          replied = true;
           return reply;
         }
       }
       await nextAudioClockSample();
     }
     if (attempt?.error) toolError(`Cannot play: ${attempt.error}`);
-    if (!playing && !playbackStart && performance.now() < deadline) toolError("Playback was canceled.");
+    if (!canObserve() && performance.now() < deadline) toolError("Playback was canceled.");
     if (audioClockAdvanced(initialTime)) toolError("Playback could not start in time. Call play again.");
-    if (attempt) cancelPlaybackStart(attempt);
     toolError(clickToPlay);
   } finally {
-    if (attempt && attempt.deadline !== Infinity) cancelPlaybackStart(attempt);
+    if (ownsStart && !replied) {
+      if (playingAttempt === attempt) stop();
+      else cancelPlaybackStart(attempt);
+    }
   }
 }
 
