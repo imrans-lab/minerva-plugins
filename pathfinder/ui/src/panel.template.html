@@ -18,6 +18,7 @@
     <p id="status" role="status"></p>
     <div id="workspace" hidden>
     <section class="ask" aria-label="Ask Pathfinder">
+      <label class="scenario-age">Your age <input id="age" type="number" min="13" max="99" inputmode="numeric"></label>
       <form id="ask">
         <label for="question">Ask a question or try a what-if</label>
         <div class="question-row">
@@ -88,7 +89,6 @@
         <section aria-labelledby="profile-heading">
           <h2 id="profile-heading">About your scenario</h2>
           <div class="profile">
-            <label>Age <input id="age" type="number" min="13" max="99" required></label>
             <label>Rough area <input id="area" maxlength="80" placeholder="e.g. near Tacoma"></label>
           </div>
           <div id="abilities"></div>

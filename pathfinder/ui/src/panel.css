@@ -53,7 +53,7 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 a { color: var(--accent); overflow-wrap: anywhere; }
 .experiment { border-color: var(--accent); }
 #interest-feedback:not([hidden]) { display: grid; gap: 7px; }
-.profile { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 10px; }
+.scenario-age { display: grid; grid-template-columns: max-content 68px; align-items: center; gap: 10px; }
 .profile label { display: grid; gap: 3px; }
 #abilities { display: grid; gap: 10px; }
 .ability { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 7px; align-items: center; }

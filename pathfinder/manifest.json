@@ -2,7 +2,7 @@
   "id": "pathfinder",
   "name": "Pathfinder",
   "version": "0.1.0",
-  "description": "Explore potential careers and study options in Minerva. Compare paths, try what-if changes, and plan a small experiment with help from your chosen chat model and public career sources.",
+  "description": "Explore a first career, a career change, or study options in Minerva. Compare paths, try what-if changes, and plan a small experiment with help from your chosen chat model and public career sources.",
   "price": {
     "amount_minor": 0,
     "currency": "USD"
@@ -71,13 +71,14 @@
   "tools": [
     {
       "name": "minerva_pathfinder_context",
-      "description": "Read the current scenario, what-ifs, and evidence. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "description": "Read the current scenario, what-ifs, and evidence. Use the scenario code and revision from the latest Pathfinder question. Add the document_id locator only when Minerva asks you to choose between open panels.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
         "properties": {
-          "scenario_id": {
-            "type": "string"
+          "scenario_code": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{6}$"
           },
           "revision": {
             "type": "integer",
@@ -85,7 +86,7 @@
           }
         },
         "required": [
-          "scenario_id",
+          "scenario_code",
           "revision"
         ],
         "additionalProperties": false
@@ -93,13 +94,14 @@
     },
     {
       "name": "minerva_pathfinder_propose_changes",
-      "description": "Show one what-if for the student to confirm. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "description": "Show one what-if for the person to confirm. Use the scenario code and revision from the latest Pathfinder question. Add the document_id locator only when Minerva asks you to choose between open panels.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
         "properties": {
-          "scenario_id": {
-            "type": "string"
+          "scenario_code": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{6}$"
           },
           "revision": {
             "type": "integer",
@@ -146,7 +148,7 @@
           }
         },
         "required": [
-          "scenario_id",
+          "scenario_code",
           "revision",
           "understanding",
           "changes"
@@ -156,13 +158,14 @@
     },
     {
       "name": "minerva_pathfinder_suggest_experiments",
-      "description": "Show one to three small, safe experiments. Use the path ID from context. For each experiment, supply activity, cost (time and money), and learn in a short sentence of at most 240 characters each. Copy the live scenario_id into both scenario_id and the document_id locator. Use the latest revision.",
+      "description": "Show one to three small, safe experiments. Use the path ID from context. For each experiment, supply activity, cost (time and money), and learn in a short sentence of at most 240 characters each. Use the scenario code and revision from the latest Pathfinder question. Add the document_id locator only when Minerva asks you to choose between open panels.",
       "executor": "panel",
       "input_schema": {
         "type": "object",
         "properties": {
-          "scenario_id": {
-            "type": "string"
+          "scenario_code": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{6}$"
           },
           "revision": {
             "type": "integer",
@@ -211,7 +214,7 @@
           }
         },
         "required": [
-          "scenario_id",
+          "scenario_code",
           "revision",
           "path",
           "experiments"

@@ -10,7 +10,7 @@ export const evidenceWords = ["A guess", "Some evidence", "Seen in real work"];
 const evidenceWeights = [.3, .55, .75];
 
 export const whatIfs = {
-  pay: { label: "My family pays for college", changes: { familyPays: true } },
+  pay: { label: "School is paid for", changes: { familyPays: true } },
   nodebt: { label: "I refuse debt", changes: { debt: 46 } },
   desk: { label: "I hate desk work", changes: { desk: 32 } },
   move: { label: "I want to choose where I live", changes: { placeChoice: true } },
@@ -44,7 +44,7 @@ export function newScenario() {
   return {
     version: 1,
     example: true,
-    age: 17,
+    age: null,
     area: "",
     ability: { think: 66, finish: 58, people: 52, start: 50, calm: 60 },
     evidence: { think: 2, finish: 1, people: 0, start: 0, calm: 0 },
@@ -68,7 +68,7 @@ export function readScenario(text, pathIds) {
     Object.keys(value).length === Object.keys(abilities).length;
   if (!object(record) || record.version !== 1 || Object.keys(record).length !== Object.keys(expected).length ||
       !Object.keys(expected).every(key => Object.hasOwn(record, key)) ||
-      typeof record.example !== "boolean" || !integer(record.age, 13, 99) ||
+      typeof record.example !== "boolean" || (record.age !== null && !integer(record.age, 13, 99)) ||
       typeof record.area !== "string" || record.area.length > 80 ||
       !complete(record.ability, value => integer(value, 10, 95)) ||
       !complete(record.evidence, value => integer(value, 0, 2)) ||

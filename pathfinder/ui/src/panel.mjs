@@ -7,6 +7,7 @@ const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "U
 const bridge = window.minerva;
 let snapshot;
 let scenario;
+let scenarioCode;
 let selectedPath = "elec";
 let writing = false;
 
@@ -15,7 +16,11 @@ function say(text) {
 }
 
 function useSnapshot(current) {
-  if (snapshot && current.version < snapshot.version) return;
+  if (current.document_id === snapshot?.document_id) {
+    if (current.version < snapshot.version) return;
+  } else {
+    scenarioCode = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).padStart(7, "0").slice(-6);
+  }
   snapshot = current;
   try {
     scenario = readScenario(current.text, pathIds);
@@ -112,7 +117,7 @@ function initialize() {
     return control;
   }));
   el("age").addEventListener("change", event => {
-    if (event.target.reportValidity()) edit(next => { next.age = event.target.valueAsNumber; });
+    if (event.target.reportValidity()) edit(next => { next.age = event.target.value ? event.target.valueAsNumber : null; });
   });
   el("area").addEventListener("change", event => edit(next => { next.area = event.target.value.trim(); }));
   el("keep-experiment").addEventListener("click", () => edit(next => {
@@ -242,7 +247,7 @@ function render() {
   for (const button of el("interest").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", Number(button.dataset.interest) === scenario.interest[active.id]);
   }
-  if (document.activeElement !== el("age")) el("age").value = scenario.age;
+  if (document.activeElement !== el("age")) el("age").value = scenario.age ?? "";
   if (document.activeElement !== el("area")) el("area").value = scenario.area;
   for (const key of Object.keys(abilities)) {
     el(`ability-${key}`).value = scenario.ability[key];
