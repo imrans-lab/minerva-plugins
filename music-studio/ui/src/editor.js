@@ -749,6 +749,40 @@ function side() {
  <div class="row"><button data-a="swap" ${dis}>Swap instrument</button><button data-a="dup" ${dis && peek != null ? "disabled" : ""}>Duplicate</button><button data-a="rm" ${dis}>Remove</button></div>`;
 }
 const me = () => song.parts.find((p) => p.id == cs);
+
+function duplicatePart(part) {
+  const copy = cp(part);
+  copy.id = newPart(part.inst).id;
+  copy.name = newPart(part.inst).name;
+  copy.lock = false;
+  addPart(copy);
+}
+
+function removePart(part) {
+  song.parts = song.parts.filter((other) => other !== part);
+  cs = song.parts[0]?.id;
+  sel = bars = multi = null;
+  cur = { p: 0, s: 0 };
+  show();
+  changed();
+  stat(part.name + " removed. Undo brings it back.");
+}
+
+function renamePart(part, name) {
+  part.name = name.trim() || I(part).n;
+  band();
+  changed();
+}
+
+function setPartFlag(targets, flag, enabled) {
+  for (const part of targets) part[flag] = enabled;
+  if (rig) tune(rig);
+  if (flag === "mute" || flag === "solo") prepareActiveRecordings();
+  band();
+  side();
+  changed();
+}
+
 $("side").addEventListener("click", (e) => {
   const a = e.target.dataset.a;
   if (!a) return;
@@ -778,38 +812,21 @@ $("side").addEventListener("click", (e) => {
     return;
   }
   if (a == "dup") {
-    const n = cp(p);
-    n.id = newPart(p.inst).id;
-    n.name = newPart(p.inst).name;
-    n.lock = false;
-    addPart(n);
+    duplicatePart(p);
     return;
   }
   if (a == "rm") {
-    song.parts = song.parts.filter((q) => q != p);
-    cs = song.parts[0]?.id;
-    sel = bars = multi = null;
-    cur = { p: 0, s: 0 };
-    show();
-    changed();
-    stat(p.name + " removed. Undo brings it back.");
+    removePart(p);
     return;
   }
-  p[a] = !p[a];
-  if (rig) tune(rig);
-  if (a === "mute" || a === "solo") prepareActiveRecordings();
-  band();
-  side();
-  changed();
+  setPartFlag([p], a, !p[a]);
 });
 $("side").addEventListener("change", (e) => {
   const t = e.target,
     p = me();
   if (!p || peek != null) return;
   if (t.id == "nm") {
-    p.name = t.value.trim() || I(p).n;
-    band();
-    changed();
+    renamePart(p, t.value);
     return;
   }
   if (t.dataset.k) {
@@ -856,7 +873,7 @@ function vers() {
   $("ab").textContent = peek != null ? "Back to now" : "Hear / see it";
   $("ab").classList.toggle("on", peek != null);
 }
-$("keep").onclick = () => {
+function keepVersion() {
   if (!song || peek != null) return;
   song.versions.push({
     label:
@@ -873,7 +890,8 @@ $("keep").onclick = () => {
   vers();
   changed();
   stat("Version kept");
-};
+}
+$("keep").onclick = keepVersion;
 const look = (i) => {
   const previousCount = visibleBars();
   peek = i;
@@ -889,8 +907,7 @@ $("ver").onchange = () => {
   if (peek != null) look(+$("ver").value);
 };
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
-$("back").onclick = () => {
-  const v = song.versions[+$("ver").value];
+function restoreVersion(v) {
   const restoredCount = v.bars ?? song.bars;
   if (playing && restoredCount !== visibleBars()) stop();
   if (restoredCount !== song.bars) {
@@ -901,7 +918,8 @@ $("back").onclick = () => {
   look(null);
   changed();
   stat("Went back. Undo returns to where you were.");
-};
+}
+$("back").onclick = () => restoreVersion(song.versions[+$("ver").value]);
 $("clr").onclick = () => {
   if (!song || peek != null) return;
   for (const p of song.parts) for (const n of p.notes) n[4] = 0;

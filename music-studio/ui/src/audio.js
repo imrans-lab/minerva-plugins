@@ -568,12 +568,15 @@ function setLoop(a, b, go = true) {
     );
   }
 }
+function clearLoop() {
+  lpOn = false;
+  strip();
+  stat("Loop off");
+}
 function loopBtn() {
   if (!song) return;
   if (lpOn) {
-    lpOn = false;
-    strip();
-    stat("Loop off");
+    clearLoop();
     return;
   }
   if (bars) setLoop(bars.b0, bars.b1);
