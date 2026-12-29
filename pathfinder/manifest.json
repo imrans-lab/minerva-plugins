@@ -138,9 +138,8 @@
               "partnerCovers": {
                 "type": "boolean"
               },
-              "place": {
-                "type": "string",
-                "maxLength": 80
+              "placeChoice": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false

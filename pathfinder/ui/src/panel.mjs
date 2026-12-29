@@ -6,6 +6,7 @@ const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "U
 const bridge = window.minerva;
 let snapshot;
 let scenario;
+let selectedPath = "elec";
 let writing = false;
 
 function say(text) {
@@ -105,11 +106,11 @@ function initialize() {
   });
   el("area").addEventListener("change", event => edit(next => { next.area = event.target.value.trim(); }));
   el("keep-experiment").addEventListener("click", () => edit(next => {
-    const path = paths.find(item => item.id === next.selected);
+    const path = paths.find(item => item.id === selectedPath);
     next.nextExperiments[path.id] ??= path.experiment;
   }));
   for (const button of el("interest").querySelectorAll("button")) {
-    button.addEventListener("click", () => edit(next => { next.interest[next.selected] = Number(button.dataset.interest); }));
+    button.addEventListener("click", () => edit(next => { next.interest[selectedPath] = Number(button.dataset.interest); }));
   }
   el("undo").addEventListener("click", async () => {
     if (!scenario || writing) return;
@@ -122,8 +123,11 @@ function initialize() {
   });
 }
 
-async function select(id) {
-  if (!await edit(next => { next.selected = id; })) return;
+function select(id) {
+  if (!scenario) return;
+  selectedPath = id;
+  render();
+  renderSuggestions();
   if (matchMedia("(max-width: 719px)").matches) el("selected-name").focus();
 }
 
@@ -192,11 +196,13 @@ function renderWage(path) {
   }
   const source = container.querySelector("a");
   source.textContent = `Bureau of Labor Statistics · ${wage.year}`;
-  source.href = wage.source;
+  const occupation = wage.occupationCode.replace("-", "");
+  const group = occupation.slice(0, 2) + "0000";
+  source.href = `https://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=${group}&measure=01&occupation=${occupation}&year=${wage.year}`;
 }
 
 function render() {
-  const active = paths.find(path => path.id === scenario.selected);
+  const active = paths.find(path => path.id === selectedPath);
   for (const path of paths) {
     const selected = path === active;
     const result = score(path, scenario);
@@ -213,6 +219,7 @@ function render() {
     button.setAttribute("aria-pressed", selected);
   }
   renderWhatIfs();
+  el("portability-note").hidden = !scenario.whatIfs.some(entry => entry.active && entry.changes.placeChoice);
   el("selected-name").textContent = active.name;
   el("fit").textContent = fitWord(score(active, scenario));
   el("stages").replaceChildren(...active.stages.map(stage => {

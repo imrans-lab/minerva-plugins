@@ -13,13 +13,13 @@ export const whatIfs = {
   pay: { label: "My family pays for college", changes: { familyPays: true } },
   nodebt: { label: "I refuse debt", changes: { debt: 46 } },
   desk: { label: "I hate desk work", changes: { desk: 32 } },
-  move: { label: "I move to Chicago", changes: { place: "Chicago" } },
+  move: { label: "I want to choose where I live", changes: { placeChoice: true } },
   safe: { label: "I want it steady", changes: { risk: 34 } },
   big: { label: "I want a shot at something huge", changes: { upside: 30 } },
   help: { label: "A friend covers my weak spots", changes: { partnerCovers: true } },
 };
 
-const defaults = { debt: 15, risk: 10, upside: 7, desk: 0, familyPays: false, partnerCovers: false, place: "" };
+const defaults = { debt: 15, risk: 10, upside: 7, desk: 0, familyPays: false, partnerCovers: false, placeChoice: false };
 const weightLimits = { debt: 46, risk: 34, upside: 30, desk: 32 };
 
 export function validateChanges(changes) {
@@ -31,11 +31,10 @@ export function validateChanges(changes) {
       if (Number.isInteger(value) && value >= 0 && value <= weightLimits[name]) continue;
       return { error: `${name} must be a whole number from 0 to ${weightLimits[name]}.` };
     }
-    if (name === "familyPays" || name === "partnerCovers") {
+    if (["familyPays", "partnerCovers", "placeChoice"].includes(name)) {
       if (typeof value === "boolean") continue;
       return { error: `${name} must be on or off.` };
     }
-    if (name === "place" && typeof value === "string" && value.length <= 80) continue;
     return { error: `${name} is outside the allowed what-if changes.` };
   }
   return { changes: { ...changes } };
@@ -49,8 +48,6 @@ export function newScenario() {
     ability: { think: 66, finish: 58, people: 52, start: 50, calm: 60 },
     evidence: { think: 2, finish: 1, people: 0, start: 0, calm: 0 },
     whatIfs: [],
-    rejected: [],
-    selected: "elec",
     interest: {},
     nextExperiments: {},
     chatId: "",
@@ -73,11 +70,9 @@ export function readScenario(text, pathIds) {
     value => Number.isInteger(value) && value >= 0 && value <= 2));
   if (Number.isInteger(record.age) && record.age >= 13 && record.age <= 99) scenario.age = record.age;
   if (typeof record.area === "string") scenario.area = record.area.slice(0, 80);
-  if (pathIds.includes(record.selected)) scenario.selected = record.selected;
   if (typeof record.chatId === "string" && /^[a-zA-Z0-9-]{1,96}$/.test(record.chatId)) scenario.chatId = record.chatId;
   if (typeof record.chatName === "string" && record.chatName.startsWith("Pathfinder · ")) scenario.chatName = record.chatName;
   if (Array.isArray(record.whatIfs)) scenario.whatIfs = record.whatIfs.filter(validWhatIf);
-  if (Array.isArray(record.rejected)) scenario.rejected = record.rejected.filter(validWhatIf);
   scenario.interest = safeMap(record.interest, pathIds, value => [-1, 0, 1].includes(value));
   scenario.nextExperiments = safeMap(record.nextExperiments, pathIds, validExperiment);
   return scenario;
@@ -109,7 +104,7 @@ export function score(path, scenario, includeWhatIfs = true) {
   }
   value -= path.debt * (weights.familyPays ? 2 : weights.debt);
   value += path.upside * weights.upside - path.risk * weights.risk - path.desk * weights.desk;
-  if (weights.place) value += path.place * 11 - 5;
+  if (weights.placeChoice) value += 12 * (path.portability - .5);
   const tried = Object.hasOwn(scenario.interest, path.id);
   if (tried) value += scenario.interest[path.id] * 13;
   const confidence = Math.min(1, path.known * .5 + evidence / needs.length * .5 + (tried ? .22 : 0));
