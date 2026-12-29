@@ -10,6 +10,7 @@ use (
 	./nametag-maker
 	./orchview
 	./oscilloscope
+	./pathfinder
 	./pcb
 	./presentation
 	./shared

@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 
-PLUGIN_DIRS = ["3d-gen", "cad", "codetools", "council", "drive", "graphics", "movie-gen", "multimeter", "music-studio", "orchview", "oscilloscope", "pcb", "presentation", "printer3d", "scansort", "smart-remote"]  # sorted
+PLUGIN_DIRS = ["3d-gen", "cad", "codetools", "council", "drive", "graphics", "movie-gen", "multimeter", "music-studio", "orchview", "oscilloscope", "pathfinder", "pcb", "presentation", "printer3d", "scansort", "smart-remote"]  # sorted
 
 REGISTRY_VERSION = 2
 

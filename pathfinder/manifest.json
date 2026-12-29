@@ -1,0 +1,71 @@
+{
+  "id": "pathfinder",
+  "name": "Pathfinder",
+  "version": "0.1.0",
+  "description": "Explore potential careers and study options in Minerva. Compare paths, try what-if changes, and plan a small experiment with help from your chosen chat model and public career sources.",
+  "price": {
+    "amount_minor": 0,
+    "currency": "USD"
+  },
+  "host_api_version": "2",
+  "release_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "macos-universal",
+    "windows-x86_64"
+  ],
+  "backend": {
+    "transport": "stdio",
+    "entrypoint": "./pathfinder-plugin"
+  },
+  "setup": {
+    "requires": [
+      {
+        "tool": "go",
+        "min": "1.22"
+      }
+    ],
+    "steps": [
+      {
+        "type": "go_build",
+        "package": "./",
+        "output": "pathfinder-plugin"
+      }
+    ]
+  },
+  "permissions": {
+    "network": {
+      "mode": "unrestricted"
+    },
+    "host_capabilities": [
+      "mcp.proxy:minerva_create_focused_chat",
+      "mcp.proxy:minerva_send_message",
+      "mcp.proxy:minerva_list_chats"
+    ]
+  },
+  "ui": {
+    "panels": [
+      {
+        "name": "Pathfinder",
+        "kind": "html",
+        "entry": "ui/Pathfinder.html",
+        "render_mode": "paired_dsl",
+        "file_extensions": [
+          ".minpath"
+        ],
+        "file_actions": [
+          "open",
+          "create"
+        ]
+      }
+    ]
+  },
+  "editor_items": [
+    {
+      "id": "new_pathfinder_scenario",
+      "name": "New Pathfinder Scenario",
+      "panel": "Pathfinder",
+      "default_filename": "untitled.minpath"
+    }
+  ]
+}
