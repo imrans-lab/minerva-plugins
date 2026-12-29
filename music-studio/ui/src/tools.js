@@ -396,7 +396,7 @@ async function editSong({ revision, changes }) {
     }
   }
   if (same(current, next)) return { ok: true, revision, changes: [] };
-  const text = J(next, null, 2) + "\n";
+  const text = serializeSong(next);
   parseSong(text);
   const stopsPlayback = playing && !onlyPartMixChanged(current, next);
   let saved;
@@ -512,7 +512,7 @@ async function changePlaybackFlags(snapshot, names, flag, enabled) {
   const selected = names.map((name) => findPart(next, name));
   if (selected.every((part) => Boolean(part[flag]) === enabled)) return;
   setPartFlags(selected, flag, enabled);
-  const text = J(next, null, 2) + "\n";
+  const text = serializeSong(next);
   let saved;
   try {
     saved = await window.minerva.document.replace(text, snapshot.version);

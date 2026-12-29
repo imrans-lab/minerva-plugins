@@ -19,6 +19,19 @@ function emptySong() {
   };
 }
 
+function serializeSong(song) {
+  function record(value, includeVersions) {
+    const fields = Object.entries(value).flatMap(([key, field]) => {
+      let text = J(field);
+      if (key === "parts") text = "[\n" + field.map((part) => J(part)).join(",\n") + "\n]";
+      if (includeVersions && key === "versions") text = "[" + field.map((version) => record(version, false)).join(",\n") + "]";
+      return text === undefined ? [] : [J(key) + ":" + text];
+    });
+    return "{" + fields.join(",") + "}";
+  }
+  return record(song, true) + "\n";
+}
+
 function parseSong(text) {
   if (!text.trim()) return emptySong();
   const data = JSON.parse(text);
@@ -367,7 +380,7 @@ async function submitEdit(edit) {
       : reapplyEdit(edit.before, edit.after, current);
   }
   if (same(next, current)) return;
-  const text = J(next, null, 2) + "\n";
+  const text = serializeSong(next);
   try {
     parseSong(text);
   } catch (error) {
