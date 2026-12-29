@@ -8,13 +8,13 @@ const EXPORT_TAIL_SECONDS = 18;
 const mixJobs = new Map();
 let mixQueue = Promise.resolve();
 
-function startMixJob(work, wait = false) {
+function startMixJob(work, wait = false, excludedParts) {
   for (const [id, job] of mixJobs) {
     if (mixJobs.size < 8) break;
     if (job.status === "done" || job.status === "failed") mixJobs.delete(id);
   }
   if (mixJobs.size >= 8) toolError("Wait for a pending mix check or export before starting another.");
-  const job = { status: "queued" };
+  const job = { status: "queued", ...(excludedParts ? { excluded_parts: excludedParts } : {}) };
   const id = crypto.randomUUID();
   mixJobs.set(id, job);
   mixQueue = mixQueue.then(async () => {
@@ -27,7 +27,7 @@ function startMixJob(work, wait = false) {
       job.status = "failed";
     }
   });
-  return wait ? mixQueue.then(() => job) : { job: id, status: "queued" };
+  return wait ? mixQueue.then(() => job) : { job: id, ...job };
 }
 
 function mixJob(id) {
@@ -293,8 +293,11 @@ async function mixRequest(args, exporting = false, wait = false) {
   const last = args.to_bar ?? (args.from_bar == null && selected ? selected[1] + 1 : current.bars);
   renderWindow(current, first, last, exporting);
   const name = snapshot.path?.split(/[\\/]/).at(-1)?.replace(/\.minsong$/i, "") || "Untitled song";
+  const active = new Set(activeParts(current));
+  const excluded = current.parts.filter((part) => !active.has(part))
+    .map((part) => ({ id: part.id, part: part.name, reason: part.mute ? "muted" : "solo" }));
   const request = startMixJob(() =>
-    exporting ? saveMix(current, first, last, loop, name) : checkMix(current, first, last), wait);
+    exporting ? saveMix(current, first, last, loop, name) : checkMix(current, first, last), wait, excluded);
   return { revision: snapshot.version, ...await request };
 }
 

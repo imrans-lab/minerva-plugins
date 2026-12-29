@@ -123,6 +123,7 @@ function describePart(part, current) {
   const [low, high] = rngOf(part);
   return {
     name: part.name, id: part.id, instrument: part.inst, locked: Boolean(part.lock),
+    mute: Boolean(part.mute), solo: Boolean(part.solo),
     range: isD(part) ? null : [noteName(low), noteName(high)], bars: playingBars(part, current),
     sound: { ...part.k, snd: soundChoice(part), retro: part.k.retro ?? 0 },
   };
@@ -139,6 +140,11 @@ function selectionRange(current) {
     parts: [...new Set(selected.map(([index]) => current.parts[index].name))] };
 }
 
+function describeVersion(current, index) {
+  const version = current.versions[index];
+  return { number: index + 1, label: version.label, bars: version.bars ?? current.bars };
+}
+
 function contextFor(current, revision) {
   const selection = selectionRange(current);
   const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
@@ -148,6 +154,8 @@ function contextFor(current, revision) {
     bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing: state === "playing", selection, loop,
     playback_state: state, loading_recordings: playbackProgress(), playback_error: playbackError,
     synthesized_fallbacks: synthesizedFallbacks(),
+    versions: current.versions.map((_, index) => describeVersion(current, index)),
+    viewing_version: song && peek !== null ? describeVersion(song, peek) : null,
     here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
     parts: current.parts.map((part) => describePart(part, current)),
   };
@@ -429,9 +437,7 @@ function playbackStatus() {
     loop: lpOn && lp ? lp.map((bar) => bar + 1) : null,
     revision: writing || pendingEdits.length ? null : latestSnapshot?.version ?? null,
     muted: namedParts("mute"), soloed: namedParts("solo"),
-    viewing_version: song && peek !== null
-      ? { number: peek + 1, label: song.versions[peek].label, bars: visibleBars() }
-      : null,
+    viewing_version: song && peek !== null ? describeVersion(song, peek) : null,
   };
 }
 
