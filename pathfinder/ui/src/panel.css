@@ -72,3 +72,6 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 #proposal, .suggestion { border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
 #suggestions:not(:empty) { display: grid; gap: 7px; }
 .ask input { width: 100%; }
+#thread-labels text { font-size: 12px; }
+#chat-name:empty { display: none; }
+.source { white-space: pre-line; overflow-wrap: anywhere; }

@@ -18,12 +18,16 @@ function useSnapshot(current) {
   snapshot = current;
   try {
     scenario = readScenario(current.text, pathIds);
-    el("status").textContent = "";
+    el("workspace").hidden = false;
+    el("undo").disabled = false;
+    say("");
     render();
     document.dispatchEvent(new Event("pathfinder-scenario-change"));
   } catch (error) {
     scenario = null;
-    say(error instanceof SyntaxError ? "This scenario contains invalid JSON. Check its source tab." : error.message);
+    el("workspace").hidden = true;
+    el("undo").disabled = true;
+    say("This file is not a complete Pathfinder scenario.");
   }
 }
 
@@ -76,6 +80,11 @@ function initialize() {
     group.addEventListener("click", () => select(path.id));
     return group;
   }));
+  el("thread-labels").replaceChildren(...laneOrder.map((id, index) => {
+    const label = svg("text", { x: 54 + 48 * index, y: 260, transform: `rotate(55 ${54 + 48 * index} 260)` });
+    label.textContent = paths.find(path => path.id === id).name;
+    return label;
+  }));
   el("paths").replaceChildren(...paths.map(path => {
     const button = document.createElement("button");
     button.type = "button";
@@ -97,14 +106,14 @@ function initialize() {
     const range = control.querySelector("input");
     const evidence = control.querySelector("select");
     evidence.replaceChildren(...evidenceWords.map((word, index) => new Option(word, index)));
-    range.addEventListener("change", () => edit(next => { next.ability[key] = range.valueAsNumber; }));
-    evidence.addEventListener("change", () => edit(next => { next.evidence[key] = Number(evidence.value); }));
+    range.addEventListener("change", () => edit(next => { next.ability[key] = range.valueAsNumber; next.example = false; }));
+    evidence.addEventListener("change", () => edit(next => { next.evidence[key] = Number(evidence.value); next.example = false; }));
     return control;
   }));
   el("age").addEventListener("change", event => {
-    if (event.target.reportValidity()) edit(next => { next.age = event.target.valueAsNumber; });
+    if (event.target.reportValidity()) edit(next => { next.age = event.target.valueAsNumber; next.example = false; });
   });
-  el("area").addEventListener("change", event => edit(next => { next.area = event.target.value.trim(); }));
+  el("area").addEventListener("change", event => edit(next => { next.area = event.target.value.trim(); next.example = false; }));
   el("keep-experiment").addEventListener("click", () => edit(next => {
     const path = paths.find(item => item.id === selectedPath);
     next.nextExperiments[path.id] ??= path.experiment;
@@ -131,21 +140,6 @@ function select(id) {
   if (matchMedia("(max-width: 719px)").matches) el("selected-name").focus();
 }
 
-function togglePreset(id) {
-  const opposite = { pay: "nodebt", nodebt: "pay", safe: "big", big: "safe" };
-  return edit(next => {
-    const current = next.whatIfs.find(entry => entry.id === id);
-    if (current?.active) {
-      current.active = false;
-      return;
-    }
-    next.whatIfs = next.whatIfs.filter(entry => entry.id !== id);
-    const other = next.whatIfs.find(entry => entry.id === opposite[id]);
-    if (other) other.active = false;
-    next.whatIfs.push({ id, active: true, ...whatIfs[id] });
-  });
-}
-
 function renderWhatIfs() {
   const focused = el("what-ifs").contains(document.activeElement) ? document.activeElement.dataset.choice : null;
   const chips = Object.entries(whatIfs).map(([id, preset]) =>
@@ -157,13 +151,7 @@ function renderWhatIfs() {
     button.dataset.choice = entry.id;
     button.textContent = entry.label;
     button.setAttribute("aria-pressed", entry.active);
-    button.addEventListener("click", () => {
-      if (Object.hasOwn(whatIfs, entry.id)) togglePreset(entry.id);
-      else edit(next => {
-        const change = next.whatIfs.find(item => item.id === entry.id);
-        if (change) change.active = !change.active;
-      });
-    });
+    button.addEventListener("click", () => edit(next => setWhatIf(next, { ...entry, active: !entry.active })));
     return button;
   }));
   if (focused) [...el("what-ifs").children].find(node => node.dataset.choice === focused)?.focus();
@@ -184,8 +172,8 @@ function renderWage(path) {
     container.textContent = "No official wage figure.";
     return;
   }
-  container.innerHTML = "<h3></h3><dl></dl><a>Source at the U.S. Bureau of Labor Statistics</a>";
-  container.querySelector("h3").textContent = `What US ${wage.occupation} earn`;
+  container.innerHTML = "<h3></h3><dl></dl><p class='muted source'></p>";
+  container.querySelector("h3").textContent = `What US ${wage.occupation} earn per year`;
   const list = container.querySelector("dl");
   for (const [label, value] of [["Low · 25th", wage.low], ["Middle · 50th", wage.middle], ["High · 75th", wage.high]]) {
     const row = document.createElement("div");
@@ -194,11 +182,10 @@ function renderWage(path) {
     row.querySelector("dd").textContent = dollars.format(value);
     list.append(row);
   }
-  const source = container.querySelector("a");
-  source.textContent = `Bureau of Labor Statistics · ${wage.year}`;
+  const source = container.querySelector(".source");
   const occupation = wage.occupationCode.replace("-", "");
   const group = occupation.slice(0, 2) + "0000";
-  source.href = `https://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=${group}&measure=01&occupation=${occupation}&year=${wage.year}`;
+  source.textContent = `Bureau of Labor Statistics · ${wage.year} · SOC ${wage.occupationCode}\nhttps://data.bls.gov/oesprofile/?areas=INDUSTRY,STATE,MSA&major_group=${group}&measure=01&occupation=${occupation}&year=${wage.year}`;
 }
 
 function render() {
@@ -211,9 +198,17 @@ function render() {
     const width = 1.5 + result.value * .12;
     const line = thread.querySelector(".trace");
     line.setAttribute("stroke-width", width);
-    line.setAttribute("stroke-dasharray", result.confidence < .5 ? "7 6" : "none");
+    line.setAttribute("stroke-dasharray", result.confidence < .5 ? `${width * 1.4} ${width * 1.15}` : "none");
     line.setAttribute("opacity", selected ? "1" : ".65");
-    thread.querySelector(".trace-halo").setAttribute("stroke-width", width + 4);
+    const halo = thread.querySelector(".trace-halo");
+    halo.setAttribute("stroke-width", width + 4);
+    halo.setAttribute("stroke-dasharray", line.getAttribute("stroke-dasharray"));
+    if (selected) el("milestones").replaceChildren(...[.36, .72].flatMap((fraction, index) => {
+      const { x, y } = line.getPointAtLength(line.getTotalLength() * fraction);
+      const label = svg("text", { x: x > 270 ? x - 9 : x + 9, y: y - 8, "text-anchor": x > 270 ? "end" : "start" });
+      label.textContent = active.stages[index + 1];
+      return [svg("circle", { cx: x, cy: y, r: 5, fill: path.color, stroke: "#fbeef4" }), label];
+    }));
     const button = el(`pick-${path.id}`);
     button.querySelector("small").textContent = fitWord(result);
     button.setAttribute("aria-pressed", selected);

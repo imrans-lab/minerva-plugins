@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,9 +22,12 @@ import (
 )
 
 const wikiSearch = "https://en.wikipedia.org/w/rest.php/v1/search/page"
+const onetOccupation = "https://www.onetonline.org/link/summary/"
 const wageAPI = "https://api.bls.gov/publicAPI/v1/timeseries/data/"
 const maxPageBytes = 2 << 20
 const partSize = 6000
+
+var errSourceLimit = errors.New("the public source’s request limit is used up")
 
 type research struct {
 	client *http.Client
@@ -79,14 +84,21 @@ func allowedAddress(target *url.URL, allowed addressRule) bool {
 }
 
 func (service *research) get(ctx context.Context, address string, allowed addressRule) ([]byte, string, string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	return service.fetch(ctx, http.MethodGet, address, allowed, nil)
+}
+
+func (service *research) fetch(ctx context.Context, method, address string, allowed addressRule, body io.Reader) ([]byte, string, string, error) {
+	request, err := http.NewRequestWithContext(ctx, method, address, body)
 	if err != nil || !allowedAddress(request.URL, allowed) {
 		return nil, "", "", errors.New("source is outside the allowed public HTTPS hosts")
 	}
 	request.Header.Set("User-Agent", "Pathfinder/0.1")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	client := *service.client
 	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if len(via) >= 5 || !allowedAddress(next.URL, allowed) {
+		if method == http.MethodPost || len(via) >= 5 || !allowedAddress(next.URL, allowed) {
 			return errors.New("source redirected outside the allowed public HTTPS hosts or too many times")
 		}
 		next.Header.Del("Referer")
@@ -98,19 +110,19 @@ func (service *research) get(ctx context.Context, address string, allowed addres
 	}
 	defer result.Body.Close()
 	if result.StatusCode == http.StatusTooManyRequests {
-		return nil, "", "", errors.New("the public source's request limit is used up")
+		return nil, "", "", errSourceLimit
 	}
 	if result.StatusCode != http.StatusOK {
 		return nil, "", "", fmt.Errorf("public source returned HTTP %d", result.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(result.Body, maxPageBytes+1))
+	payload, err := io.ReadAll(io.LimitReader(result.Body, maxPageBytes+1))
 	if err != nil {
 		return nil, "", "", fmt.Errorf("read response: %w", err)
 	}
-	if len(body) > maxPageBytes {
+	if len(payload) > maxPageBytes {
 		return nil, "", "", errors.New("source is too large to read")
 	}
-	return body, result.Request.URL.String(), result.Header.Get("Content-Type"), nil
+	return payload, result.Request.URL.String(), result.Header.Get("Content-Type"), nil
 }
 
 type searchPage struct {
@@ -220,6 +232,7 @@ func (service *research) read(ctx context.Context, address, around string, part 
 }
 
 type wageRecord struct {
+	Occupation     string    `json:"occupation"`
 	OccupationCode string    `json:"occupation_code"`
 	Place          string    `json:"place"`
 	Year           int       `json:"year"`
@@ -238,15 +251,19 @@ func (service *research) wage(ctx context.Context, code string) (wageRecord, err
 	if cached, ok := service.wages[code]; ok {
 		return cached, nil
 	}
-	values := [3]map[int]int{}
-	record := wageRecord{OccupationCode: code, Place: "US national"}
+	title, err := service.occupationTitle(ctx, code)
+	if err != nil {
+		return wageRecord{}, err
+	}
+	seriesIDs := [3]string{}
+	record := wageRecord{Occupation: title, OccupationCode: code, Place: "US national"}
 	for index, kind := range [3]string{"12", "13", "14"} {
-		seriesID := "OEUN" + strings.Repeat("0", 13) + strings.ReplaceAll(code, "-", "") + kind
-		record.Sources[index] = wageAPI + seriesID
-		var err error
-		if values[index], err = service.annualWages(ctx, record.Sources[index], seriesID); err != nil {
-			return wageRecord{}, err
-		}
+		seriesIDs[index] = "OEUN" + strings.Repeat("0", 13) + strings.ReplaceAll(code, "-", "") + kind
+		record.Sources[index] = wageAPI + seriesIDs[index]
+	}
+	values, err := service.annualWages(ctx, seriesIDs)
+	if err != nil {
+		return wageRecord{}, err
 	}
 	for year := range values[0] {
 		if year > record.Year && values[1][year] > 0 && values[2][year] > 0 {
@@ -261,10 +278,40 @@ func (service *research) wage(ctx context.Context, code string) (wageRecord, err
 	return record, nil
 }
 
-func (service *research) annualWages(ctx context.Context, address, seriesID string) (map[int]int, error) {
-	body, _, _, err := service.get(ctx, address, namedHost("api.bls.gov"))
+func (service *research) occupationTitle(ctx context.Context, code string) (string, error) {
+	body, _, _, err := service.get(ctx, onetOccupation+code+".00", namedHost("www.onetonline.org"))
 	if err != nil {
-		return nil, err
+		return "", fmt.Errorf("occupation title not found: %w", err)
+	}
+	tokenizer := html.NewTokenizer(bytes.NewReader(body))
+	for kind := tokenizer.Next(); kind != html.ErrorToken; kind = tokenizer.Next() {
+		if kind != html.StartTagToken {
+			continue
+		}
+		name, _ := tokenizer.TagName()
+		if string(name) == "title" && tokenizer.Next() == html.TextToken {
+			title, matches := strings.CutPrefix(strings.TrimSpace(string(tokenizer.Text())), code+".00 - ")
+			if matches && strings.TrimSpace(title) != "" {
+				return strings.TrimSpace(title), nil
+			}
+			break
+		}
+	}
+	return "", errors.New("occupation title not found")
+}
+
+func (service *research) annualWages(ctx context.Context, ids [3]string) ([3]map[int]int, error) {
+	var values [3]map[int]int
+	request, err := json.Marshal(map[string][3]string{"seriesid": ids})
+	if err != nil {
+		return values, fmt.Errorf("encode BLS series IDs: %w", err)
+	}
+	body, _, _, err := service.fetch(ctx, http.MethodPost, wageAPI, namedHost("api.bls.gov"), bytes.NewReader(request))
+	if errors.Is(err, errSourceLimit) {
+		return values, errors.New("the BLS daily limit is used up")
+	}
+	if err != nil {
+		return values, err
 	}
 	var reply struct {
 		Status  string
@@ -277,25 +324,28 @@ func (service *research) annualWages(ctx context.Context, address, seriesID stri
 		}
 	}
 	if err := json.Unmarshal(body, &reply); err != nil {
-		return nil, fmt.Errorf("decode BLS wage response: %w", err)
+		return values, fmt.Errorf("decode BLS wage response: %w", err)
 	}
 	message := strings.ToLower(strings.Join(reply.Message, " "))
-	if strings.Contains(message, "threshold") || strings.Contains(message, "limit") {
-		return nil, errors.New("the BLS daily limit is used up")
+	if strings.Contains(message, "threshold") || strings.Contains(message, "limit") || strings.Contains(message, "too many requests") {
+		return values, errors.New("the BLS daily limit is used up")
 	}
-	if reply.Status != "REQUEST_SUCCEEDED" || len(reply.Results.Series) != 1 || reply.Results.Series[0].SeriesID != seriesID {
-		return nil, errors.New("BLS did not return the requested wage series")
+	if reply.Status != "REQUEST_SUCCEEDED" {
+		return values, errors.New("BLS did not return the requested wage series")
 	}
-	values := make(map[int]int)
-	for _, row := range reply.Results.Series[0].Data {
-		year, yearErr := strconv.Atoi(row.Year)
-		wage, wageErr := strconv.Atoi(row.Value)
-		if row.Period == "A01" && yearErr == nil && wageErr == nil && year > 0 && wage > 0 {
-			values[year] = wage
+	for _, series := range reply.Results.Series {
+		index := slices.Index(ids[:], series.SeriesID)
+		if index < 0 || values[index] != nil {
+			return values, errors.New("BLS returned an unexpected or duplicate wage series")
 		}
-	}
-	if len(values) == 0 {
-		return nil, errors.New("BLS has no national annual wage figures for this occupation")
+		values[index] = make(map[int]int)
+		for _, row := range series.Data {
+			year, yearErr := strconv.Atoi(row.Year)
+			wage, wageErr := strconv.Atoi(row.Value)
+			if row.Period == "A01" && yearErr == nil && wageErr == nil && year > 0 && wage > 0 {
+				values[index][year] = wage
+			}
+		}
 	}
 	return values, nil
 }

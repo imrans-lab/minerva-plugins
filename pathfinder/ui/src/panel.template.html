@@ -16,6 +16,7 @@
       <button type="button" id="undo">Undo</button>
     </header>
     <p id="status" role="status"></p>
+    <div id="workspace" hidden>
     <section class="ask" aria-label="Ask Pathfinder">
       <form id="ask">
         <label for="question">Ask a question or try a what-if</label>
@@ -25,6 +26,7 @@
         </div>
       </form>
       <p class="muted">Your question, this scenario, and any notes switched on in Minerva go to the model you chose. Research asks only about jobs and places.</p>
+      <p id="chat-name" class="muted"></p>
       <p id="chat-status" class="muted" role="status"></p>
       <div id="proposal" hidden></div>
     </section>
@@ -32,12 +34,14 @@
       <div class="column">
         <section class="cloth" aria-label="Possible paths">
           <h2>Possible paths</h2>
-          <svg id="threads" viewBox="0 0 440 288" role="img" aria-label="Eight career paths. Thicker threads indicate a closer fit. Dashed threads need more evidence.">
+          <svg id="threads" viewBox="0 0 440 340" role="img" aria-label="Eight career paths. Thicker threads indicate a closer fit. Dashed threads need more evidence.">
             <defs><pattern id="weft" width="8" height="8" patternUnits="userSpaceOnUse">
               <path d="M0 2h4M4 6h4" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/>
             </pattern></defs>
-            <rect width="440" height="288" fill="url(#weft)"/>
+            <rect width="440" height="340" fill="url(#weft)"/>
             <g id="thread-lines"></g>
+            <g id="thread-labels"></g>
+            <g id="milestones"></g>
             <circle cx="220" cy="20" r="5" fill="#fbeef4"/>
             <text x="232" y="25">Now</text>
             <text x="16" y="160">4 years</text>
@@ -90,6 +94,7 @@
           <div id="abilities"></div>
         </section>
       </div>
+    </div>
     </div>
   </main>
   <script type="module">

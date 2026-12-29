@@ -6,4 +6,4 @@ Your question, this scenario, and any notes switched on in Minerva go to the mod
 
 After reopening a Minerva project, the saved scenario may appear as a text tab. Open the `.minpath` file again to bring back the Pathfinder panel and reuse its chat.
 
-Annual wages are national BLS figures for the named occupations. The public API allows 25 queries a day without a key, and a new wage lookup uses three queries.
+Annual wages are national BLS figures for the named occupations. The public API allows 25 queries a day without a key, and a new occupation lookup uses one BLS query. A scenario made with Save As shares its original conversation.

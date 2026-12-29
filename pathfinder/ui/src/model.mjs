@@ -43,6 +43,7 @@ export function validateChanges(changes) {
 export function newScenario() {
   return {
     version: 1,
+    example: true,
     age: 17,
     area: "",
     ability: { think: 66, finish: 58, people: 52, start: 50, calm: 60 },
@@ -56,31 +57,48 @@ export function newScenario() {
 }
 
 export function readScenario(text, pathIds) {
-  if (!text.trim() || text.trim() === "{}") return newScenario();
+  if (!text.length) return newScenario();
   const record = JSON.parse(text);
-  if (!record || record.version !== 1) throw new Error("This scenario has an unsupported format.");
-  const safeMap = (candidate, keys, valid) => Object.fromEntries(
-    Object.entries(candidate ?? {}).filter(([key, value]) => keys.includes(key) && valid(value)),
-  );
-  const scenario = newScenario();
-  const abilityKeys = Object.keys(abilities);
-  Object.assign(scenario.ability, safeMap(record.ability, abilityKeys,
-    value => Number.isInteger(value) && value >= 10 && value <= 95));
-  Object.assign(scenario.evidence, safeMap(record.evidence, abilityKeys,
-    value => Number.isInteger(value) && value >= 0 && value <= 2));
-  if (Number.isInteger(record.age) && record.age >= 13 && record.age <= 99) scenario.age = record.age;
-  if (typeof record.area === "string") scenario.area = record.area.slice(0, 80);
-  if (typeof record.chatId === "string" && /^[a-zA-Z0-9-]{1,96}$/.test(record.chatId)) scenario.chatId = record.chatId;
-  if (typeof record.chatName === "string" && record.chatName.startsWith("Pathfinder · ")) scenario.chatName = record.chatName;
-  if (Array.isArray(record.whatIfs)) scenario.whatIfs = record.whatIfs.filter(validWhatIf);
-  scenario.interest = safeMap(record.interest, pathIds, value => [-1, 0, 1].includes(value));
-  scenario.nextExperiments = safeMap(record.nextExperiments, pathIds, validExperiment);
-  return scenario;
+  const expected = newScenario();
+  const object = value => value && typeof value === "object" && !Array.isArray(value);
+  const integer = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
+  const validEntries = (value, keys, valid) => object(value) &&
+    Object.entries(value).every(([key, item]) => keys.includes(key) && valid(item));
+  const complete = (value, valid) => validEntries(value, Object.keys(abilities), valid) &&
+    Object.keys(value).length === Object.keys(abilities).length;
+  if (!object(record) || record.version !== 1 || Object.keys(record).length !== Object.keys(expected).length ||
+      !Object.keys(expected).every(key => Object.hasOwn(record, key)) ||
+      typeof record.example !== "boolean" || !integer(record.age, 13, 99) ||
+      typeof record.area !== "string" || record.area.length > 80 ||
+      !complete(record.ability, value => integer(value, 10, 95)) ||
+      !complete(record.evidence, value => integer(value, 0, 2)) ||
+      !validEntries(record.interest, pathIds, value => integer(value, -1, 1)) ||
+      !validEntries(record.nextExperiments, pathIds, validExperiment) ||
+      typeof record.chatId !== "string" || !/^[a-zA-Z0-9-]{0,96}$/.test(record.chatId) ||
+      typeof record.chatName !== "string" || record.chatName.length > 120 ||
+      !Array.isArray(record.whatIfs) || !record.whatIfs.every(validWhatIf) ||
+      new Set(record.whatIfs.map(entry => entry.id)).size !== record.whatIfs.length) {
+    throw new Error("This file is not a complete Pathfinder scenario.");
+  }
+  return record;
 }
 
 function validWhatIf(entry) {
-  return entry && typeof entry.id === "string" && typeof entry.label === "string" &&
+  return entry && typeof entry.id === "string" && entry.id.length <= 96 &&
+    typeof entry.label === "string" && entry.label.length <= 240 &&
     typeof entry.active === "boolean" && !validateChanges(entry.changes).error;
+}
+
+export function setWhatIf(scenario, entry) {
+  const wish = field => field === "familyPays" ? "debt" : field;
+  const touched = new Set(Object.keys(entry.changes).map(wish));
+  scenario.whatIfs = scenario.whatIfs.filter(item => item.id !== entry.id);
+  if (entry.active) {
+    for (const item of scenario.whatIfs) {
+      if (item.active && Object.keys(item.changes).some(field => touched.has(wish(field)))) item.active = false;
+    }
+  }
+  scenario.whatIfs.push(entry);
 }
 
 export function validExperiment(experiment) {
@@ -88,11 +106,17 @@ export function validExperiment(experiment) {
     typeof experiment[key] === "string" && experiment[key].trim() && experiment[key].length <= 240);
 }
 
-export function score(path, scenario, includeWhatIfs = true) {
+export function scenarioWeights(scenario, includeWhatIfs = true) {
   const weights = { ...defaults };
   if (includeWhatIfs) {
     for (const entry of scenario.whatIfs) if (entry.active) Object.assign(weights, entry.changes);
   }
+  if (weights.familyPays) weights.debt = 2;
+  return weights;
+}
+
+export function score(path, scenario, includeWhatIfs = true) {
+  const weights = scenarioWeights(scenario, includeWhatIfs);
   let value = 78;
   let evidence = 0;
   const needs = Object.entries(path.needs);
@@ -102,7 +126,7 @@ export function score(path, scenario, includeWhatIfs = true) {
     value += gap > 0 ? -.95 * gap : .35 * Math.min(-gap, 20);
     evidence += evidenceWeights[scenario.evidence[ability]];
   }
-  value -= path.debt * (weights.familyPays ? 2 : weights.debt);
+  value -= path.debt * weights.debt;
   value += path.upside * weights.upside - path.risk * weights.risk - path.desk * weights.desk;
   if (weights.placeChoice) value += 12 * (path.portability - .5);
   const tried = Object.hasOwn(scenario.interest, path.id);
