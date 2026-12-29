@@ -1,8 +1,8 @@
 {
   "id": "pathfinder",
   "name": "Pathfinder",
-  "version": "0.1.0",
-  "description": "Explore a first career, a career change, or study options in Minerva. Compare paths, try what-if changes, and plan a small experiment with help from your chosen chat model and public career sources.",
+  "version": "0.2.0",
+  "description": "Explore a first career, career change, or study options from your background and goals. Compare paths against your priorities, consult public career sources, and plan a small first experiment in Minerva.",
   "price": {
     "amount_minor": 0,
     "currency": "USD"
@@ -34,6 +34,7 @@
     ]
   },
   "permissions": {
+    "host_events": ["chat.turn_completed"],
     "network": {
       "mode": "unrestricted"
     },
@@ -67,6 +68,9 @@
       "panel": "Pathfinder",
       "default_filename": "untitled.minpath"
     }
+  ],
+  "events": [
+    {"name": "pathfinder.turn_finished", "description": "Reports the chat ID and outcome when a chat answer finishes."}
   ],
   "tools": [
     {

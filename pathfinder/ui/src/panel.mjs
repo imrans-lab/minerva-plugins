@@ -281,7 +281,7 @@ function render(previous) {
   for (const field of ["background", "goals"])
     if (!previous || el(field).value === previous[field]) el(field).value = scenario[field];
   if (!previous || el("web-search").checked === previous.webSearch) el("web-search").checked = scenario.webSearch;
-  el("analyze").textContent = scenario.chatId ? "Update" : "Start analysis";
+  el("analyze").textContent = scenario.paths.length ? "Update" : "Start analysis";
   el("chat-name").textContent = scenario.chatName;
   el("chat-name").hidden = !scenario.chatName;
   renderPriorities();

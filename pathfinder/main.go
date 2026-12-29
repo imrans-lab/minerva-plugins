@@ -82,6 +82,24 @@ func reply(ctx context.Context, service *research, call request) response {
 	return message
 }
 
+func forwardHostEvent(raw json.RawMessage, encoder *json.Encoder) error {
+	var event struct {
+		Event   string `json:"event"`
+		Payload struct {
+			ChatID  string `json:"chat_id"`
+			Outcome string `json:"outcome"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(raw, &event); err != nil {
+		return fmt.Errorf("decode host event: %w", err)
+	}
+	if event.Event != "chat.turn_completed" || event.Payload.ChatID == "" {
+		return nil
+	}
+	return encoder.Encode(map[string]any{"jsonrpc": "2.0", "method": "minerva/plugin_event",
+		"params": map[string]any{"event": "pathfinder.turn_finished", "payload": event.Payload}})
+}
+
 func serve(ctx context.Context, service *research, input io.Reader, output io.Writer) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 16<<10), 1<<20)
@@ -95,6 +113,11 @@ func serve(ctx context.Context, service *research, input io.Reader, output io.Wr
 			return fmt.Errorf("parse request: %w", err)
 		}
 		if len(call.ID) == 0 {
+			if call.Method == "minerva/host_event" {
+				if err := forwardHostEvent(call.Params, encoder); err != nil {
+					return fmt.Errorf("forward chat status: %w", err)
+				}
+			}
 			continue
 		}
 		if err := encoder.Encode(reply(ctx, service, call)); err != nil {
