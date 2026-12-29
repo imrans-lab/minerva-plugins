@@ -1,9 +1,10 @@
-"""Run the arranged-song collaboration case in an isolated packaged Minerva.
+"""Run the arranged-song collaboration, playback and version cases.
 
 Run with a private Linux X11 packaged app at 1440x900 with Music Studio,
 MCP and CEF debugging on port 9222. Supply the matching Minerva checkout
 and a new .minsong path. Requires websocket-client, libX11 and libXtst.
 Pass --undo-at and --redo-at for a different toolbar layout.
+On success, close the app through the window manager while the final playback runs.
 """
 
 import argparse
@@ -14,6 +15,7 @@ import sys
 import time
 from collections.abc import Callable
 from contextlib import closing
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, TypeVar
 from urllib.request import urlopen
@@ -23,8 +25,8 @@ import websocket
 JSONResult = str | int | float | bool | list[Any] | dict[str, Any] | None
 T = TypeVar("T")
 
-def eventually(probe: Callable[[], T | None]) -> T:
-    deadline = time.monotonic() + 30
+def eventually(probe: Callable[[], T | None], timeout: float = 30) -> T:
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = probe()
         if result:
@@ -47,6 +49,18 @@ def evaluate(url: str, expression: str) -> JSONResult:
     return cdp(url, "Runtime.evaluate", {
         "expression": expression, "returnByValue": True, "awaitPromise": True,
     })
+
+
+def click_page(url: str, selector: str) -> None:
+    rectangle = evaluate(url, f"""(() => {{
+      const button = document.querySelector({json.dumps(selector)});
+      const bounds = button.getBoundingClientRect();
+      return {{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }};
+    }})()""")
+    for event, buttons in [("mousePressed", 1), ("mouseReleased", 0)]:
+        cdp(url, "Input.dispatchMouseEvent", {
+            "type": event, **rectangle, "button": "left", "buttons": buttons, "clickCount": 1,
+        })
 
 
 class WindowAttributes(ct.Structure):
@@ -77,31 +91,40 @@ def click_toolbar(x: int, y: int) -> None:
     xtest.XTestFakeButtonEvent.argtypes = [pointer, ct.c_uint, ct.c_int, window]
     display = xlib.XOpenDisplay(None)
     assert display, "The packaged test needs a private X11 display"
-    children, count = ct.POINTER(window)(), ct.c_uint()
-    try:
+
+    def children_of(owner: int) -> list[int]:
+        children, count = ct.POINTER(window)(), ct.c_uint()
         root, parent = window(), window()
-        assert xlib.XQueryTree(display, xlib.XDefaultRootWindow(display),
-                              ct.byref(root), ct.byref(parent), ct.byref(children), ct.byref(count))
-        for index in reversed(range(count.value)):
+        try:
+            assert xlib.XQueryTree(display, owner, ct.byref(root), ct.byref(parent),
+                                  ct.byref(children), ct.byref(count))
+            return [children[index] for index in range(count.value)]
+        finally:
+            if children:
+                xlib.XFree(ct.cast(children, pointer))
+
+    try:
+        windows = children_of(xlib.XDefaultRootWindow(display))
+        while windows:
+            view = windows.pop()
+            attributes = WindowAttributes()
+            if not xlib.XGetWindowAttributes(display, view, ct.byref(attributes)) or attributes.map_state != 2:
+                continue
             title = pointer()
-            if xlib.XFetchName(display, children[index], ct.byref(title)) and title:
+            if xlib.XFetchName(display, view, ct.byref(title)) and title:
                 name = ct.string_at(title)
                 xlib.XFree(title)
-                attributes = WindowAttributes()
-                if b"Minerva" in name and xlib.XGetWindowAttributes(
-                    display, children[index], ct.byref(attributes)
-                ) and attributes.map_state == 2:  # X11 IsViewable
-                    xlib.XRaiseWindow(display, children[index])
-                    xlib.XSetInputFocus(display, children[index], 2, 0)
+                if b"Minerva" in name:
+                    xlib.XRaiseWindow(display, view)
+                    xlib.XSetInputFocus(display, view, 2, 0)
                     assert xtest.XTestFakeMotionEvent(display, -1, x, y, 0)
                     assert xtest.XTestFakeButtonEvent(display, 1, 1, 0)
                     assert xtest.XTestFakeButtonEvent(display, 1, 0, 70)
                     break
+            windows.extend(children_of(view))
         else:
             raise AssertionError("Could not find the native Minerva window")
     finally:
-        if children:
-            xlib.XFree(ct.cast(children, pointer))
         xlib.XCloseDisplay(display)
 
 
@@ -120,6 +143,123 @@ def score_rows(song: dict[str, Any], part: dict[str, Any], drum: bool) -> list[s
         cells[start].append(f"{token}@{velocity}" + ("" if string is None else f"~{string + 1}"))
     return [" ".join(",".join(cell) or "-" for cell in cells[step:step + meter])
             for step in range(0, len(cells), meter)]
+
+
+def wait_for_playback(studio: Callable[..., dict[str, Any]]) -> None:
+    eventually(lambda: studio("context")["playback_state"] == "playing", timeout=150)
+
+
+def check_mixing_scene(studio: Callable[..., dict[str, Any]],
+                       contents: Callable[[], dict[str, Any]], url: str) -> None:
+    guitars = {"Lead guitar", "Rhythm guitar"}
+    original = contents()
+    original_parts = {part["name"]: part for part in original["parts"]}
+    assert not evaluate(url, "navigator.userActivation.hasBeenActive")
+    denied = studio("playback", action="play", allow_failure=True)
+    assert denied["ok"] is False and "clicks once in Music Studio" in denied["message"], denied
+    assert evaluate(url, "document.querySelector('#play').textContent") == "Play"
+
+    click_page(url, "#song-title")
+    revision = studio("context")["revision"]
+    moved = studio("playback", action="go_to_bar", bar=17)
+    assert (moved["playhead"], moved["revision"]) == (17, revision)
+    looped = studio("playback", action="set_loop", from_bar=21, to_bar=22)
+    assert (looped["loop"], looped["revision"]) == ([21, 22], revision)
+    muted = studio("playback", action="mute", parts=sorted(guitars), enabled=True)
+    assert {part["name"] for part in muted["muted"]} == guitars
+    muted_song = deepcopy(original)
+    for part in muted_song["parts"]:
+        if part["name"] in guitars:
+            part["mute"] = True
+    assert contents() == muted_song
+
+    started = studio("playback", action="play")
+    assert (started["state"], started["revision"]) in (("starting", muted["revision"]), ("playing", muted["revision"]))
+    wait_for_playback(studio)
+    playhead = "Math.floor(at / BS()) + 1"
+    eventually(lambda: evaluate(url, playhead) == 22)
+    eventually(lambda: evaluate(url, playhead) == 21)
+
+    violin = original_parts["Violins"]
+    violin_id = json.dumps(violin["id"])
+    gain = f"rig.p[{violin_id}].v.gain.value"
+    previous_gain = evaluate(url, gain)
+    volume = min(100, violin["k"]["vol"] + 15)
+    raised = studio("edit", revision=muted["revision"], changes=[{
+        "action": "set_sound", "part": "Violins", "control": "vol", "value": volume,
+    }])
+    eventually(lambda: evaluate(url, f"playing && {gain} > {previous_gain} + 0.01"))
+    stopped = studio("playback", action="stop")
+    assert (stopped["state"], stopped["revision"]) == ("stopped", raised["revision"])
+    raised_song = deepcopy(muted_song)
+    next(part for part in raised_song["parts"] if part["name"] == "Violins")["k"]["vol"] = volume
+    assert contents() == raised_song
+
+    request = studio("check")
+    expected = {(name, "muted") for name in guitars}
+    assert {(part["part"], part["reason"]) for part in request["excluded_parts"]} == expected
+
+    def completed_check() -> dict[str, Any] | None:
+        status = studio("check", job=request["job"])
+        assert status["status"] != "failed", status
+        return status if status["status"] == "done" else None
+
+    finished = eventually(completed_check, timeout=150)
+    assert {(part["part"], part["reason"]) for part in finished["excluded_parts"]} == expected
+    click_page(url, "#undo")
+    eventually(lambda: contents() == muted_song)
+    click_page(url, "#undo")
+    eventually(lambda: contents() == original)
+    studio("playback", action="play")
+    wait_for_playback(studio)
+    guitar_ids = json.dumps([original_parts[name]["id"] for name in sorted(guitars)])
+    eventually(lambda: evaluate(url, f"playing && {guitar_ids}.every(id => rig.p[id].v.gain.value > 0)"))
+    studio("playback", action="stop")
+    print("PASS Music Studio playback, mix controls, and Undo")
+
+
+def check_kept_versions(studio: Callable[..., dict[str, Any]],
+                        contents: Callable[[], dict[str, Any]], url: str) -> None:
+    violin_id = next(part["id"] for part in contents()["parts"] if part["name"] == "Violins")
+
+    def edit(*changes: dict[str, Any], allow_failure: bool = False) -> dict[str, Any]:
+        return studio("edit", revision=studio("context")["revision"], changes=list(changes),
+                      allow_failure=allow_failure)
+
+    click_page(url, "#keep")
+    eventually(lambda: len(contents()["versions"]) == 1)
+    assert contents()["versions"][0]["label"].startswith("Yours, ")
+    for number in range(1, 5):
+        changes = [{"action": "rename_instrument", "part": violin_id, "name": f"Violins {number}"}]
+        if number == 4:
+            changes.append({"action": "add_bars", "bars": 1})
+        edit(*changes)
+        edit({"action": "keep_version"})
+
+    edit({"action": "rename_instrument", "part": violin_id, "name": "Violins final"})
+    full = contents()
+    versions = full["versions"]
+    assert len(versions) == len({json.dumps([v["bars"], v["parts"]], sort_keys=True) for v in versions}) == 5
+    oldest = versions[0]["label"]
+    declined = edit({"action": "keep_version"}, allow_failure=True)
+    assert declined["ok"] is False and oldest in declined["message"], declined
+    assert contents() == full
+
+    replaced = edit({"action": "keep_version", "replace_oldest": True})
+    assert replaced["changes"][0]["dropped_version"] == oldest
+    kept = contents()
+    assert kept["versions"][:-1] == versions[1:]
+    assert kept["versions"][-1]["parts"] == full["parts"] and kept["versions"][-1]["bars"] == full["bars"]
+    eventually(lambda: oldest in evaluate(url, "document.querySelector('#st').textContent"))
+
+    version = studio("context")["versions"][0]
+    edit({"action": "restore_version", "version": version["number"]})
+    expected = kept["versions"][0]
+    restored = contents()
+    assert (restored["parts"], restored["bars"]) == (expected["parts"], expected["bars"])
+    click_page(url, "#undo")
+    eventually(lambda: contents() == kept)
+    print("PASS Music Studio kept versions, replacement, restore, and Undo")
 
 
 def main() -> None:
@@ -143,10 +283,11 @@ def main() -> None:
     spec.loader.exec_module(host)
     client = host.MCPClient(host.MCP_PORT, time.monotonic() + 30)
 
-    def call(name: str, **values: object) -> dict[str, Any]:
+    def call(name: str, *, allow_failure: bool = False, **values: object) -> dict[str, Any]:
         client.deadline = time.monotonic() + 30
         reply = client.call(name, values, allow_error=True)
-        assert not reply.get("error") and reply.get("ok") is not False and reply.get("success") is not False, name
+        if not allow_failure:
+            assert not reply.get("error") and reply.get("ok") is not False and reply.get("success") is not False, (name, reply)
         return reply
 
     def open_score() -> tuple[dict[str, Any], str]:
@@ -242,6 +383,11 @@ def main() -> None:
     panel, url = open_score()
     assert contents() == after
     print("PASS packaged 76-bar collaboration, exact notes, loop, Undo, Redo, and save/reopen")
+    check_mixing_scene(studio, contents, url)
+    check_kept_versions(studio, contents, url)
+    call("minerva_doc_save", view_id=panel["view_id"])
+    studio("playback", action="play")
+    wait_for_playback(studio)
 
 
 if __name__ == "__main__":
