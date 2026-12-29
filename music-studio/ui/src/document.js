@@ -231,7 +231,13 @@ function show() {
 }
 
 function acceptSnapshot(snapshot) {
-  if (latestSnapshot === null || snapshot.version >= latestSnapshot.version) {
+  const changedDocument = latestSnapshot !== null && snapshot.document_id !== latestSnapshot.document_id;
+  if (changedDocument) {
+    stop();
+    playbackError = null;
+    displayedVersion = -1;
+  }
+  if (changedDocument || latestSnapshot === null || snapshot.version >= latestSnapshot.version) {
     latestSnapshot = snapshot;
     $("song-title").textContent =
       snapshot.path?.split(/[\\/]/).at(-1) || "Untitled song";
@@ -262,7 +268,7 @@ function refreshWhenIdle() {
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
   const keepPlaying = playing && onlyPartMixChanged(song, replacement);
-  if (!keepPlaying) stop();
+  if (playing && !keepPlaying) stop();
   song = replacement;
   displayedDraft = cp(song);
   if (keepPlaying) {
@@ -392,7 +398,7 @@ function renderSnapshot() {
 $("retry").onclick = writePending;
 $("meter").onchange = () => {
   if (!song || $("meter").disabled) return;
-  stop();
+  if (playing) stop();
   song.spb = Number($("meter").value);
   at = 0;
   lp = null;
@@ -427,7 +433,7 @@ function changeBarCount(delta) {
       return;
     }
   }
-  stop();
+  if (playing) stop();
   song = resizeSong(song, count);
   if (delta < 0) {
     sel = bars = multi = null;

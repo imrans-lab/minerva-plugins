@@ -1750,6 +1750,7 @@ let ctx = null,
   rig = null,
   playing = false,
   playbackStart = null,
+  playbackError = null,
   nx = 0,
   pos = 0,
   late = 0,
@@ -1795,19 +1796,15 @@ async function sound() {
 function play() {
   if (!song) return;
   if (playing || playbackStart) stop();
-  else void startPlayback().finished;
+  else startPlayback();
 }
 function startPlayback(deadline = Infinity) {
-  if (playbackStart) {
-    playbackStart.deadline = Math.min(playbackStart.deadline, deadline);
-    return playbackStart;
-  }
-  let cancel;
-  const canceled = new Promise((resolve) => { cancel = () => resolve(false); });
-  const attempt = { cancel, deadline };
+  if (playbackStart) return playbackStart;
+  const attempt = { deadline };
   playbackStart = attempt;
+  playbackError = null;
   $("play").textContent = "Preparing…";
-  attempt.finished = Promise.race([preparePlayback(attempt, song), canceled]).finally(() => {
+  void preparePlayback(attempt).finally(() => {
     if (playbackStart === attempt) {
       playbackStart = null;
       $("play").textContent = playing ? "Pause" : "Play";
@@ -1819,40 +1816,70 @@ function cancelPlaybackStart(attempt = playbackStart) {
   if (!attempt || playbackStart !== attempt) return;
   playbackStart = null;
   $("play").textContent = "Play";
-  attempt.cancel();
 }
 function audioClockAdvanced(since) {
   return ctx?.state === "running" && ctx.currentTime > since;
 }
+const nextAudioClockSample = () => new Promise((resolve) => setTimeout(resolve, 16));
 async function waitForAudioClock(since, canWait) {
   while (canWait()) {
     if (audioClockAdvanced(since)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 16));
+    await nextAudioClockSample();
   }
   return false;
 }
-async function preparePlayback(attempt, currentSong) {
+function playbackState() {
+  if (playing && ctx?.state === "running") return "playing";
+  return playbackStart ? "starting" : "stopped";
+}
+function playbackRecordings() {
+  const required = new Map();
+  for (const part of activeParts({ parts: parts() })) {
+    const key = recordingKey(part);
+    if (key && part.notes.length) required.set(key, part);
+  }
+  return required;
+}
+function playbackProgress() {
+  if (playbackState() !== "starting") return null;
+  const required = playbackRecordings();
+  let ready = 0;
+  for (const key of required.keys()) if (recordedBanks.has(key)) ready++;
+  return { ready, total: required.size };
+}
+async function preparePlayback(attempt) {
   const initialTime = ctx?.currentTime ?? 0;
-  const canStart = () => playbackStart === attempt && currentSong === song && performance.now() < attempt.deadline;
+  const canStart = () => playbackStart === attempt && song && performance.now() < attempt.deadline;
   try {
     await sound();
-    if (!canStart()) return false;
-    await prepareBandSounds(ctx);
-    if (attempt.deadline !== Infinity && !(await waitForAudioClock(initialTime, canStart))) return false;
-    if (!canStart()) return false;
+    if (!(await waitForAudioClock(initialTime, canStart))) return;
+    while (canStart()) {
+      const missing = [...playbackRecordings()].find(([key]) => !recordedBanks.has(key));
+      if (!missing) break;
+      const [key, part] = missing;
+      // A canceled start leaves the shared bank load available to the next start.
+      await loadRecordedBank(ctx, part);
+      if (canStart() && recordingErrors.has(key) && playbackRecordings().has(key)) {
+        throw new Error(`Could not prepare the recording for ${part.name}.`);
+      }
+    }
+    if (!canStart()) return;
     tune(rig);
-    if (!canStart()) return false;
+    if (!canStart()) return;
     beginPlayback();
-    return true;
   } catch (error) {
     if (playbackStart === attempt) {
       attempt.error = error.message;
       stop();
-      stat(`Cannot play: ${error.message}`);
+      playbackError = `Cannot play: ${error.message}`;
+      stat(playbackError);
     }
-    return false;
   }
 }
+window.addEventListener("pagehide", () => cancelPlaybackStart());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelPlaybackStart();
+});
 function beginPlayback() {
   refreshSoundControls();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
@@ -3313,7 +3340,7 @@ $("pick").addEventListener("click", (e) => {
     stat(issue.message);
     return;
   }
-  stop();
+  if (playing) stop();
   sel = bars = multi = null;
   show();
   changed();
@@ -3526,7 +3553,7 @@ $("keep").onclick = keepVersion;
 const look = (i) => {
   const previousCount = visibleBars();
   peek = i;
-  if (visibleBars() !== previousCount) stop();
+  if (playing && visibleBars() !== previousCount) stop();
   sel = bars = multi = null;
   at = Math.min(at, END() - 1);
   cur.s = Math.min(cur.s, END() - 1);
@@ -3540,7 +3567,7 @@ $("ver").onchange = () => {
 $("ab").onclick = () => look(peek != null ? null : +$("ver").value);
 function restoreVersion(v) {
   const restoredCount = v.bars ?? song.bars;
-  if (restoredCount !== visibleBars()) stop();
+  if (playing && restoredCount !== visibleBars()) stop();
   if (restoredCount !== song.bars) {
     song.versions = versionsWithLengths(song.versions, song.bars);
     song.bars = restoredCount;
@@ -3817,7 +3844,13 @@ function show() {
 }
 
 function acceptSnapshot(snapshot) {
-  if (latestSnapshot === null || snapshot.version >= latestSnapshot.version) {
+  const changedDocument = latestSnapshot !== null && snapshot.document_id !== latestSnapshot.document_id;
+  if (changedDocument) {
+    stop();
+    playbackError = null;
+    displayedVersion = -1;
+  }
+  if (changedDocument || latestSnapshot === null || snapshot.version >= latestSnapshot.version) {
     latestSnapshot = snapshot;
     $("song-title").textContent =
       snapshot.path?.split(/[\\/]/).at(-1) || "Untitled song";
@@ -3848,7 +3881,7 @@ function refreshWhenIdle() {
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
   const keepPlaying = playing && onlyPartMixChanged(song, replacement);
-  if (!keepPlaying) stop();
+  if (playing && !keepPlaying) stop();
   song = replacement;
   displayedDraft = cp(song);
   if (keepPlaying) {
@@ -3978,7 +4011,7 @@ function renderSnapshot() {
 $("retry").onclick = writePending;
 $("meter").onchange = () => {
   if (!song || $("meter").disabled) return;
-  stop();
+  if (playing) stop();
   song.spb = Number($("meter").value);
   at = 0;
   lp = null;
@@ -4013,7 +4046,7 @@ function changeBarCount(delta) {
       return;
     }
   }
-  stop();
+  if (playing) stop();
   song = resizeSong(song, count);
   if (delta < 0) {
     sel = bars = multi = null;
@@ -4196,6 +4229,7 @@ function contextFor(current, revision) {
   return {
     document: $("song-title").textContent, title: current.title, credit: current.credit, revision, tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4",
     bars: current.bars, playhead: barOf(clamp(at, 0, current.bars * current.spb - 1), current), playing, selection, loop,
+    playback_state: playbackState(), loading_recordings: playbackProgress(), playback_error: playbackError,
     here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
     parts: current.parts.map((part) => describePart(part, current)),
   };
@@ -4382,6 +4416,10 @@ async function editSong({ revision, changes }) {
     if (error.code !== "version_conflict") throw error;
     return conflictReply(await window.minerva.document.snapshot(), changes, here);
   }
+  if (changes.some((change) => change.action === "create_song")) {
+    stop();
+    playbackError = null;
+  }
   agentBars = { revision: saved.version, applied };
   if (current.spb !== next.spb) {
     lp = null;
@@ -4402,7 +4440,9 @@ function playbackStatus() {
   const visibleParts = song ? parts() : [];
   const namedParts = (flag) => visibleParts.filter((part) => part[flag]).map(({ id, name }) => ({ id, name }));
   return {
-    state: playbackStart ? "starting" : playing && ctx?.state === "running" ? "playing" : "stopped",
+    state: playbackState(),
+    loading_recordings: playbackProgress(),
+    playback_error: playbackError,
     playhead: song ? Math.floor(at / BS()) + 1 : null,
     loop: lpOn && lp ? lp.map((bar) => bar + 1) : null,
     revision: writing || pendingEdits.length ? null : latestSnapshot?.version ?? null,
@@ -4426,30 +4466,35 @@ async function syncPlaybackDocument() {
   return latestSnapshot;
 }
 
-async function playFromTool(from, deadline) {
+async function playReply(from, deadline) {
   if (!navigator.userActivation?.hasBeenActive) toolError(clickToPlay);
-  if (from != null) seek((integer(from, "Start bar", 1, visibleBars()) - 1) * BS());
-  const initialTime = ctx?.currentTime ?? 0;
-  if (playing) {
-    if (await waitForAudioClock(initialTime, () => playing && performance.now() < deadline)) return;
-    toolError(playing ? clickToPlay : "Playback stopped before it could be confirmed.");
-  }
   if (performance.now() >= deadline) toolError("Playback could not start in time. Call play again.");
-  const attempt = startPlayback(deadline);
-  let timer;
+  if (from != null && !playbackStart) seek((integer(from, "Start bar", 1, visibleBars()) - 1) * BS());
+  const initialTime = ctx?.currentTime ?? 0;
+  const attempt = playing ? null : startPlayback(deadline);
   try {
-    const timeout = new Promise((resolve) => {
-      timer = setTimeout(() => resolve(null), Math.ceil(Math.max(0, deadline - performance.now())));
-    });
-    const started = await Promise.race([attempt.finished, timeout]);
-    if (started && playing) return;
-    if (attempt.error) toolError(`Cannot play: ${attempt.error}`);
-    if (started !== null && performance.now() < deadline) toolError("Playback was canceled.");
-    if (!audioClockAdvanced(initialTime)) toolError(clickToPlay);
-    toolError("Not playing: sounds are still loading, call play again.");
+    while (performance.now() < deadline && (playing || (attempt && playbackStart === attempt))) {
+      if (audioClockAdvanced(initialTime)) {
+        requireWrittenSong();
+        const reply = { ok: true, ...playbackStatus() };
+        if (reply.state === "playing") return reply;
+        const progress = reply.loading_recordings;
+        if (progress && progress.ready < progress.total && performance.now() < deadline) {
+          // A timely starting reply lets this attempt continue past the tool deadline.
+          reply.message = `Starting: loading sounds, ${progress.ready} of ${progress.total} ready. It will play when they are ready.`;
+          attempt.deadline = Infinity;
+          return reply;
+        }
+      }
+      await nextAudioClockSample();
+    }
+    if (attempt?.error) toolError(`Cannot play: ${attempt.error}`);
+    if (!playing && !playbackStart && performance.now() < deadline) toolError("Playback was canceled.");
+    if (audioClockAdvanced(initialTime)) toolError("Playback could not start in time. Call play again.");
+    if (attempt) cancelPlaybackStart(attempt);
+    toolError(clickToPlay);
   } finally {
-    clearTimeout(timer);
-    cancelPlaybackStart(attempt);
+    if (attempt && attempt.deadline !== Infinity) cancelPlaybackStart(attempt);
   }
 }
 
@@ -4478,8 +4523,8 @@ async function playbackTool({ action, bar, from_bar, to_bar, parts: names, enabl
   const deadline = performance.now() + playbackStartLimit;
   try {
     const snapshot = await syncPlaybackDocument();
+    if (action === "play") return await playReply(from_bar, deadline);
     if (action === "go_to_bar") seek((integer(bar, "Bar", 1, visibleBars()) - 1) * BS());
-    else if (action === "play") await playFromTool(from_bar, deadline);
     else if (action === "stop") stop();
     else if (action === "set_loop") {
       const [first, last] = barRange({ bars: visibleBars() }, from_bar, to_bar);
@@ -4488,9 +4533,7 @@ async function playbackTool({ action, bar, from_bar, to_bar, parts: names, enabl
     else if (action === "mute" || action === "solo") await changePlaybackFlags(snapshot, names, action, enabled);
     else toolError("Unknown playback action: " + action);
     await syncPlaybackDocument();
-    const state = playbackStatus();
-    if (action === "play" && state.state !== "playing") toolError("Playback stopped before it could be confirmed.");
-    return { ok: true, ...state };
+    return { ok: true, ...playbackStatus() };
   } catch (error) {
     return { ok: false, error: "music_studio", message: error.message, ...playbackStatus() };
   }

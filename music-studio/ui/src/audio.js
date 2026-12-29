@@ -350,6 +350,7 @@ let ctx = null,
   rig = null,
   playing = false,
   playbackStart = null,
+  playbackError = null,
   nx = 0,
   pos = 0,
   late = 0,
@@ -395,19 +396,15 @@ async function sound() {
 function play() {
   if (!song) return;
   if (playing || playbackStart) stop();
-  else void startPlayback().finished;
+  else startPlayback();
 }
 function startPlayback(deadline = Infinity) {
-  if (playbackStart) {
-    playbackStart.deadline = Math.min(playbackStart.deadline, deadline);
-    return playbackStart;
-  }
-  let cancel;
-  const canceled = new Promise((resolve) => { cancel = () => resolve(false); });
-  const attempt = { cancel, deadline };
+  if (playbackStart) return playbackStart;
+  const attempt = { deadline };
   playbackStart = attempt;
+  playbackError = null;
   $("play").textContent = "Preparing…";
-  attempt.finished = Promise.race([preparePlayback(attempt, song), canceled]).finally(() => {
+  void preparePlayback(attempt).finally(() => {
     if (playbackStart === attempt) {
       playbackStart = null;
       $("play").textContent = playing ? "Pause" : "Play";
@@ -419,40 +416,70 @@ function cancelPlaybackStart(attempt = playbackStart) {
   if (!attempt || playbackStart !== attempt) return;
   playbackStart = null;
   $("play").textContent = "Play";
-  attempt.cancel();
 }
 function audioClockAdvanced(since) {
   return ctx?.state === "running" && ctx.currentTime > since;
 }
+const nextAudioClockSample = () => new Promise((resolve) => setTimeout(resolve, 16));
 async function waitForAudioClock(since, canWait) {
   while (canWait()) {
     if (audioClockAdvanced(since)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 16));
+    await nextAudioClockSample();
   }
   return false;
 }
-async function preparePlayback(attempt, currentSong) {
+function playbackState() {
+  if (playing && ctx?.state === "running") return "playing";
+  return playbackStart ? "starting" : "stopped";
+}
+function playbackRecordings() {
+  const required = new Map();
+  for (const part of activeParts({ parts: parts() })) {
+    const key = recordingKey(part);
+    if (key && part.notes.length) required.set(key, part);
+  }
+  return required;
+}
+function playbackProgress() {
+  if (playbackState() !== "starting") return null;
+  const required = playbackRecordings();
+  let ready = 0;
+  for (const key of required.keys()) if (recordedBanks.has(key)) ready++;
+  return { ready, total: required.size };
+}
+async function preparePlayback(attempt) {
   const initialTime = ctx?.currentTime ?? 0;
-  const canStart = () => playbackStart === attempt && currentSong === song && performance.now() < attempt.deadline;
+  const canStart = () => playbackStart === attempt && song && performance.now() < attempt.deadline;
   try {
     await sound();
-    if (!canStart()) return false;
-    await prepareBandSounds(ctx);
-    if (attempt.deadline !== Infinity && !(await waitForAudioClock(initialTime, canStart))) return false;
-    if (!canStart()) return false;
+    if (!(await waitForAudioClock(initialTime, canStart))) return;
+    while (canStart()) {
+      const missing = [...playbackRecordings()].find(([key]) => !recordedBanks.has(key));
+      if (!missing) break;
+      const [key, part] = missing;
+      // A canceled start leaves the shared bank load available to the next start.
+      await loadRecordedBank(ctx, part);
+      if (canStart() && recordingErrors.has(key) && playbackRecordings().has(key)) {
+        throw new Error(`Could not prepare the recording for ${part.name}.`);
+      }
+    }
+    if (!canStart()) return;
     tune(rig);
-    if (!canStart()) return false;
+    if (!canStart()) return;
     beginPlayback();
-    return true;
   } catch (error) {
     if (playbackStart === attempt) {
       attempt.error = error.message;
       stop();
-      stat(`Cannot play: ${error.message}`);
+      playbackError = `Cannot play: ${error.message}`;
+      stat(playbackError);
     }
-    return false;
   }
 }
+window.addEventListener("pagehide", () => cancelPlaybackStart());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelPlaybackStart();
+});
 function beginPlayback() {
   refreshSoundControls();
   rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
