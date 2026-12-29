@@ -238,12 +238,12 @@ function acceptSnapshot(snapshot) {
   }
 }
 
-function onlyPartFlagsChanged(before, after) {
+function onlyPartMixChanged(before, after) {
   const { parts: beforeParts, ...beforeSong } = before;
   const { parts: afterParts, ...afterSong } = after;
   return beforeParts.length === afterParts.length && same(beforeSong, afterSong) &&
-    beforeParts.every(({ mute, solo, ...part }, index) => {
-      const { mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
+    beforeParts.every(({ k, mute, solo, ...part }, index) => {
+      const { k: nextSound, mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
       return same(part, nextPart);
     });
 }
@@ -261,7 +261,7 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  const keepPlaying = playing && onlyPartFlagsChanged(song, replacement);
+  const keepPlaying = playing && onlyPartMixChanged(song, replacement);
   if (!keepPlaying) stop();
   song = replacement;
   displayedDraft = cp(song);

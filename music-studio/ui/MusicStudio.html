@@ -3824,12 +3824,12 @@ function acceptSnapshot(snapshot) {
   }
 }
 
-function onlyPartFlagsChanged(before, after) {
+function onlyPartMixChanged(before, after) {
   const { parts: beforeParts, ...beforeSong } = before;
   const { parts: afterParts, ...afterSong } = after;
   return beforeParts.length === afterParts.length && same(beforeSong, afterSong) &&
-    beforeParts.every(({ mute, solo, ...part }, index) => {
-      const { mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
+    beforeParts.every(({ k, mute, solo, ...part }, index) => {
+      const { k: nextSound, mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
       return same(part, nextPart);
     });
 }
@@ -3847,7 +3847,7 @@ function refreshWhenIdle() {
   const replacement = parseSong(latestSnapshot.text);
   displayedVersion = latestSnapshot.version;
   if (same(song, replacement)) return;
-  const keepPlaying = playing && onlyPartFlagsChanged(song, replacement);
+  const keepPlaying = playing && onlyPartMixChanged(song, replacement);
   if (!keepPlaying) stop();
   song = replacement;
   displayedDraft = cp(song);
@@ -4374,6 +4374,7 @@ async function editSong({ revision, changes }) {
   if (same(current, next)) return { ok: true, revision, changes: [] };
   const text = J(next, null, 2) + "\n";
   parseSong(text);
+  const stopsPlayback = playing && !onlyPartMixChanged(current, next);
   let saved;
   try {
     saved = await window.minerva.document.replace(text, snapshot.version);
@@ -4390,7 +4391,8 @@ async function editSong({ revision, changes }) {
   renderSnapshot();
   draw();
   const clipping = compareEditLevels(current, next, applied);
-  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping };
+  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping,
+    playback_stopped: stopsPlayback && !playing };
 }
 
 const playbackStartLimit = 4000;

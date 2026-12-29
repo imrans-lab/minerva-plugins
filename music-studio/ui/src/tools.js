@@ -322,6 +322,7 @@ async function editSong({ revision, changes }) {
   if (same(current, next)) return { ok: true, revision, changes: [] };
   const text = J(next, null, 2) + "\n";
   parseSong(text);
+  const stopsPlayback = playing && !onlyPartMixChanged(current, next);
   let saved;
   try {
     saved = await window.minerva.document.replace(text, snapshot.version);
@@ -338,7 +339,8 @@ async function editSong({ revision, changes }) {
   renderSnapshot();
   draw();
   const clipping = compareEditLevels(current, next, applied);
-  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping };
+  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping,
+    playback_stopped: stopsPlayback && !playing };
 }
 
 const playbackStartLimit = 4000;
