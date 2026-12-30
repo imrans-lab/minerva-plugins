@@ -264,9 +264,15 @@ fn generate(
     if started.elapsed() >= SUBMISSION_WINDOW {
         return Err(account_timeout());
     }
-    // The panel shows the last line while it waits; losing one does no harm.
+    // The panel shows the last line while it waits. When not even that can be written,
+    // the picture could not be kept either.
     let stage = folder.join("stage.txt");
-    let _ = fs::write(&stage, "sent");
+    fs::write(&stage, "sent").map_err(|_| {
+        ToolFailure::new(
+            "output_unavailable",
+            "Graphics cannot write to its request folder, so no picture was requested.",
+        )
+    })?;
     let mut tell = |Progress::Notification(message): Progress| {
         let _ = fs::write(&stage, message.lines().next().unwrap_or_default());
     };

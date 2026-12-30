@@ -94,9 +94,9 @@ func _wait_for(what: Dictionary) -> void:
 	var result := folder.path_join("result.png")
 	if not answer.get("success", false):
 		var why := str(answer.get("error_message", "the program of the plugin did not answer"))
-		if FileAccess.file_exists(result) or answer.get("error_code", "") == "output_unavailable":
+		if FileAccess.file_exists(result) or FileAccess.file_exists(folder.path_join("result.partial")):
 			why += " What came is in %s" % folder
-		elif answer.get("error_code", "") in REFUSALS:
+		elif answer.get("error_code", "") in REFUSALS or answer.get("error_code", "") == "output_unavailable":
 			clear(folder)
 		else:
 			why += " It may have been made and charged for."

@@ -21,6 +21,8 @@ var changing: Dictionary = {}
 ## The plan of the `ExtendFrame`, with the ids of its `sources` and where the first of
 ## them was (`from`); empty for any other picture.
 var extending: Dictionary = {}
+## Where the answer is kept until it is on the board.
+var folder: String = ""
 ## What came back.
 var picture: BoardPicture = null
 

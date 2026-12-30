@@ -1373,7 +1373,7 @@ func _on_picture_made(image: Image, folder: String) -> void:
 	if why_not != "":
 		_on_picture_failed("%s; it is in %s" % [why_not, folder])
 		return
-	PictureMaker.clear(folder)
+	order.folder = folder
 	_arrived.append(order)
 	%PicturePanel.is_busy = false
 
@@ -1396,6 +1396,8 @@ func _put_arrived(order: PictureOrder) -> void:
 	else:
 		_board.add_on_new_layer(order.picture, "Made picture")
 		%Message.text = "The picture is on a layer of its own."
+	# Not before: it was paid for, and one may close the tab while it waits for its place.
+	PictureMaker.clear(order.folder)
 
 
 func _on_picture_failed(why: String) -> void:
@@ -1952,14 +1954,15 @@ func _on_panel_restore_project_state(state: Dictionary) -> bool:
 func _on_panel_export_image() -> Image:
 	if _typing.visible:
 		_typing.finish()
-	var part := _board.area()
-	if not part.has_area():
-		return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	var items: Array[BoardItem] = []
 	for layer: PenLayer in _board.get_children():
 		for item: BoardItem in layer.get_children() if layer.visible else []:
 			if item.is_ink():
 				items.append(item)
+	# Not the area of the board: a wide frame would make the picture in it smaller.
+	var part := _area_of(items)
+	if not part.has_area():
+		return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	var size_wanted := Vector2i((part.size / _pixel_for(items, part)).round()).max(Vector2i.ONE)
 	return _pictures.shoot_now(part, size_wanted)
 
@@ -1987,7 +1990,7 @@ func _on_panel_create_note_request(ctx: Dictionary) -> Variant:
 	if ctx.get("kind") == "image":
 		return null
 	var picture := _on_panel_export_image()
-	if not _board.area().has_area():
+	if picture.get_size() == Vector2i.ONE:
 		picture.resize(512, 512)
 	# White ink on nothing would be lost on whoever shows it on white, as chat models may.
 	var paper := Image.create_empty(picture.get_width(), picture.get_height(), false, Image.FORMAT_RGBA8)
