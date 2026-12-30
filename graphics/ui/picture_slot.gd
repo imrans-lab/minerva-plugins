@@ -14,7 +14,7 @@ const PictureSlot = preload("picture_slot.gd")
 ## The last three are parts of a shot frame, see `ShotContent`.
 enum Kind { FILE, THINGS, PEOPLE, SCENE, LOOKS, BONES }
 
-const NAMES: Array[String] = ["File", "From the board", "Pose", "Scene of the shot", "Characters", "Poses of the shot"]
+const NAMES: Array[String] = ["File", "From the board", "Pose", "Scene in the frame", "Characters", "Poses in the frame"]
 
 var kind: Kind = Kind.THINGS
 ## Of a FILE.

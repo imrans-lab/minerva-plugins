@@ -58,7 +58,7 @@ func frame() -> Rect2:
 
 
 func kind() -> String:
-	return "shot frame"
+	return "frame"
 
 
 func is_ink() -> bool:
@@ -95,6 +95,6 @@ func _draw() -> void:
 	draw_rect(box.grow(_pixel), TINT, false, 2.0 * _pixel)
 	draw_set_transform(box.position, 0.0, Vector2.ONE * _pixel)
 	var place := Vector2(2.0, -8.0)
-	var text: String = "Shot, " + (["square", "wide", "tall"][shape()] as String)
+	var text := "Frame"
 	draw_string_outline(ThemeDB.fallback_font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, 4, Color(0.0, 0.0, 0.0, 0.6))
 	draw_string(ThemeDB.fallback_font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, TINT)

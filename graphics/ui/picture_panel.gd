@@ -129,7 +129,7 @@ func _make_row(i: int) -> Dictionary:
 	shown.add_child(back)
 	row.add_child(shown)
 	var buttons := {"load": _add_button(row, "", "A picture from the disk", load_wanted.emit.bind(i)),
-		"pick": _add_button(row, "Pick", "Then tap a picture, a drawing, a person or a shot frame on the board", pick_wanted.emit.bind(i)),
+		"pick": _add_button(row, "Pick", "Then tap a picture, a drawing, a person or a frame on the board", pick_wanted.emit.bind(i)),
 		"pose": _add_button(row, "Pose", "Pose a person in 3D", pose_wanted.emit.bind(i))}
 	buttons.load.icon = IconTexture.of("load.svg")
 	if i == 0:

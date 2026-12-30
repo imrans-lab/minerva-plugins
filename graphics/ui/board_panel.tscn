@@ -1261,6 +1261,18 @@ text = "Bucket"
 icon = SubResource("i_Bucket")
 alignment = 0
 
+[node name="Frame" type="Button" parent="ToolList/Rows/DrawTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Drag a frame around a part of the board, to save or copy just that"
+text = "Frame"
+icon = SubResource("i_Shot")
+alignment = 0
+
 [node name="MaskToolsTitle" type="Label" parent="ToolList/Rows"]
 visible = false
 layout_mode = 2
@@ -1502,17 +1514,6 @@ focus_mode = 0
 tooltip_text = "Pose a person in 3D"
 text = "Pose"
 icon = SubResource("i_Pose")
-alignment = 0
-
-[node name="Shot" type="Button" parent="ToolList/Rows/PoseTools"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(106, 44)
-layout_mode = 2
-focus_mode = 0
-tooltip_text = "A frame that says what is where in the next picture"
-text = "Shot"
-icon = SubResource("i_Shot")
 alignment = 0
 
 [connection signal="gui_input" from="View/SubViewport/Screen/Board" to="." method="_on_board_gui_input"]

@@ -82,6 +82,7 @@ var _stroke: PenStroke = null
 var _color: Color = COLORS[0]
 ## The layer that is being moved, and where on it the pen holds it.
 var _moving: PenLayer = null
+var _framing: BoardShot = null
 var _move_from: Vector2 = Vector2.ZERO
 var _objects: ObjectTool = null
 ## The tool in use; while the eyedropper is, the one it will give back.
@@ -260,7 +261,6 @@ func _ready() -> void:
 	%PicturePanel.mask_unwanted.connect(func() -> void: %Masks.clear(%PicturePanel.masked_picture()))
 	_board.changed.connect(%PicturePanel.follow)
 	_board.changed.connect(func() -> void: %ClearMask.disabled = %Masks.to_clear() == null)
-	%Shot.pressed.connect(_add_shot)
 	%Extend.pressed.connect(func() -> void:
 		if %ExtendFrame.visible:
 			_extend()
@@ -533,6 +533,9 @@ func _on_board_gui_input(event: InputEvent) -> void:
 			_type_at(mouse.position)
 	elif %Move.button_pressed and (_moving != null or _stroke == null and not _erasing):
 		_move_layer_with(mouse, button)
+	elif _framing != null or _tool == %Frame and not _is_drawing() and not _reader.is_eraser():
+		_reader.read(mouse, Transform2D.IDENTITY, Time.get_ticks_usec())
+		_frame_with(mouse, button)
 	elif _tool == %Bucket and not _is_drawing() and not _reader.is_eraser():
 		_reader.read(mouse, Transform2D.IDENTITY, Time.get_ticks_usec())
 		if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT and _is_idle():
@@ -1302,26 +1305,33 @@ func _wait_beside(items: Array[BoardItem], pixels: Vector2i) -> void:
 		_camera.show_area(%Waiting.box.merge(_area_of(items)) if not items.is_empty() else %Waiting.box)
 
 
-## A shot frame around the chosen picture, or in the middle of the view.
-func _add_shot() -> void:
-	if not _board.active.can_change():
-		_say_unchangeable()
+## A frame from where one presses to where one lets go; a tap makes none.
+func _frame_with(mouse: InputEventMouse, button: InputEventMouseButton) -> void:
+	var here := _board.active.get_global_transform_with_canvas().affine_inverse() * mouse.position
+	var is_left := button != null and button.button_index == MOUSE_BUTTON_LEFT
+	if _framing == null:
+		if not is_left or not button.pressed:
+			return
+		if not _board.active.can_change():
+			_say_unchangeable()
+			return
+		_board.begin_action()
+		_framing = BoardShot.new()
+		_board.active.add_child(_framing)
+		_move_from = here
+	_framing.box = Rect2(_move_from, here - _move_from).abs()
+	if not is_left or button.pressed:
 		return
-	var shot := BoardShot.new()
-	var to_board := _board.get_global_transform_with_canvas().affine_inverse()
-	var view := to_board * Rect2(Vector2(0.0, %Bar.size.y), _view.size - Vector2(0.0, %Bar.size.y))
-	if _objects.only() is BoardPicture:
-		var part := _area_of(_objects.chosen)
-		shot.box = BoardShot.fitted(part, maxi(BoardShot.shape_of(part.size), 1)) # Not square, see `PicturePanel`.
-	else:
-		shot.box = BoardShot.fitted(Rect2(view.get_center() - view.size * 0.3, view.size * 0.6), 1)
-	shot.box.position -= _board.active.position
-	_board.begin_action()
-	_board.active.add_child(shot)
+	var made := _framing
+	_framing = null
+	if minf(made.box.size.x, made.box.size.y) * _camera.zoom.x < PICK_REACH:
+		made.free()
+		_board.end_action()
+		return
 	_board.end_action()
 	%Select.button_pressed = true
-	_objects.choose_one(shot)
-	%Message.text = "Put a scene, people and drawings in the frame, then tap the AI button that appears beside the tools. Drag its edge to move it."
+	_objects.choose_one(made)
+	%Message.text = "Save or copy what is in the frame with the buttons at the top right. Drag its edge to move it."
 
 
 ## Another shape around the same middle, about as large.
@@ -1824,7 +1834,7 @@ func _exit_tree() -> void:
 
 
 func _is_idle() -> bool:
-	return (_stroke == null and not _erasing and _moving == null and not _objects.is_busy()
+	return (_stroke == null and not _erasing and _moving == null and _framing == null and not _objects.is_busy()
 		and not _figures.is_busy() and not _typing.visible and not _smudge.is_busy() and not %Area.is_busy()
 		and not _inside.is_busy() and not %Masks.is_busy() and not %ExtendFrame.is_dragging())
 
