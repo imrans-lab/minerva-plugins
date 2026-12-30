@@ -345,6 +345,15 @@ func reorder(layer: PenLayer, place: int) -> void:
 	layers_changed.emit()
 
 
+## The hidden layers with a picture in this part of the board.
+func hidden_pictures(part: Rect2) -> Array[PenLayer]:
+	var hidden: Array[PenLayer] = []
+	hidden.assign(get_children().filter(func(layer: PenLayer) -> bool:
+		return not layer.visible and layer.get_children().any(func(item: BoardItem) -> bool:
+			return item is BoardPicture and Rect2(item.covers().position + layer.position, item.covers().size).intersects(part))))
+	return hidden
+
+
 ## Joins the layer in use with the one behind it. False when that is not possible.
 func merge_down() -> bool:
 	var place := active.get_index()

@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="color_swatch.gd" id="color_swatch"]
 [ext_resource type="Script" path="board_panel.gd" id="1"]
 [ext_resource type="Script" path="extend_frame.gd" id="extend_frame"]
+[ext_resource type="Script" path="notice.gd" id="notice"]
 [ext_resource type="Script" path="board.gd" id="2"]
 [ext_resource type="Script" path="eraser_ring.gd" id="3"]
 [ext_resource type="Script" path="board_view.gd" id="4"]
@@ -1116,6 +1117,59 @@ icon = SubResource("i_Edit")
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
+
+[node name="Notice" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -100.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("solid")
+script = ExtResource("notice")
+
+[node name="Rows" type="VBoxContainer" parent="Notice"]
+layout_mode = 2
+
+[node name="NoticeSays" type="Label" parent="Notice/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Notice/Rows"]
+layout_mode = 2
+alignment = 2
+
+[node name="NoticeHelp" type="Button" parent="Notice/Rows/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(64, 36)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Do this now"
+text = "Show"
+
+[node name="NoticeCopy" type="Button" parent="Notice/Rows/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 36)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Copy this text"
+text = "Copy"
+
+[node name="NoticeClose" type="Button" parent="Notice/Rows/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 36)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Close this"
+text = "Close"
 
 [node name="ToolList" type="PopupPanel" parent="."]
 unique_name_in_owner = true

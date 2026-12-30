@@ -1057,8 +1057,7 @@ func _write_picture(path: String, picture: Image) -> void:
 	if not path.ends_with(".png"):
 		path += ".png"
 	if picture.save_png(path) != OK:
-		%Message.text = "The picture could not be saved to %s." % path
-		push_error(%Message.text)
+		%Notice.tell("The picture could not be saved to %s." % path)
 		return
 	%Message.text = "The picture is saved to %s." % path
 
@@ -1182,8 +1181,9 @@ func _pose_image(index: int) -> void:
 func _make_picture(is_edit: bool) -> void:
 	var panel: PicturePanel = %PicturePanel
 	if panel.is_busy or _maker.is_busy() or panel.is_shooting or not _is_idle():
-		%Message.text = "One moment, then try again."
+		%Notice.tell("Nothing was sent: one picture is still being made, or something is being moved. Try again after that.")
 		return
+	%Notice.hide()
 	panel.is_busy = true
 	panel.visible = false # As in v2: one sees where the picture comes.
 	var words: String = %PictureWords.text.strip_edges()
@@ -1244,7 +1244,7 @@ func _open_extending() -> void:
 	if not _is_idle():
 		return
 	if _objects.chosen.any(func(item: BoardItem) -> bool: return item.angle != 0.0):
-		%Message.text = "Turn the picture upright first, then it can be extended."
+		%Notice.tell("Turn the picture upright first, then it can be extended.")
 		return
 	%PicturePanel.visible = false
 	%ExtendFrame.open(_board, _objects.chosen, _area_of(_objects.chosen))
@@ -1263,11 +1263,12 @@ func _extend() -> void:
 	var panel: PicturePanel = %PicturePanel
 	var wanted: ExtendFrame = %ExtendFrame
 	if panel.is_busy or _maker.is_busy() or panel.is_shooting or not _is_idle():
-		%Message.text = "One picture is still being made. Extend this one after that."
+		%Notice.tell("Nothing was sent: one picture is still being made. Extend this one after that.")
 		return
 	if not wanted.is_larger():
-		%Message.text = "Drag a side or a corner of the frame outwards first."
+		%Notice.tell("Nothing was sent: drag a side or a corner of the frame outwards first.")
 		return
+	%Notice.hide()
 	panel.is_busy = true
 	var words: String = %ExtendWords.text.strip_edges()
 	var plan := wanted.plan()
@@ -1281,7 +1282,7 @@ func _extend() -> void:
 	# The outermost pixels may be a little see-through where the picture ends between two.
 	if picture.get_region(Rect2i(Vector2i.ZERO, picture.get_size()).grow(-2)).detect_alpha() != Image.ALPHA_NONE:
 		panel.is_busy = false
-		%Message.text = "This has see-through places, so there is no whole scene to extend. Choose the picture behind it, or put something below."
+		%Notice.tell_of_hole(_board, part)
 		return
 	picture.convert(Image.FORMAT_RGB8)
 	_order = PictureOrder.new()
@@ -1402,8 +1403,7 @@ func _put_arrived(order: PictureOrder) -> void:
 
 func _on_picture_failed(why: String) -> void:
 	%PicturePanel.is_busy = false
-	%Message.text = "The picture could not be made: %s." % why.trim_suffix(".")
-	push_error(%Message.text)
+	%Notice.tell("The picture could not be made: %s." % why.trim_suffix("."))
 
 
 func _is_pose(item: BoardItem) -> bool:
@@ -1455,8 +1455,7 @@ func _save_poses() -> void:
 
 func _write_pose(path: String, picture: Image) -> void:
 	if picture.save_png(path) != OK:
-		%Message.text = "The pose could not be saved to %s." % path
-		push_error(%Message.text)
+		%Notice.tell("The pose could not be saved to %s." % path)
 		return
 	%Message.text = "The pose is saved to %s. Use it as picture 2 or 3." % path
 
@@ -1464,8 +1463,7 @@ func _write_pose(path: String, picture: Image) -> void:
 func _write_outline(path: String, outline: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null or not file.store_string(outline + "\n"):
-		%Message.text = "The outline could not be saved to %s." % path
-		push_error(%Message.text)
+		%Notice.tell("The outline could not be saved to %s." % path)
 		return
 	%Message.text = "The outline is saved to %s." % path
 
@@ -1928,8 +1926,7 @@ func _on_panel_save_request() -> Dictionary:
 
 
 func _on_panel_load_request(state: Dictionary) -> void:
-	if not _on_panel_restore_project_state(state):
-		push_error(%Message.text)
+	_on_panel_restore_project_state(state)
 
 
 ## Only a board that could be read whole takes the place of the one that is there.
@@ -1937,7 +1934,7 @@ func _on_panel_restore_project_state(state: Dictionary) -> bool:
 	var file := BoardFile.new()
 	var found := file.unpack(state)
 	if "error" in found:
-		%Message.text = "This board could not be opened: %s." % found.error
+		%Notice.tell("This board could not be opened: %s." % found.error)
 		return false
 	_is_restoring = true
 	%Area.set_area(null)

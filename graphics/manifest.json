@@ -1,7 +1,7 @@
 {
   "id": "graphics",
   "name": "Graphics",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "An endless board for drawings, diagrams, mind maps, comics and pictures: draw with a pen, type anywhere, work in layers, pose people, and create, change or extend pictures with AI through your Minerva account. This version does not open tabs made with Graphics 0.1.0 or older, and its chat tools do not work yet. Needs a Minerva release from 2026-12-25 or later.",
   "price": {
     "amount_minor": 0,
@@ -246,6 +246,7 @@
           "ui/layers_panel.gd",
           "ui/mask_tool.gd",
           "ui/object_copies.gd",
+          "ui/notice.gd",
           "ui/object_tool.gd",
           "ui/pen_reader.gd",
           "ui/pen_sample.gd",
