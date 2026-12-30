@@ -2,7 +2,7 @@
   "id": "graphics",
   "name": "Graphics",
   "version": "0.2.0",
-  "description": "An endless board for drawings, diagrams, mind maps, comics and pictures: draw with a pen, type anywhere, work in layers, pose people, and create or change pictures with AI. Needs a Minerva release from 2026-12-25 or later.",
+  "description": "An endless board for drawings, diagrams, mind maps, comics and pictures: draw with a pen, type anywhere, work in layers, pose people, and create, change or extend pictures with AI through your Minerva account. This version does not open tabs made with Graphics 0.1.0 or older, and its chat tools do not work yet. Needs a Minerva release from 2026-12-25 or later.",
   "price": {
     "amount_minor": 0,
     "currency": "USD"
