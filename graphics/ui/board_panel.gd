@@ -38,6 +38,7 @@ const PenReader = preload("pen_reader.gd")
 const PenSample = preload("pen_sample.gd")
 const PenStroke = preload("stroke.gd")
 const PictureMaker = preload("picture_maker.gd")
+const PictureOrder = preload("picture_order.gd")
 const PicturePanel = preload("picture_panel.gd")
 const PicturePrompt = preload("picture_prompt.gd")
 const PictureSlot = preload("picture_slot.gd")
@@ -103,18 +104,11 @@ var _maker: PictureMaker = PictureMaker.new()
 ## The image of the AI panel that the next tap on the board fills, or the pose editor; or -1.
 var _picking: int = -1
 var _posing_image: int = -1
-var _making_about: String = ""
-var _making_role: int = -1
-## While a part of a picture is being changed, its mask; the change comes only there, and
-## only within `_making_within`, the picture. `_changing` has its id and where it was (`from`).
-var _making_mask: Image = null
-var _making_within: Image = null
-var _changing: Dictionary = {}
+## The picture that is being made.
+var _order: PictureOrder = PictureOrder.new()
 ## Pictures that came while something else was being done.
-var _arrived: Array[BoardPicture] = []
-## The plan of the `ExtendFrame` for the picture that is being made, with the ids of its
-## `sources` and where the first of them was (`from`); empty for any other picture.
-var _extending: Dictionary = {}
+var _arrived: Array[PictureOrder] = []
+var _asked: int = 0
 ## The form each drawing tool draws; -1 is an arrow.
 var _forms: Dictionary = {}
 ## Those of them that make speech bubbles.
@@ -244,6 +238,7 @@ func _ready() -> void:
 	_board.changed.connect(func() -> void:
 		if not _is_restoring:
 			content_changed.emit())
+	_maker.ask = _ask_minerva
 	add_child(_maker)
 	_maker.finished.connect(_on_picture_made)
 	_maker.failed.connect(_on_picture_failed)
@@ -350,6 +345,22 @@ func _process(_delta: float) -> void:
 		%Waiting.show_at(_board.get_global_transform_with_canvas(), "%s, %d s" % [_maker.stage(), _maker.seconds()])
 	if not _arrived.is_empty() and _is_idle():
 		_put_arrived(_arrived.pop_front())
+
+
+func _on_panel_loaded(_ctx: Dictionary) -> void:
+	var kept := PictureMaker.keep_unclaimed()
+	if kept != "":
+		%Message.text = "A picture was finished after its tab was closed. It is in %s." % kept
+
+
+## Sends this to Minerva or to the program of this plugin, and waits for the answer.
+func _ask_minerva(channel: String, what: Dictionary, timeout_ms: int) -> Dictionary:
+	var road := get_node_or_null("_MinervaIPC")
+	if road == null:
+		return {"success": false, "error_code": "plugin_not_running", "error_message": "this tab has no connection to Minerva"}
+	_asked += 1
+	request.emit(channel, what, str(_asked))
+	return await road.await_reply(str(_asked), timeout_ms)
 
 
 ## Is one working in this panel? Keys are not for the board while one writes in a chat,
@@ -1072,8 +1083,6 @@ func _on_ai_pressed() -> void:
 func _open_picture_panel() -> void:
 	%ExtendFrame.close()
 	_picking = -1
-	if not _maker.is_busy():
-		%PicturePanel.left = _maker.left()
 	%PicturePanel.visible = true
 
 
@@ -1185,23 +1194,21 @@ func _make_picture(is_edit: bool) -> void:
 	var pixels := panel.pixels()
 	var sent: Array[Image] = []
 	var mask: Image = null
-	_making_about = words if not is_edit else ""
-	_making_role = -1
-	_making_mask = null
-	_extending = {}
+	_order = PictureOrder.new()
+	_order.about = words if not is_edit else ""
 	if masked != null:
 		# Tried on 2026-12-28: a newer model without a mask repaints the rest as it likes.
 		var crop := panel.around_mask(masked)
 		pixels = Vector2i.ONE * BoardCamera.POSE_PIXELS
-		_making_role = PicturePrompt.Role.BACKGROUND
+		_order.role = PicturePrompt.Role.BACKGROUND
 		%Waiting.box = crop
-		_changing = {"id": masked.id, "from": _area_of([masked] as Array[BoardItem]), "mask": masked.mask}
-		sent = [await _pictures.shoot_around(crop, _with_changes(masked))]
+		_order.changing = {"id": masked.id, "from": _area_of([masked] as Array[BoardItem]), "mask": masked.mask}
+		sent = [await _pictures.shoot_around(crop, PictureOrder.with_changes(_board, masked))]
 		var all := BoardArea.empty(Vector2i.ONE * 8)
 		all.fill(Color.WHITE)
-		_making_within = await _pictures.shoot_over(masked, all, crop, pixels)
-		_making_mask = await _pictures.shoot_over(masked, masked.mask, crop, pixels)
-		mask = await _pictures.widened(_making_mask)
+		_order.within = await _pictures.shoot_over(masked, all, crop, pixels)
+		_order.mask = await _pictures.shoot_over(masked, masked.mask, crop, pixels)
+		mask = await _pictures.widened(_order.mask)
 	elif is_edit:
 		words = (words + "\n" + panel.added_words()).strip_edges()
 		var sources: Array[BoardItem] = []
@@ -1209,19 +1216,19 @@ func _make_picture(is_edit: bool) -> void:
 			sources.append_array(slot.items(_board))
 		if shot != null:
 			pixels = PicturePanel.SIZES[shot.shape()]
-			_making_role = PicturePrompt.Role.BACKGROUND
+			_order.role = PicturePrompt.Role.BACKGROUND
 			sources = [shot]
 		if starts_from_picture:
 			var source := sources[0] as BoardPicture if sources.size() == 1 else null
-			_making_about = source.about if source != null else ""
-			_making_role = source.role if source != null else -1
+			_order.about = source.about if source != null else ""
+			_order.role = source.role if source != null else -1
 			pixels = PicturePanel.pixels_for(panel.slots[0].box(_board).size if is_over else Vector2(panel.slots[0].image.get_size()))
 		if is_over:
 			%Waiting.box = panel.slots[0].box(_board)
 		else:
 			_wait_beside(sources, pixels)
 		if panel.is_posing():
-			_making_about = (sources[0] as BoardPicture).about
+			_order.about = (sources[0] as BoardPicture).about
 			sent = await _pictures.shoot_posing([sources[0]] as Array[BoardItem], sources[1], pixels)
 		else:
 			sent.assign((await panel.shoot(starts_from_picture)).filter(func(one: Image) -> bool: return one != null))
@@ -1230,16 +1237,6 @@ func _make_picture(is_edit: bool) -> void:
 	_maker.settings = panel.settings.values(panel.workflow(), starts_from_picture)
 	_maker.start(words, sent, pixels, mask)
 	panel.use_mask_again()
-
-
-## This picture and what was changed in it before.
-func _with_changes(picture: BoardPicture) -> Array[BoardItem]:
-	var those: Array[BoardItem] = [picture]
-	for layer: PenLayer in _board.get_children():
-		for item: BoardItem in layer.get_children() if layer.visible else []:
-			if item is BoardPicture and (item as BoardPicture).part_of == picture.id:
-				those.append(item)
-	return those
 
 
 ## Shows the chosen picture with sides one can drag outwards, and room to do that.
@@ -1287,10 +1284,10 @@ func _extend() -> void:
 		%Message.text = "This has see-through places, so there is no whole scene to extend. Choose the picture behind it, or put something below."
 		return
 	picture.convert(Image.FORMAT_RGB8)
-	_making_about = source.about
-	_making_role = PicturePrompt.Role.BACKGROUND
-	_making_mask = null
-	_extending = plan
+	_order = PictureOrder.new()
+	_order.about = source.about
+	_order.role = PicturePrompt.Role.BACKGROUND
+	_order.extending = plan
 	%Waiting.box = plan.box
 	_maker.settings = {"extend": {"left": plan.add[0], "top": plan.add[1], "right": plan.add[2], "bottom": plan.add[3]}}
 	_maker.start(words, [picture] as Array[Image], plan.whole)
@@ -1366,106 +1363,42 @@ func _free_place(chosen: Array[BoardItem], pixels: Vector2i) -> Rect2:
 		return Rect2(_camera.position - size * 0.5, size)
 	var beside := _area_of(chosen)
 	var box := Rect2(Vector2(beside.end.x + GAP / _camera.zoom.x, beside.position.y), shape * beside.size.y / shape.y)
-	var is_free := false
-	while not is_free:
-		is_free = true
-		for layer: PenLayer in _board.get_children():
-			for item: BoardItem in layer.get_children() if layer.visible else []:
-				var covered := Rect2(item.covers().position + layer.position, item.covers().size)
-				if covered.intersects(box):
-					box.position.x = covered.end.x + GAP / _camera.zoom.x
-					is_free = false
-	return box
+	return PictureOrder.first_free(_board, box, GAP / _camera.zoom.x)
 
 
 func _on_picture_made(image: Image, folder: String) -> void:
-	image.convert(Image.FORMAT_RGBA8)
-	image.premultiply_alpha()
-	if _making_mask != null:
-		_making_mask.resize(image.get_width(), image.get_height(), Image.INTERPOLATE_NEAREST)
-		_making_within.resize(image.get_width(), image.get_height(), Image.INTERPOLATE_NEAREST)
-		var soft := await _pictures.masked(image, _making_mask)
-		image = BoardArea.empty(soft.get_size()) # The soft edge must not go beyond the picture.
-		image.blit_rect_mask(soft, _making_within, Rect2i(Vector2i.ZERO, soft.get_size()), Vector2i.ZERO)
-	if not _extending.is_empty():
-		if image.get_size() != _extending.whole:
-			_on_picture_failed("it came back in another size; it is kept in %s" % folder)
-			return
-		# Black, because pictures have their colours multiplied by their alpha; Godot's TRANSPARENT is white.
-		image.fill_rect(_extending.hole, Color(0.0, 0.0, 0.0, 0.0))
-	var picture := BoardPicture.make_trimmed(image, %Waiting.box)
-	if picture == null:
-		_on_picture_failed("the picture that came back is empty")
+	var order := _order
+	order.box = %Waiting.box
+	var why_not := await order.take(image, _pictures)
+	if why_not != "":
+		_on_picture_failed("%s; it is in %s" % [why_not, folder])
 		return
-	picture.about = _making_about
-	picture.role = _making_role
-	_arrived.append(picture)
-	%PicturePanel.left = _maker.left()
+	PictureMaker.clear(folder)
+	_arrived.append(order)
 	%PicturePanel.is_busy = false
 
 
 ## What was chosen stays chosen, so that one can ask for another one at once.
-func _put_arrived(picture: BoardPicture) -> void:
-	if not _extending.is_empty():
-		_put_extension(picture)
-		return
-	if _making_mask != null:
-		_put_change(picture)
-		return
-	_board.add_on_new_layer(picture, "Made picture")
-	%Message.text = "The picture is on a layer of its own."
-
-
-## Just above the picture it belongs to and its earlier changes, so that what stands in
-## front of that stays in front. The mask goes with it, and the next one starts clean.
-func _put_change(picture: BoardPicture) -> void:
-	var above: PenLayer = null
-	var source := _board.find(_changing.id) as BoardPicture
-	if source != null:
-		picture.part_of = source.id
-		picture.made_with = _changing.mask
-		for item: BoardItem in _with_changes(source):
-			if above == null or item.get_parent().get_index() > above.get_index():
-				above = item.get_parent()
-		var now := _area_of([source] as Array[BoardItem])
-		if now.size.is_equal_approx(_changing.from.size):
-			picture.box.position += now.position - _changing.from.position
-	# One may have drawn another mask meanwhile; that is for the next change.
-	var is_used: bool = source != null and source.mask == _changing.mask
-	_board.add_on_new_layer(picture, "Changed part", above, source if is_used else null, source.with({"mask": null}) if is_used else null)
-	if _tool in _mask_ways:
-		%Select.button_pressed = true # The red would hide what has changed.
-	%Message.text = "The change is on a layer of its own. Paint a mask for the next one. For the same part again, choose the change and tap Use this mask."
-
-
-## Just above the picture it belongs to, also when that has been moved meanwhile.
-func _put_extension(picture: BoardPicture) -> void:
-	var sources: Array[BoardItem] = []
-	for id: int in _extending.sources:
-		var item := _board.find(id)
-		if item != null:
-			sources.append(item)
-	var above: PenLayer = null
-	for item: BoardItem in sources:
-		if above == null or item.get_parent().get_index() > above.get_index():
-			above = item.get_parent()
-	if not sources.is_empty() and sources[0].id == _extending.sources[0]:
-		var now := _area_of([sources[0]] as Array[BoardItem])
-		if now.size.is_equal_approx(_extending.from.size):
-			picture.box.position += now.position - _extending.from.position
-	_extending = {}
-	var is_waiting := _tool == %Select and _objects.chosen.all(func(item: BoardItem) -> bool: return item in sources)
-	_board.add_on_new_layer(picture, "Extended part", above)
-	if is_waiting:
-		sources.append(picture)
-		_objects.choose(sources)
-		%Message.text = "The new part is on a layer of its own; your picture is unchanged. Both are chosen: drag them together, or tap Extend again."
-	else:
+func _put_arrived(order: PictureOrder) -> void:
+	if not order.extending.is_empty():
+		var is_waiting := _tool == %Select and _objects.chosen.all(func(item: BoardItem) -> bool: return item.id in order.extending.sources)
+		var those := order.put_extension(_board)
 		%Message.text = "The new part is on a layer of its own; your picture is unchanged."
+		if is_waiting:
+			those.append(order.picture)
+			_objects.choose(those)
+			%Message.text += " Both are chosen: drag them together, or tap Extend again."
+	elif order.mask != null:
+		order.put_change(_board)
+		if _tool in _mask_ways:
+			%Select.button_pressed = true # The red would hide what has changed.
+		%Message.text = "The change is on a layer of its own. Paint a mask for the next one. For the same part again, choose the change and tap Use this mask."
+	else:
+		_board.add_on_new_layer(order.picture, "Made picture")
+		%Message.text = "The picture is on a layer of its own."
 
 
 func _on_picture_failed(why: String) -> void:
-	%PicturePanel.left = _maker.left()
 	%PicturePanel.is_busy = false
 	%Message.text = "The picture could not be made: %s." % why.trim_suffix(".")
 	push_error(%Message.text)
@@ -1646,7 +1579,9 @@ func _show_look() -> void:
 		swatch.is_marked = _paints[swatch] == _paint and %Color.kind == ColorSwatch.Kind.LINE
 	%EditPose.visible = _tool == %Select and _objects.only() is BoardPose
 	%SavePose.visible = _tool == %Select and _objects.chosen.any(_is_pose)
-	%PictureFrom.visible = %MakePicture.visible and _tool == %Select and not _objects.chosen.is_empty()
+	%PictureFrom.visible = _tool == %Select and not _objects.chosen.is_empty()
+	%PictureFrom.text = "Analyze" if _objects.only() is BoardShot else ""
+	%PictureFrom.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if %PictureFrom.text == "" else HORIZONTAL_ALIGNMENT_LEFT
 	if %PicturePanel.visible:
 		%PicturePanel.show_state()
 	var arrows := _objects.chosen.filter(func(item: BoardItem) -> bool: return item is BoardArrow)
@@ -1662,7 +1597,7 @@ func _show_look() -> void:
 	%Heads.visible = _tool == %Arrow or not arrows.is_empty()
 	%Heads.select((arrows[0] as BoardArrow).heads if not arrows.is_empty() else _figures.heads)
 	var extends_now: bool = %ExtendFrame.visible
-	%Extend.visible = extends_now or %MakePicture.visible and _tool == %Select and _objects.chosen.any(func(item: BoardItem) -> bool: return item is BoardPicture)
+	%Extend.visible = extends_now or _tool == %Select and _objects.chosen.any(func(item: BoardItem) -> bool: return item is BoardPicture)
 	%ExtendWords.visible = extends_now
 	%ExtendCancel.visible = extends_now
 	if extends_now:
@@ -1705,7 +1640,7 @@ func _show_options() -> void:
 	%AreaMode.visible = picks_area
 	%CutOut.visible = picks_area
 	%FillArea.visible = picks_area
-	%AsMask.visible = picks_area and %MakePicture.visible
+	%AsMask.visible = picks_area
 	%AsMask.disabled = not has_area
 	if _tool != %Hand: # One may have to look for the rest of the picture.
 		%Masks.is_in_use = _tool in _mask_ways

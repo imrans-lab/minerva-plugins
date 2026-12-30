@@ -53,11 +53,6 @@ var above: float = 44.0:
 		above = value
 		_fit()
 var is_shooting: bool = false
-## Pictures that may still be made, or -1 for no limit or when unknown.
-var left: int = -1:
-	set(value):
-		left = value
-		show_state()
 var is_busy: bool = false:
 	set(value):
 		is_busy = value
@@ -502,7 +497,7 @@ func show_state() -> void:
 	%PictureHint.text = hint
 	# For a square picture the generator copies the characters and forgets the scene.
 	%PictureSize.set_item_disabled(0, shot() != null)
-	var is_stopped: bool = is_busy or left == 0 or %PictureWords.text.strip_edges() == ""
+	var is_stopped: bool = is_busy or %PictureWords.text.strip_edges() == ""
 	%PictureGenerate.disabled = is_stopped
 	# With a mask there is one button only. Generate would forget the picture and the mask.
 	%PictureGenerate.visible = not uses_mask()
@@ -510,4 +505,4 @@ func show_state() -> void:
 	%PictureWords.placeholder_text = ("What should change in the red part? For example: replace the castle by a windmill." if uses_mask()
 		else "type prompt to generate image here ...")
 	%PictureEdit.disabled = is_stopped or why_not != "" or slots[0] == null
-	%PictureLeft.text = "Making…" if is_busy else "%d left" % left if left >= 0 else ""
+	%PictureLeft.text = "Making…" if is_busy else ""

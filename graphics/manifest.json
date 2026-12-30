@@ -251,6 +251,7 @@
           "ui/pen_sample.gd",
           "ui/pen_size.gd",
           "ui/picture_maker.gd",
+          "ui/picture_order.gd",
           "ui/picture_panel.gd",
           "ui/picture_prompt.gd",
           "ui/picture_settings.gd",

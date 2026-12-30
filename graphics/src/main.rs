@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use arboard::{Clipboard, ImageData};
 use minerva_media_client::{
     Credentials, GenerateRequest, InputFile, MediaError, MediaGenClient, MediaGenConfig,
+    Progress,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -157,6 +158,7 @@ fn prepare_generation(reply_id: Value, arguments: Value) -> Result<PendingGenera
                 | "image_generation"
                 | "image_editing"
                 | "image_selective_editing"
+                | "image_outpainting"
                 | "qwen_2511_flex"
         )
         || !job.parameters.is_object()
@@ -262,7 +264,15 @@ fn generate(
     if started.elapsed() >= SUBMISSION_WINDOW {
         return Err(account_timeout());
     }
-    let artifacts = client.generate(request, &mut |_| {}).map_err(|error| match error {
+    // The panel shows the last line while it waits; losing one does no harm.
+    let stage = folder.join("stage.txt");
+    let _ = fs::write(&stage, "sent");
+    let mut tell = |Progress::Notification(message): Progress| {
+        let _ = fs::write(&stage, message.lines().next().unwrap_or_default());
+    };
+    let answer = client.generate(request, &mut tell);
+    let _ = fs::remove_file(&stage);
+    let artifacts = answer.map_err(|error| match error {
         MediaError::Remote(reason) => ToolFailure::new(
             "service_refused",
             public_service_reason(&reason, &private_values),

@@ -277,7 +277,15 @@ impl MediaGenClient {
                             let _ = self.ws.send(Message::Text(hb.to_string().into()));
                         }
                         "notification" | "notify" => {
-                            if rid == request_id {
+                            // Core rebuilds notifications: the ids are only in params.data.
+                            let of_data = |name: &str| {
+                                v.get("params")
+                                    .and_then(|p| p.get("data"))
+                                    .and_then(|d| d.get(name))
+                                    .and_then(|m| m.as_str())
+                                    .unwrap_or("")
+                            };
+                            if rid == request_id || of_data("request_id") == request_id {
                                 // Progress text lives at params.data.message.
                                 let msg_text = v
                                     .get("params")
@@ -286,7 +294,7 @@ impl MediaGenClient {
                                     .and_then(|m| m.as_str())
                                     .unwrap_or("")
                                     .to_owned();
-                                on_progress(Progress::Notification(msg_text));
+                                on_progress(Progress::Notification(format!("{} {msg_text}", of_data("job_id"))));
                             }
                             // Skip notifications for other request_ids.
                         }

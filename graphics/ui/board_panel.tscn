@@ -691,13 +691,13 @@ layout_mode = 2
 size_flags_vertical = 0
 focus_mode = 0
 tooltip_text = "Use this as image1, image2 or image3 for an AI picture"
-icon = SubResource("i_Picture")
+icon = SubResource("i_AI")
 icon_alignment = 1
 
 [node name="ExtendWords" type="LineEdit" parent="Bar/Rows/Options"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(240, 44)
+custom_minimum_size = Vector2(130, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
@@ -1488,7 +1488,6 @@ columns = 4
 
 [node name="MakePicture" type="Button" parent="ToolList/Rows/PoseTools"]
 unique_name_in_owner = true
-visible = false
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
 focus_mode = 0
