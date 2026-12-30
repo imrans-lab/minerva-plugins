@@ -822,11 +822,12 @@ icon_alignment = 1
 
 [node name="SavePicture" type="Button" parent="Bar/Rows/Options"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 size_flags_vertical = 0
 focus_mode = 0
-tooltip_text = "Save what is chosen, or the whole board, as a picture"
+tooltip_text = "Save only what is chosen as a picture"
 icon = SubResource("i_SavePicture")
 icon_alignment = 1
 
@@ -1379,17 +1380,17 @@ text = "Caption"
 icon = SubResource("i_Caption")
 alignment = 0
 
-[node name="FlowchartToolsTitle" type="Label" parent="ToolList/Rows"]
+[node name="ChartToolsTitle" type="Label" parent="ToolList/Rows"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 13
-text = "Flowchart"
+text = "Charts"
 
-[node name="FlowchartTools" type="GridContainer" parent="ToolList/Rows"]
+[node name="ChartTools" type="GridContainer" parent="ToolList/Rows"]
 layout_mode = 2
 columns = 4
 
-[node name="Box" type="Button" parent="ToolList/Rows/FlowchartTools"]
+[node name="Box" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
@@ -1400,7 +1401,7 @@ text = "Box"
 icon = SubResource("i_Box")
 alignment = 0
 
-[node name="Diamond" type="Button" parent="ToolList/Rows/FlowchartTools"]
+[node name="Diamond" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
@@ -1411,7 +1412,7 @@ text = "Diamond"
 icon = SubResource("i_Diamond")
 alignment = 0
 
-[node name="Ellipse" type="Button" parent="ToolList/Rows/FlowchartTools"]
+[node name="Ellipse" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
@@ -1422,28 +1423,7 @@ text = "Ellipse"
 icon = SubResource("i_Ellipse")
 alignment = 0
 
-[node name="Arrow" type="Button" parent="ToolList/Rows/FlowchartTools"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(106, 44)
-layout_mode = 2
-focus_mode = 0
-toggle_mode = true
-button_group = SubResource("tools")
-text = "Arrow"
-icon = SubResource("i_Arrow")
-alignment = 0
-
-[node name="MindMapToolsTitle" type="Label" parent="ToolList/Rows"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.6)
-theme_override_font_sizes/font_size = 13
-text = "Mind map, and its outline as text"
-
-[node name="MindMapTools" type="GridContainer" parent="ToolList/Rows"]
-layout_mode = 2
-columns = 4
-
-[node name="Cloud" type="Button" parent="ToolList/Rows/MindMapTools"]
+[node name="Cloud" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
@@ -1454,7 +1434,18 @@ text = "Cloud"
 icon = SubResource("i_Cloud")
 alignment = 0
 
-[node name="Underline" type="Button" parent="ToolList/Rows/MindMapTools"]
+[node name="Arrow" type="Button" parent="ToolList/Rows/ChartTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Arrow"
+icon = SubResource("i_Arrow")
+alignment = 0
+
+[node name="Underline" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
@@ -1465,23 +1456,23 @@ text = "Underline"
 icon = SubResource("i_Underline")
 alignment = 0
 
-[node name="CopyOutline" type="Button" parent="ToolList/Rows/MindMapTools"]
+[node name="CopyOutline" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
 focus_mode = 0
 tooltip_text = "Copies the mind map as indented text: the chosen topic, or all"
-text = "Copy text"
+text = "Copy outline"
 icon = SubResource("i_copy")
 alignment = 0
 
-[node name="SaveOutline" type="Button" parent="ToolList/Rows/MindMapTools"]
+[node name="SaveOutline" type="Button" parent="ToolList/Rows/ChartTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
 focus_mode = 0
 tooltip_text = "Saves the mind map as indented text: the chosen topic, or all"
-text = "Save text"
+text = "Save outline"
 icon = SubResource("i_Save")
 alignment = 0
 
@@ -1489,7 +1480,7 @@ alignment = 0
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 13
-text = "AI pictures"
+text = "AI"
 
 [node name="PoseTools" type="GridContainer" parent="ToolList/Rows"]
 layout_mode = 2

@@ -397,6 +397,13 @@ func _on_press(button: InputEventMouseButton) -> void:
 			_view.grab_focus()
 
 
+## Minerva's Save wants the picture at once, and new text is drawn with the next frame only.
+func _finish_and_repeat(key: InputEventKey) -> void:
+	_typing.finish()
+	await RenderingServer.frame_post_draw
+	get_viewport().push_input(key)
+
+
 ## True when the key does something here.
 func _use_key(key: InputEventKey) -> bool:
 	if key.keycode == KEY_TAB:
@@ -408,6 +415,9 @@ func _use_key(key: InputEventKey) -> bool:
 		return true
 	if not key.is_command_or_control_pressed():
 		return false
+	if key.keycode == KEY_S and _typing.visible:
+		_finish_and_repeat(key.duplicate())
+		return true
 	var property: String = {KEY_B: "bold", KEY_I: "italic", KEY_U: "underline"}.get(key.keycode, "")
 	if property != "" and not key.shift_pressed and (_typing.visible or _objects.chosen.any(_has_text)):
 		_set_look(property, not _shown_look().get(property))
@@ -1603,6 +1613,8 @@ func _show_look() -> void:
 	%TextStyles.visible = %TextBar.visible
 	for button: Control in [%FileGap, %InsertPicture, %SavePicture, %CopyPicture]:
 		button.visible = not _typing.visible and not %ExtendFrame.visible
+	# Minerva's own Save buttons save the whole board.
+	%SavePicture.visible = %CopyPicture.visible and not _objects.chosen.is_empty()
 	%TextBar.show_look(_shown_look())
 	if _typing.visible and not _typing.centred:
 		%Color.color = _typing.ink
@@ -2037,6 +2049,13 @@ func _on_panel_insert_image(picture: Image, _title: String) -> bool:
 
 
 func _on_panel_create_note_request(ctx: Dictionary) -> Variant:
-	if ctx.get("kind") == "image" or not _board.area().has_area():
+	if ctx.get("kind") == "image":
 		return null
-	return {"kind": "image", "image": _on_panel_export_image()}
+	var picture := _on_panel_export_image()
+	if not _board.area().has_area():
+		picture.resize(512, 512)
+	# White ink on nothing would be lost on whoever shows it on white, as chat models may.
+	var paper := Image.create_empty(picture.get_width(), picture.get_height(), false, Image.FORMAT_RGBA8)
+	paper.fill(RenderingServer.get_default_clear_color())
+	paper.blend_rect(picture, Rect2i(Vector2i.ZERO, picture.get_size()), Vector2i.ZERO)
+	return {"kind": "image", "image": paper}

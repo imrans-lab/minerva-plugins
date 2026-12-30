@@ -51,6 +51,8 @@ func use(board: PenBoard) -> void:
 		add_child(viewport)
 	_shot.world_2d = board.get_world_2d()
 	_shot.msaa_2d = Viewport.MSAA_4X
+	# Never resized: that would be drawn a frame later only, see `shoot_now`.
+	_sheet.size = Vector2.ONE
 	_sheet.material = ShaderMaterial.new()
 	_sheet.material.shader = preload("alike.gdshader")
 	_second.add_child(_sheet)
@@ -290,7 +292,7 @@ func _shoot(part: Rect2, size: Vector2i) -> Image:
 
 func _develop(picture: Image, color: Color, gain: float) -> Image:
 	_second.size = picture.get_size()
-	_sheet.size = picture.get_size()
+	_second.canvas_transform = Transform2D(0.0, Vector2(picture.get_size()), 0.0, Vector2.ZERO)
 	var look := _sheet.material as ShaderMaterial
 	look.set_shader_parameter("picture", ImageTexture.create_from_image(picture))
 	look.set_shader_parameter("wanted", Vector4(color.r, color.g, color.b, color.a))
