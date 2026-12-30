@@ -17,6 +17,16 @@ const NAMES_TOOL: float = 420.0
 func fit(width: float) -> void:
 	vertical = width < ONE_LINE
 	%ToolMenu.is_short = width < NAMES_TOOL
+	# Layers stays at the right end, above the list it opens.
+	var last := _tools if vertical else _options
+	if last.pinned == null:
+		var layers: Control = %ShowLayers
+		_tools.pinned = null
+		_options.pinned = null
+		if layers.get_parent() != last:
+			layers.reparent(last, false)
+			layers.owner = owner
+		last.pinned = layers
 	_tools.custom_minimum_size.x = 0.0 if vertical else _tools.natural_width()
 
 

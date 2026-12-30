@@ -102,6 +102,18 @@ file = "undo.svg"
 script = ExtResource("icon_texture")
 file = "layers.png"
 
+[sub_resource type="ImageTexture" id="i_CopyPicture"]
+script = ExtResource("icon_texture")
+file = "copy.svg"
+
+[sub_resource type="ImageTexture" id="i_SavePicture"]
+script = ExtResource("icon_texture")
+file = "save.svg"
+
+[sub_resource type="ImageTexture" id="i_InsertPicture"]
+script = ExtResource("icon_texture")
+file = "picture.svg"
+
 [sub_resource type="ImageTexture" id="i_NewLayer"]
 script = ExtResource("icon_texture")
 file = "add.svg"
@@ -428,30 +440,6 @@ script = ExtResource("step_buttons")
 repeats = true
 what = "zoom"
 
-[node name="ShowLayers" type="Button" parent="Bar/Rows/Tools"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 44)
-layout_mode = 2
-size_flags_vertical = 0
-focus_mode = 0
-toggle_mode = true
-button_pressed = true
-button_group = SubResource("lists")
-tooltip_text = "Layers"
-icon = SubResource("i_ShowLayers")
-icon_alignment = 1
-
-[node name="MakePicture" type="Button" parent="Bar/Rows/Tools"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(44, 44)
-layout_mode = 2
-size_flags_vertical = 0
-focus_mode = 0
-tooltip_text = "AI Image Generation"
-icon = SubResource("i_AI")
-icon_alignment = 1
-
 [node name="Fit" type="Button" parent="Bar/Rows/Tools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 44)
@@ -474,14 +462,18 @@ tooltip_text = "Move layer"
 icon = SubResource("i_Move")
 icon_alignment = 1
 
-[node name="File" type="MenuButton" parent="Bar/Rows/Tools"]
+[node name="ShowLayers" type="Button" parent="Bar/Rows/Tools"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 44)
+custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 size_flags_vertical = 0
 focus_mode = 0
-tooltip_text = "Insert a picture, or save or copy the board as one"
-text = "File"
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("lists")
+tooltip_text = "Layers"
+icon = SubResource("i_ShowLayers")
+icon_alignment = 1
 
 [node name="Options" type="Container" parent="Bar/Rows"]
 unique_name_in_owner = true
@@ -810,6 +802,42 @@ size_flags_vertical = 0
 focus_mode = 0
 tooltip_text = "Save the OpenPose picture for the picture generator"
 icon = SubResource("i_Save")
+icon_alignment = 1
+
+[node name="FileGap" type="Control" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="InsertPicture" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Insert a picture from a file"
+icon = SubResource("i_InsertPicture")
+icon_alignment = 1
+
+[node name="SavePicture" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Save what is chosen, or the whole board, as a picture"
+icon = SubResource("i_SavePicture")
+icon_alignment = 1
+
+[node name="CopyPicture" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Copy what is chosen, or the whole board, as a picture"
+icon = SubResource("i_CopyPicture")
 icon_alignment = 1
 
 [node name="Message" type="Label" parent="."]
@@ -1449,11 +1477,22 @@ alignment = 0
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 13
-text = "For AI pictures"
+text = "AI pictures"
 
 [node name="PoseTools" type="GridContainer" parent="ToolList/Rows"]
 layout_mode = 2
 columns = 4
+
+[node name="MakePicture" type="Button" parent="ToolList/Rows/PoseTools"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Make or change a picture with AI"
+text = "Create"
+icon = SubResource("i_AI")
+alignment = 0
 
 [node name="Pose" type="Button" parent="ToolList/Rows/PoseTools"]
 unique_name_in_owner = true
@@ -1467,6 +1506,7 @@ alignment = 0
 
 [node name="Shot" type="Button" parent="ToolList/Rows/PoseTools"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
 focus_mode = 0

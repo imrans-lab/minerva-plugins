@@ -237,11 +237,9 @@ func _ready() -> void:
 	%Heads.item_selected.connect(_on_heads_selected)
 	%Route.item_selected.connect(_on_route_selected)
 	%Branch.pressed.connect(_add_branch)
-	var files: PopupMenu = %File.get_popup()
-	for one: Array in [["Insert picture…", FileDo.INSERT], ["Save as picture…", FileDo.EXPORT], ["Copy as picture", FileDo.COPY]]:
-		files.add_item(one[0], one[1])
-	files.add_theme_constant_override("v_separation", 16) # Room for a pen.
-	files.id_pressed.connect(_on_file_menu)
+	%InsertPicture.pressed.connect(_on_file_pressed.bind(FileDo.INSERT))
+	%SavePicture.pressed.connect(_on_file_pressed.bind(FileDo.EXPORT))
+	%CopyPicture.pressed.connect(_on_file_pressed.bind(FileDo.COPY))
 	_board.changed.connect(func() -> void:
 		if not _is_restoring:
 			content_changed.emit())
@@ -883,7 +881,7 @@ func _paste() -> void:
 		_insert([_as_picture(image)], _view.size * 0.5)
 
 
-func _on_file_menu(id: int) -> void:
+func _on_file_pressed(id: int) -> void:
 	if _typing.visible:
 		_typing.finish()
 	if not _is_idle():
@@ -1593,6 +1591,8 @@ func _shown_look() -> TextLook:
 func _show_look() -> void:
 	%TextBar.visible = _tool == %Text or _typing.visible or _tool == %Select and _objects.chosen.any(_has_text)
 	%TextStyles.visible = %TextBar.visible
+	for button: Control in [%FileGap, %InsertPicture, %SavePicture, %CopyPicture]:
+		button.visible = not _typing.visible and not %ExtendFrame.visible
 	%TextBar.show_look(_shown_look())
 	if _typing.visible and not _typing.centred:
 		%Color.color = _typing.ink
