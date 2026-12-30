@@ -1,0 +1,233 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="icon_texture.gd" id="icon_texture"]
+[ext_resource type="Script" path="pose_editor.gd" id="editor"]
+[ext_resource type="Script" path="pose_figure.gd" id="figure"]
+[ext_resource type="Script" path="pose_marks.gd" id="marks"]
+[ext_resource type="Script" path="pose_ball.gd" id="ball"]
+[ext_resource type="Script" path="step_buttons.gd" id="step_buttons"]
+
+[sub_resource type="ImageTexture" id="i_Hand"]
+script = ExtResource("icon_texture")
+file = "hand.png"
+
+[sub_resource type="ImageTexture" id="i_Zoom"]
+script = ExtResource("icon_texture")
+file = "zoom.png"
+
+[sub_resource type="ImageTexture" id="i_Fit"]
+script = ExtResource("icon_texture")
+file = "fit.png"
+
+[sub_resource type="ImageTexture" id="i_Undo"]
+script = ExtResource("icon_texture")
+file = "undo.svg"
+
+[sub_resource type="Environment" id="room"]
+background_mode = 1
+background_color = Color(0.3, 0.3, 0.3, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.55
+
+[sub_resource type="StandardMaterial3D" id="ground_look"]
+albedo_color = Color(0.3, 0.3, 0.32, 1)
+roughness = 1.0
+metallic_specular = 0.0
+
+[sub_resource type="PlaneMesh" id="ground"]
+material = SubResource("ground_look")
+size = Vector2(4, 4)
+
+[node name="PoseEditor" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+z_index = 100
+script = ExtResource("editor")
+
+[node name="Behind" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/separation = 0
+
+[node name="Bar" type="PanelContainer" parent="Rows"]
+layout_mode = 2
+
+[node name="Tools" type="HFlowContainer" parent="Rows/Bar"]
+layout_mode = 2
+
+[node name="PoseDone" type="Button" parent="Rows/Bar/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Put the person on the board"
+text = "Done"
+
+[node name="PoseCancel" type="Button" parent="Rows/Bar/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(66, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Back to the board without changing it"
+text = "Cancel"
+
+[node name="PoseUndo" type="Button" parent="Rows/Bar/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Undo"
+icon = SubResource("i_Undo")
+icon_alignment = 1
+
+[node name="PoseStarts" type="MenuButton" parent="Rows/Bar/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(66, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Start from a ready pose"
+text = "Poses"
+flat = false
+
+[node name="PoseMirror" type="Button" parent="Rows/Bar/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(62, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Swap left and right"
+text = "Mirror"
+
+[node name="Stage" type="Control" parent="Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="View" type="SubViewportContainer" parent="Rows/Stage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+stretch = true
+mouse_filter = 2
+
+[node name="Room" type="SubViewport" parent="Rows/Stage/View"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 2
+
+[node name="Air" type="WorldEnvironment" parent="Rows/Stage/View/Room"]
+environment = SubResource("room")
+
+[node name="Lamp" type="DirectionalLight3D" parent="Rows/Stage/View/Room"]
+transform = Transform3D(0.94, -0.3, 0.17, 0, 0.5, 0.866, -0.34, -0.81, 0.47, 0, 3, 0)
+light_energy = 0.8
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="Rows/Stage/View/Room"]
+mesh = SubResource("ground")
+
+[node name="PoseGrid" type="MeshInstance3D" parent="Rows/Stage/View/Room"]
+unique_name_in_owner = true
+
+[node name="PoseFigure" type="Node3D" parent="Rows/Stage/View/Room"]
+unique_name_in_owner = true
+script = ExtResource("figure")
+
+[node name="PoseCamera" type="Camera3D" parent="Rows/Stage/View/Room"]
+unique_name_in_owner = true
+current = true
+fov = 35.0
+
+[node name="PoseMarks" type="Control" parent="Rows/Stage"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("marks")
+
+[node name="Camera" type="VBoxContainer" parent="Rows/Stage"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_right = -8.0
+offset_left = -8.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Ball" type="Control" parent="Rows/Stage/Camera"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 124)
+layout_mode = 2
+tooltip_text = "Camera: drag to turn the view, tap a letter to look from there, or tap beside them to turn it on and off"
+script = ExtResource("ball")
+
+[node name="Row" type="HBoxContainer" parent="Rows/Stage/Camera"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="PosePan" type="Button" parent="Rows/Stage/Camera/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+tooltip_text = "Hand: drag from here to move the view, or tap to turn it on and off"
+icon = SubResource("i_Hand")
+icon_alignment = 1
+
+[node name="PoseResetView" type="Button" parent="Rows/Stage/Camera/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "The view as it was at the start"
+icon = SubResource("i_Fit")
+icon_alignment = 1
+
+[node name="ZoomBox" type="HBoxContainer" parent="Rows/Stage/Camera"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 0
+
+[node name="PoseZoom" type="Button" parent="Rows/Stage/Camera/ZoomBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Usual size"
+icon = SubResource("i_Zoom")
+icon_alignment = 1
+
+[node name="PoseZoomSteps" type="VBoxContainer" parent="Rows/Stage/Camera/ZoomBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("step_buttons")
+repeats = true
+what = "zoom"
+

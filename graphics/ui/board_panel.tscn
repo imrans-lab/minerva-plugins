@@ -1,0 +1,1477 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="icon_texture.gd" id="icon_texture"]
+[ext_resource type="Script" path="prompt_history.gd" id="prompt_history"]
+[ext_resource type="Script" path="color_swatch.gd" id="color_swatch"]
+[ext_resource type="Script" path="board_panel.gd" id="1"]
+[ext_resource type="Script" path="extend_frame.gd" id="extend_frame"]
+[ext_resource type="Script" path="board.gd" id="2"]
+[ext_resource type="Script" path="eraser_ring.gd" id="3"]
+[ext_resource type="Script" path="board_view.gd" id="4"]
+[ext_resource type="Shader" path="grid.gdshader" id="5"]
+[ext_resource type="Script" path="layers_panel.gd" id="6"]
+[ext_resource type="Script" path="layer_outline.gd" id="7"]
+[ext_resource type="Script" path="text_bar.gd" id="text_bar"]
+[ext_resource type="Script" path="step_buttons.gd" id="step_buttons"]
+[ext_resource type="Script" path="pen_size.gd" id="pen_size"]
+[ext_resource type="Script" path="tool_menu.gd" id="tool_menu"]
+[ext_resource type="Script" path="color_sampler.gd" id="sampler"]
+[ext_resource type="Script" path="spot_marks.gd" id="spot_marks"]
+[ext_resource type="Script" path="mask_tool.gd" id="mask_tool"]
+[ext_resource type="Script" path="area_tool.gd" id="area_tool"]
+[ext_resource type="Script" path="picture_panel.gd" id="picture_panel"]
+[ext_resource type="Script" path="waiting_frame.gd" id="waiting_frame"]
+[ext_resource type="PackedScene" path="pose_editor.tscn" id="pose_editor"]
+
+[ext_resource type="Script" path="tool_row.gd" id="tool_row"]
+[ext_resource type="Script" path="tool_bar.gd" id="tool_bar"]
+
+[sub_resource type="ImageTexture" id="i_AI"]
+script = ExtResource("icon_texture")
+file = "ai.png"
+
+[sub_resource type="ImageTexture" id="i_Generate"]
+script = ExtResource("icon_texture")
+file = "generate.png"
+
+[sub_resource type="ImageTexture" id="i_Edit"]
+script = ExtResource("icon_texture")
+file = "edit.svg"
+
+[sub_resource type="ImageTexture" id="i_History"]
+script = ExtResource("icon_texture")
+file = "history.png"
+
+[sub_resource type="ImageTexture" id="i_Bucket"]
+script = ExtResource("icon_texture")
+file = "bucket.svg"
+
+[sub_resource type="ImageTexture" id="i_Speech"]
+script = ExtResource("icon_texture")
+file = "speech.svg"
+
+[sub_resource type="ImageTexture" id="i_Thought"]
+script = ExtResource("icon_texture")
+file = "thought.svg"
+
+[sub_resource type="ImageTexture" id="i_Shout"]
+script = ExtResource("icon_texture")
+file = "shout.svg"
+
+[sub_resource type="ImageTexture" id="i_Caption"]
+script = ExtResource("icon_texture")
+file = "caption.svg"
+
+[sub_resource type="ImageTexture" id="i_Extend"]
+script = ExtResource("icon_texture")
+file = "extend.svg"
+
+[sub_resource type="ImageTexture" id="i_Select"]
+script = ExtResource("icon_texture")
+file = "select.png"
+
+[sub_resource type="ImageTexture" id="i_Pen"]
+script = ExtResource("icon_texture")
+file = "pen.png"
+
+[sub_resource type="ImageTexture" id="i_Text"]
+script = ExtResource("icon_texture")
+file = "text.png"
+
+[sub_resource type="ImageTexture" id="i_Eraser"]
+script = ExtResource("icon_texture")
+file = "eraser.svg"
+
+[sub_resource type="ImageTexture" id="i_Move"]
+script = ExtResource("icon_texture")
+file = "move_layer.png"
+
+[sub_resource type="ImageTexture" id="i_Hand"]
+script = ExtResource("icon_texture")
+file = "hand.png"
+
+[sub_resource type="ImageTexture" id="i_Fit"]
+script = ExtResource("icon_texture")
+file = "fit.png"
+
+[sub_resource type="ImageTexture" id="i_Undo"]
+script = ExtResource("icon_texture")
+file = "undo.svg"
+
+[sub_resource type="ImageTexture" id="i_ShowLayers"]
+script = ExtResource("icon_texture")
+file = "layers.png"
+
+[sub_resource type="ImageTexture" id="i_NewLayer"]
+script = ExtResource("icon_texture")
+file = "add.svg"
+
+[sub_resource type="ImageTexture" id="i_DuplicateLayer"]
+script = ExtResource("icon_texture")
+file = "copy.svg"
+
+[sub_resource type="ImageTexture" id="i_RemoveLayer"]
+script = ExtResource("icon_texture")
+file = "delete.png"
+
+[sub_resource type="ImageTexture" id="i_Remove"]
+script = ExtResource("icon_texture")
+file = "delete.png"
+
+[sub_resource type="ImageTexture" id="i_Zoom"]
+script = ExtResource("icon_texture")
+file = "zoom.png"
+
+[sub_resource type="ImageTexture" id="i_Dropper"]
+script = ExtResource("icon_texture")
+file = "eyedropper.svg"
+
+[sub_resource type="ImageTexture" id="i_SelectAll"]
+script = ExtResource("icon_texture")
+file = "select_all.svg"
+
+[sub_resource type="ImageTexture" id="i_Deselect"]
+script = ExtResource("icon_texture")
+file = "deselect.svg"
+
+[sub_resource type="ImageTexture" id="i_Invert"]
+script = ExtResource("icon_texture")
+file = "invert_selection.svg"
+
+[sub_resource type="ImageTexture" id="i_Box"]
+script = ExtResource("icon_texture")
+file = "box.png"
+
+[sub_resource type="ImageTexture" id="i_Ellipse"]
+script = ExtResource("icon_texture")
+file = "ellipse.png"
+
+[sub_resource type="ImageTexture" id="i_Diamond"]
+script = ExtResource("icon_texture")
+file = "diamond.svg"
+
+[sub_resource type="ImageTexture" id="i_Arrow"]
+script = ExtResource("icon_texture")
+file = "arrow.png"
+
+[sub_resource type="ImageTexture" id="i_Fill"]
+script = ExtResource("icon_texture")
+file = "fill.svg"
+
+[sub_resource type="ImageTexture" id="i_Cloud"]
+script = ExtResource("icon_texture")
+file = "cloud.svg"
+
+[sub_resource type="ImageTexture" id="i_Underline"]
+script = ExtResource("icon_texture")
+file = "underline.svg"
+
+[sub_resource type="ImageTexture" id="i_Points"]
+script = ExtResource("icon_texture")
+file = "points.svg"
+
+[sub_resource type="ImageTexture" id="i_Branch"]
+script = ExtResource("icon_texture")
+file = "branch.svg"
+
+[sub_resource type="ImageTexture" id="i_Save"]
+script = ExtResource("icon_texture")
+file = "save.svg"
+
+[sub_resource type="ImageTexture" id="i_copy"]
+script = ExtResource("icon_texture")
+file = "copy.svg"
+
+[sub_resource type="ImageTexture" id="i_R0"]
+script = ExtResource("icon_texture")
+file = "route_straight.svg"
+
+[sub_resource type="ImageTexture" id="i_R1"]
+script = ExtResource("icon_texture")
+file = "route_corners.svg"
+
+[sub_resource type="ImageTexture" id="i_R2"]
+script = ExtResource("icon_texture")
+file = "route_curve.svg"
+
+[sub_resource type="ImageTexture" id="i_Smudge"]
+script = ExtResource("icon_texture")
+file = "smudge.svg"
+
+[sub_resource type="ImageTexture" id="i_Wand"]
+script = ExtResource("icon_texture")
+file = "wand.svg"
+
+[sub_resource type="ImageTexture" id="i_Lasso"]
+script = ExtResource("icon_texture")
+file = "lasso.svg"
+
+[sub_resource type="ImageTexture" id="i_AreaBox"]
+script = ExtResource("icon_texture")
+file = "area_box.svg"
+
+[sub_resource type="ImageTexture" id="i_CutOut"]
+script = ExtResource("icon_texture")
+file = "cut_out.svg"
+
+[sub_resource type="ImageTexture" id="i_MaskBrush"]
+script = ExtResource("icon_texture")
+file = "mask_brush.svg"
+
+[sub_resource type="ImageTexture" id="i_MaskBox"]
+script = ExtResource("icon_texture")
+file = "mask_box.svg"
+
+[sub_resource type="ImageTexture" id="i_MaskLasso"]
+script = ExtResource("icon_texture")
+file = "mask_lasso.svg"
+
+[sub_resource type="ImageTexture" id="i_Picture"]
+script = ExtResource("icon_texture")
+file = "picture.svg"
+
+[sub_resource type="ImageTexture" id="i_Shot"]
+script = ExtResource("icon_texture")
+file = "shot.svg"
+
+[sub_resource type="ImageTexture" id="i_AreaBrush"]
+script = ExtResource("icon_texture")
+file = "area_brush.svg"
+
+[sub_resource type="ImageTexture" id="i_Pose"]
+script = ExtResource("icon_texture")
+file = "pose.svg"
+
+[sub_resource type="ButtonGroup" id="tools"]
+
+[sub_resource type="ButtonGroup" id="lists"]
+allow_unpress = true
+
+
+[sub_resource type="StyleBoxFlat" id="solid"]
+content_margin_left = 8.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.17, 0.17, 0.17, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="flat"]
+bg_color = Color(0.17, 0.17, 0.17, 1)
+
+[sub_resource type="ShaderMaterial" id="grid"]
+shader = ExtResource("5")
+
+[node name="GraphicsBoard" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1")
+
+[node name="View" type="SubViewportContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+stretch = true
+focus_mode = 2
+focus_neighbor_left = NodePath(".")
+focus_neighbor_top = NodePath(".")
+focus_neighbor_right = NodePath(".")
+focus_neighbor_bottom = NodePath(".")
+
+[node name="SubViewport" type="SubViewport" parent="View"]
+unique_name_in_owner = true
+handle_input_locally = false
+msaa_2d = 2
+render_target_update_mode = 3
+
+[node name="Behind" type="CanvasLayer" parent="View/SubViewport"]
+layer = -1
+
+[node name="Grid" type="ColorRect" parent="View/SubViewport/Behind"]
+unique_name_in_owner = true
+material = SubResource("grid")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 0.22)
+
+[node name="Camera" type="Camera2D" parent="View/SubViewport"]
+unique_name_in_owner = true
+script = ExtResource("4")
+
+[node name="Layers" type="Node2D" parent="View/SubViewport"]
+unique_name_in_owner = true
+script = ExtResource("2")
+
+[node name="Screen" type="CanvasLayer" parent="View/SubViewport"]
+
+[node name="Board" type="Control" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Area" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+script = ExtResource("area_tool")
+
+[node name="Masks" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+script = ExtResource("mask_tool")
+
+[node name="Waiting" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("waiting_frame")
+
+[node name="Outline" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("7")
+
+[node name="Chosen" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("7")
+
+[node name="ExtendFrame" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("extend_frame")
+
+[node name="Sampler" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("sampler")
+
+[node name="Spots" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("spot_marks")
+
+[node name="Ring" type="Node2D" parent="View/SubViewport/Screen"]
+unique_name_in_owner = true
+visible = false
+script = ExtResource("3")
+
+[node name="Bar" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+theme_override_styles/panel = SubResource("flat")
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+
+[node name="Rows" type="BoxContainer" parent="Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+vertical = true
+script = ExtResource("tool_bar")
+
+[node name="Tools" type="Container" parent="Bar/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("tool_row")
+
+[node name="ToolMenu" type="Button" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+tooltip_text = "Tools"
+alignment = 0
+script = ExtResource("tool_menu")
+
+[node name="Hand" type="Button" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Hand: move the board"
+icon = SubResource("i_Hand")
+icon_alignment = 1
+
+[node name="ZoomBox" type="HBoxContainer" parent="Bar/Rows/Tools"]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_constants/separation = 0
+
+[node name="Zoom" type="Button" parent="Bar/Rows/Tools/ZoomBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Tap for 100%, or drag right and left to zoom"
+icon = SubResource("i_Zoom")
+icon_alignment = 1
+
+[node name="ZoomSteps" type="VBoxContainer" parent="Bar/Rows/Tools/ZoomBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("step_buttons")
+repeats = true
+what = "zoom"
+
+[node name="ShowLayers" type="Button" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("lists")
+tooltip_text = "Layers"
+icon = SubResource("i_ShowLayers")
+icon_alignment = 1
+
+[node name="MakePicture" type="Button" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "AI Image Generation"
+icon = SubResource("i_AI")
+icon_alignment = 1
+
+[node name="Fit" type="Button" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Show everything"
+icon = SubResource("i_Fit")
+icon_alignment = 1
+
+[node name="Move" type="Button" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Move layer"
+icon = SubResource("i_Move")
+icon_alignment = 1
+
+[node name="File" type="MenuButton" parent="Bar/Rows/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Insert a picture, or save or copy the board as one"
+text = "File"
+
+[node name="Options" type="Container" parent="Bar/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("tool_row")
+
+[node name="Color" type="ColorPickerButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Colour"
+color = Color(1, 1, 1, 1)
+script = ExtResource("color_swatch")
+
+[node name="PenSize" type="VSlider" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+z_index = 10
+custom_minimum_size = Vector2(28, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Pen thickness"
+min_value = 1.0
+max_value = 46.0
+value = 18.0
+exp_edit = true
+scrollable = false
+script = ExtResource("pen_size")
+
+[node name="Dropper" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Eyedropper: take the colour you see"
+icon = SubResource("i_Dropper")
+icon_alignment = 1
+
+[node name="InkColor" type="ColorPickerButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(50, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Colour of the text"
+color = Color(1, 1, 1, 1)
+script = ExtResource("color_swatch")
+
+[node name="Fill" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+tooltip_text = "Fill the shape"
+icon = SubResource("i_Fill")
+icon_alignment = 1
+
+[node name="FillColor" type="ColorPickerButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(50, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Colour of the inside"
+color = Color(1, 1, 1, 1)
+script = ExtResource("color_swatch")
+
+[node name="TextBar" type="HBoxContainer" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 0
+size_flags_horizontal = 3
+script = ExtResource("text_bar")
+
+[node name="TextStyles" type="HBoxContainer" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Heads" type="OptionButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(60, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Arrow heads"
+selected = 1
+item_count = 3
+popup/item_0/text = "—"
+popup/item_0/id = 0
+popup/item_1/text = "→"
+popup/item_1/id = 1
+popup/item_2/text = "↔"
+popup/item_2/id = 2
+
+[node name="Route" type="OptionButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(60, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Straight, with corners, or curved"
+selected = 1
+item_count = 3
+popup/item_0/text = ""
+popup/item_0/icon = SubResource("i_R0")
+popup/item_0/id = 0
+popup/item_1/text = ""
+popup/item_1/icon = SubResource("i_R1")
+popup/item_1/id = 1
+popup/item_2/text = ""
+popup/item_2/icon = SubResource("i_R2")
+popup/item_2/id = 2
+
+[node name="AreaMode" type="OptionButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(60, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "New area, add to it (Shift), or take away from it (Alt)"
+selected = 0
+item_count = 3
+popup/item_0/text = "New"
+popup/item_0/id = 0
+popup/item_1/text = "Add"
+popup/item_1/id = 1
+popup/item_2/text = "Subtract"
+popup/item_2/id = 2
+
+[node name="CutOut" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Cut the area out, to move it"
+icon = SubResource("i_CutOut")
+icon_alignment = 1
+
+[node name="FillArea" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Fill the area with the colour"
+icon = SubResource("i_Fill")
+icon_alignment = 1
+
+[node name="AsMask" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "AI may change this part of the picture"
+text = "Use as mask"
+
+[node name="ClearMask" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Take the red mask away"
+text = "Clear mask"
+
+[node name="UseMask" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "AI may change the same part of the picture again"
+text = "Use this mask"
+
+[node name="EditPose" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(84, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Change the pose (or tap the person twice)"
+text = "Pose"
+icon = SubResource("i_Pose")
+
+[node name="PictureFrom" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Use this as image1, image2 or image3 for an AI picture"
+icon = SubResource("i_Picture")
+icon_alignment = 1
+
+[node name="ExtendWords" type="LineEdit" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+tooltip_text = "Leave it empty to simply continue the picture"
+placeholder_text = "What the wider picture shows (optional)"
+
+[node name="Extend" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Make this picture larger with AI: more of the scene around it"
+text = "Extend"
+icon = SubResource("i_Extend")
+
+[node name="ExtendCancel" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(72, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Leave the picture as it is (Esc)"
+text = "Cancel"
+
+[node name="Remove" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+disabled = true
+tooltip_text = "Delete what is chosen"
+icon = SubResource("i_Remove")
+icon_alignment = 1
+
+[node name="Points" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+toggle_mode = true
+tooltip_text = "Add connection points: tap the edge of the shape"
+icon = SubResource("i_Points")
+icon_alignment = 1
+
+[node name="Branch" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Add a subtopic (Tab)"
+icon = SubResource("i_Branch")
+icon_alignment = 1
+
+[node name="SelectAll" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+visible = false
+tooltip_text = "Select all (Ctrl+A)"
+icon = SubResource("i_SelectAll")
+icon_alignment = 1
+
+[node name="Deselect" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+visible = false
+tooltip_text = "Deselect (Ctrl+D)"
+icon = SubResource("i_Deselect")
+icon_alignment = 1
+
+[node name="Invert" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+visible = false
+tooltip_text = "Invert selection (Ctrl+Shift+I)"
+icon = SubResource("i_Invert")
+icon_alignment = 1
+
+[node name="SavePose" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Save the OpenPose picture for the picture generator"
+icon = SubResource("i_Save")
+icon_alignment = 1
+
+[node name="Message" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -36.0
+offset_right = -12.0
+grow_vertical = 0
+autowrap_mode = 3
+
+[node name="LayersPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+theme_override_styles/panel = SubResource("solid")
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -316.0
+offset_top = 16.0
+offset_right = -16.0
+grow_horizontal = 0
+script = ExtResource("6")
+
+[node name="All" type="VBoxContainer" parent="LayersPanel"]
+layout_mode = 2
+
+[node name="OpacityText" type="Label" parent="LayersPanel/All"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Opacity" type="HSlider" parent="LayersPanel/All"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+
+[node name="LayerRows" type="VBoxContainer" parent="LayersPanel/All"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Buttons" type="GridContainer" parent="LayersPanel/All"]
+layout_mode = 2
+columns = 3
+
+[node name="NewLayer" type="Button" parent="LayersPanel/All/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "New layer"
+icon = SubResource("i_NewLayer")
+icon_alignment = 1
+
+[node name="DuplicateLayer" type="Button" parent="LayersPanel/All/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Copy layer"
+icon = SubResource("i_DuplicateLayer")
+icon_alignment = 1
+
+[node name="RemoveLayer" type="Button" parent="LayersPanel/All/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Delete layer"
+icon = SubResource("i_RemoveLayer")
+icon_alignment = 1
+
+[node name="ClearLayer" type="Button" parent="LayersPanel/All/Buttons"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Clear"
+
+[node name="MergeDown" type="Button" parent="LayersPanel/All/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Merge down"
+
+[node name="Flatten" type="Button" parent="LayersPanel/All/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Flatten visible"
+
+[node name="PicturePanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -528.0
+offset_top = -44.0
+offset_right = -8.0
+offset_bottom = -44.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("solid")
+script = ExtResource("picture_panel")
+
+[node name="All" type="VBoxContainer" parent="PicturePanel"]
+layout_mode = 2
+
+[node name="Top" type="HBoxContainer" parent="PicturePanel/All"]
+layout_mode = 2
+
+[node name="PictureTitle" type="Label" parent="PicturePanel/All/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = " AI Image Generation"
+
+[node name="PictureClose" type="Button" parent="PicturePanel/All/Top"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(44, 36)
+focus_mode = 0
+tooltip_text = "Close"
+text = "×"
+flat = true
+
+[node name="PictureScroll" type="ScrollContainer" parent="PicturePanel/All"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="PictureRows" type="VBoxContainer" parent="PicturePanel/All/PictureScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PictureWords" type="TextEdit" parent="PicturePanel/All/PictureScroll/PictureRows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 110)
+placeholder_text = "type prompt to generate image here ..."
+wrap_mode = 1
+
+[node name="PictureHistory" type="MenuButton" parent="PicturePanel/All/PictureScroll/PictureRows/PictureWords"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -46.0
+offset_top = -46.0
+offset_right = -2.0
+offset_bottom = -2.0
+focus_mode = 0
+tooltip_text = "Earlier prompts"
+icon = SubResource("i_History")
+icon_alignment = 1
+script = ExtResource("prompt_history")
+
+[node name="WorkflowRow" type="HBoxContainer" parent="PicturePanel/All/PictureScroll/PictureRows"]
+layout_mode = 2
+
+[node name="WorkflowTitle" type="Label" parent="PicturePanel/All/PictureScroll/PictureRows/WorkflowRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Workflow:"
+
+[node name="PictureWorkflow" type="OptionButton" parent="PicturePanel/All/PictureScroll/PictureRows/WorkflowRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+size_flags_horizontal = 3
+focus_mode = 0
+selected = 2
+item_count = 3
+popup/item_0/text = "Z-Turbo"
+popup/item_0/id = 0
+popup/item_1/text = "Qwen"
+popup/item_1/id = 1
+popup/item_2/text = "Qwen 2511 Flex"
+popup/item_2/id = 2
+
+[node name="PictureSize" type="OptionButton" parent="PicturePanel/All/PictureScroll/PictureRows/WorkflowRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(90, 44)
+focus_mode = 0
+tooltip_text = "Shape of a new picture. An edit of one image keeps its shape."
+selected = 0
+item_count = 3
+popup/item_0/text = "Square"
+popup/item_0/id = 0
+popup/item_1/text = "Wide"
+popup/item_1/id = 1
+popup/item_2/text = "Tall"
+popup/item_2/id = 2
+
+[node name="PictureImages" type="VBoxContainer" parent="PicturePanel/All/PictureScroll/PictureRows"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PictureAdvanced" type="HBoxContainer" parent="PicturePanel/All/PictureScroll/PictureRows"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Title" type="Label" parent="PicturePanel/All/PictureScroll/PictureRows/PictureAdvanced"]
+layout_mode = 2
+text = "Advanced Settings:"
+
+[node name="AdvancedSwitch" type="CheckButton" parent="PicturePanel/All/PictureScroll/PictureRows/PictureAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+focus_mode = 0
+
+[node name="PictureHint" type="Label" parent="PicturePanel/All"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="Bottom" type="HBoxContainer" parent="PicturePanel/All"]
+layout_mode = 2
+
+[node name="PictureGenerate" type="Button" parent="PicturePanel/All/Bottom"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(120, 44)
+focus_mode = 0
+tooltip_text = "A new picture from the words alone"
+text = "Generate"
+icon = SubResource("i_Generate")
+
+[node name="PictureLeft" type="Label" parent="PicturePanel/All/Bottom"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+
+[node name="PictureEdit" type="Button" parent="PicturePanel/All/Bottom"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(120, 44)
+focus_mode = 0
+tooltip_text = "Change the images above as the words say"
+text = "Edit"
+icon = SubResource("i_Edit")
+
+[node name="PoseEditor" parent="." instance=ExtResource("pose_editor")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+
+[node name="ToolList" type="PopupPanel" parent="."]
+unique_name_in_owner = true
+theme_override_styles/panel = SubResource("solid")
+visible = false
+
+[node name="Rows" type="VBoxContainer" parent="ToolList"]
+
+[node name="Select" type="Button" parent="ToolList/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Select: drag to move, or drag a frame around several"
+icon = SubResource("i_Select")
+text = "Select"
+alignment = 0
+
+[node name="AreaToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Select an area"
+
+[node name="AreaTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Wand" type="Button" parent="ToolList/Rows/AreaTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Magic wand"
+tooltip_text = "Tap a character on a plain background to choose all of it, or anything to choose its colour. Slide for less or more."
+icon = SubResource("i_Wand")
+alignment = 0
+
+[node name="BoxArea" type="Button" parent="ToolList/Rows/AreaTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Box area"
+icon = SubResource("i_AreaBox")
+alignment = 0
+
+[node name="Lasso" type="Button" parent="ToolList/Rows/AreaTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Lasso"
+icon = SubResource("i_Lasso")
+alignment = 0
+
+[node name="BrushArea" type="Button" parent="ToolList/Rows/AreaTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Paint over what you mean"
+text = "Paint area"
+icon = SubResource("i_AreaBrush")
+alignment = 0
+
+[node name="DrawToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Draw and write"
+
+[node name="DrawTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Pen" type="Button" parent="ToolList/Rows/DrawTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("tools")
+tooltip_text = "Pen"
+icon = SubResource("i_Pen")
+text = "Pen"
+alignment = 0
+
+[node name="Eraser" type="Button" parent="ToolList/Rows/DrawTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Eraser"
+icon = SubResource("i_Eraser")
+text = "Eraser"
+alignment = 0
+
+[node name="Text" type="Button" parent="ToolList/Rows/DrawTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Text: tap the board and type"
+icon = SubResource("i_Text")
+text = "Text"
+alignment = 0
+
+[node name="Smudge" type="Button" parent="ToolList/Rows/DrawTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Smudge"
+icon = SubResource("i_Smudge")
+alignment = 0
+
+[node name="Bucket" type="Button" parent="ToolList/Rows/DrawTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Tap a shape or a line to colour it, or a place between lines to fill it"
+text = "Bucket"
+icon = SubResource("i_Bucket")
+alignment = 0
+
+[node name="MaskToolsTitle" type="Label" parent="ToolList/Rows"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Mask for AI: the part of a picture it may change"
+
+[node name="MaskTools" type="GridContainer" parent="ToolList/Rows"]
+visible = false
+layout_mode = 2
+columns = 4
+
+[node name="MaskBrush" type="Button" parent="ToolList/Rows/MaskTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Paint over the part of a picture that AI may change. The pen's eraser end, or Alt, takes away."
+text = "Mask brush"
+icon = SubResource("i_MaskBrush")
+alignment = 0
+
+[node name="MaskBox" type="Button" parent="ToolList/Rows/MaskTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Drag a box over the part of a picture that AI may change"
+text = "Mask box"
+icon = SubResource("i_MaskBox")
+alignment = 0
+
+[node name="MaskLasso" type="Button" parent="ToolList/Rows/MaskTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Draw a line around the part of a picture that AI may change"
+text = "Mask lasso"
+icon = SubResource("i_MaskLasso")
+alignment = 0
+
+[node name="ComicToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Comic"
+
+[node name="ComicTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Speech" type="Button" parent="ToolList/Rows/ComicTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Press on who speaks, drag to where the words go, and type"
+text = "Speech"
+icon = SubResource("i_Speech")
+alignment = 0
+
+[node name="Thought" type="Button" parent="ToolList/Rows/ComicTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Press on who speaks, drag to where the words go, and type"
+text = "Thought"
+icon = SubResource("i_Thought")
+alignment = 0
+
+[node name="Shout" type="Button" parent="ToolList/Rows/ComicTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Press on who speaks, drag to where the words go, and type"
+text = "Shout"
+icon = SubResource("i_Shout")
+alignment = 0
+
+[node name="Caption" type="Button" parent="ToolList/Rows/ComicTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "Tap where the words go, and type"
+text = "Caption"
+icon = SubResource("i_Caption")
+alignment = 0
+
+[node name="FlowchartToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Flowchart"
+
+[node name="FlowchartTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Box" type="Button" parent="ToolList/Rows/FlowchartTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Box"
+icon = SubResource("i_Box")
+alignment = 0
+
+[node name="Diamond" type="Button" parent="ToolList/Rows/FlowchartTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Diamond"
+icon = SubResource("i_Diamond")
+alignment = 0
+
+[node name="Ellipse" type="Button" parent="ToolList/Rows/FlowchartTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Ellipse"
+icon = SubResource("i_Ellipse")
+alignment = 0
+
+[node name="Arrow" type="Button" parent="ToolList/Rows/FlowchartTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Arrow"
+icon = SubResource("i_Arrow")
+alignment = 0
+
+[node name="MindMapToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Mind map, and its outline as text"
+
+[node name="MindMapTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Cloud" type="Button" parent="ToolList/Rows/MindMapTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Cloud"
+icon = SubResource("i_Cloud")
+alignment = 0
+
+[node name="Underline" type="Button" parent="ToolList/Rows/MindMapTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+text = "Underline"
+icon = SubResource("i_Underline")
+alignment = 0
+
+[node name="CopyOutline" type="Button" parent="ToolList/Rows/MindMapTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Copies the mind map as indented text: the chosen topic, or all"
+text = "Copy text"
+icon = SubResource("i_copy")
+alignment = 0
+
+[node name="SaveOutline" type="Button" parent="ToolList/Rows/MindMapTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Saves the mind map as indented text: the chosen topic, or all"
+text = "Save text"
+icon = SubResource("i_Save")
+alignment = 0
+
+[node name="PoseToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "For AI pictures"
+
+[node name="PoseTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Pose" type="Button" parent="ToolList/Rows/PoseTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Pose a person in 3D"
+text = "Pose"
+icon = SubResource("i_Pose")
+alignment = 0
+
+[node name="Shot" type="Button" parent="ToolList/Rows/PoseTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "A frame that says what is where in the next picture"
+text = "Shot"
+icon = SubResource("i_Shot")
+alignment = 0
+
+[connection signal="gui_input" from="View/SubViewport/Screen/Board" to="." method="_on_board_gui_input"]
+[connection signal="pressed" from="LayersPanel/All/Buttons/ClearLayer" to="." method="_on_clear_pressed"]
+[connection signal="pressed" from="Bar/Rows/Tools/Fit" to="." method="_on_fit_pressed"]
+[connection signal="gui_input" from="Bar/Rows/Tools/Hand" to="." method="_on_hand_button_input"]
+[connection signal="gui_input" from="Bar/Rows/Tools/ZoomBox/Zoom" to="." method="_on_zoom_button_input"]
+[connection signal="toggled" from="Bar/Rows/Tools/Hand" to="." method="_on_hand_toggled"]
