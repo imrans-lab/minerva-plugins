@@ -501,7 +501,7 @@ func show_state() -> void:
 	%PictureGenerate.disabled = is_stopped
 	# With a mask there is one button only. Generate would forget the picture and the mask.
 	%PictureGenerate.visible = not uses_mask()
-	%PictureEdit.text = "Change the red part" if uses_mask() else "Edit"
+	%PictureEdit.text = "Update" if uses_mask() else "Edit"
 	%PictureWords.placeholder_text = ("What should change in the red part? For example: replace the castle by a windmill." if uses_mask()
 		else "type prompt to generate image here ...")
 	%PictureEdit.disabled = is_stopped or why_not != "" or slots[0] == null
