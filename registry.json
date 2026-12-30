@@ -94,15 +94,15 @@
     {
       "id": "graphics",
       "name": "Graphics",
-      "version": "0.2.0",
-      "manifest_version": "0.2.0",
-      "release_tag": "graphics-v0.2.0",
-      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/graphics-v0.2.0/graphics/manifest.json",
+      "version": "0.2.1",
+      "manifest_version": "0.2.1",
+      "release_tag": "graphics-v0.2.1",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/graphics-v0.2.1/graphics/manifest.json",
       "downloads": {
-        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.0/graphics-0.2.0-linux-x86_64.tar.gz",
-        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.0/graphics-0.2.0-linux-arm64.tar.gz",
-        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.0/graphics-0.2.0-macos-universal.tar.gz",
-        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.0/graphics-0.2.0-windows-x86_64.tar.gz"
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.1/graphics-0.2.1-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.1/graphics-0.2.1-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.1/graphics-0.2.1-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.1/graphics-0.2.1-windows-x86_64.tar.gz"
       },
       "description": "An endless board for drawings, diagrams, mind maps, comics and pictures: draw with a pen, type anywhere, work in layers, pose people, and create, change or extend pictures with AI through your Minerva account. This version does not open tabs made with Graphics 0.1.0 or older, and its chat tools do not work yet. Needs a Minerva release from 2026-12-25 or later.",
       "price": {
