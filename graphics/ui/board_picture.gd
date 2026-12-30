@@ -28,14 +28,18 @@ var part_of: int = 0
 ## The mask of that picture this change was made with, to use it again; null for none.
 var made_with: Image = null
 
+## The board it is or was on.
+var board_id: int = 0
+
 var _texture: ImageTexture = null
 var _mask_texture: ImageTexture = null
 
 
-static func make(of_image: Image, where: Rect2) -> BoardPicture:
+## Copies share the texture as well; `known` is one of this image that there already is.
+static func make(of_image: Image, where: Rect2, known: ImageTexture = null) -> BoardPicture:
 	var picture := BoardPicture.new()
 	picture.image = of_image
-	picture._texture = ImageTexture.create_from_image(of_image)
+	picture._texture = known if known != null else ImageTexture.create_from_image(of_image)
 	picture.box = where
 	return picture
 
@@ -56,6 +60,10 @@ func _init() -> void:
 		_material.shader = LOOK
 	material = _material
 	all[self] = true
+
+
+func _enter_tree() -> void:
+	board_id = get_parent().get_parent().get_instance_id()
 
 
 func _notification(what: int) -> void:

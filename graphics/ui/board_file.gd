@@ -63,6 +63,10 @@ func unpack(state: Dictionary) -> Dictionary:
 		return {"error": "it was made by a newer version of Graphics"}
 	if version < VERSION:
 		return {"error": "it was made by an older version of Graphics"}
+	for kept: Variant in state.layers:
+		if not _is_whole(kept):
+			return {"error": "a part of it is damaged"}
+	var textures: Dictionary[int, ImageTexture] = {}
 	var pictures: Array[Image] = []
 	for text: Variant in state.get("pictures", []):
 		var image := Image.new()
@@ -79,7 +83,7 @@ func unpack(state: Dictionary) -> Dictionary:
 		layers.append(layer)
 		_give(layer, LAYER, kept)
 		for one: Dictionary in kept.get("items", []):
-			var item := _unpack(one, pictures)
+			var item := _unpack(one, pictures, textures)
 			if item == null:
 				error = "a part of it is missing or unknown (%s)" % one.get("kind", "?")
 				break
@@ -100,6 +104,27 @@ func unpack(state: Dictionary) -> Dictionary:
 					arrow.held[i] = ids.get(arrow.held[i], 0)
 	return {"layers": layers, "active": clampi(int(state.get("active", 0)), 0, layers.size() - 1),
 		"more": JSON.to_native(state.get("more", {}))}
+
+
+## Has a layer all that is needed to read it? Checked before anything is made of it.
+static func _is_whole(layer: Variant) -> bool:
+	if layer is not Dictionary or layer.get("items") is not Array:
+		return false
+	return layer.items.all(func(one: Variant) -> bool:
+		if one is not Dictionary or one.get("kind") is not String or one.kind not in KEPT or not (one.get("id") is int or one.get("id") is float):
+			return false
+		if not _kept(one.kind).all(func(name: String) -> bool: return name in one):
+			return false
+		match one.kind:
+			"drawing":
+				return one.get("samples") is String and Marshalls.base64_to_raw(one.samples).size() % 32 == 0
+			"picture":
+				return JSON.to_native(one.get("box")) is Rect2
+			"arrow":
+				return ["held", "spots_held", "ends"].all(func(name: String) -> bool:
+					var pair: Variant = JSON.to_native(one[name])
+					return typeof(pair) >= TYPE_ARRAY and pair.size() == 2)
+		return true)
 
 
 static func _kept(kind: String) -> Array:
@@ -128,7 +153,7 @@ static func _pack(item: BoardItem, images: Array[Image]) -> Dictionary:
 	return kept
 
 
-static func _unpack(kept: Dictionary, pictures: Array[Image]) -> BoardItem:
+static func _unpack(kept: Dictionary, pictures: Array[Image], textures: Dictionary[int, ImageTexture]) -> BoardItem:
 	var item: BoardItem = null
 	match kept.get("kind"):
 		"drawing":
@@ -149,7 +174,9 @@ static func _unpack(kept: Dictionary, pictures: Array[Image]) -> BoardItem:
 			var image := _picture_at(pictures, int(kept.get("picture", -1)))
 			if image == null:
 				return null
-			item = BoardPicture.make(image, JSON.to_native(kept.box))
+			var index := int(kept.picture)
+			item = BoardPicture.make(image, JSON.to_native(kept.box), textures.get(index))
+			textures[index] = (item as BoardPicture).texture()
 			if "mask" in kept:
 				(item as BoardPicture).mask = _picture_at(pictures, int(kept.mask))
 			if "made_with" in kept:

@@ -125,26 +125,37 @@ func open(now: PoseBody, view: Array = []) -> void:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if not visible or key == null or not key.pressed or key.echo or not key.is_command_or_control_pressed():
+	if not is_visible_in_tree() or key == null or not key.pressed or key.echo or not key.is_command_or_control_pressed():
+		return
+	# Another pane may be where one types now.
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null and not get_parent().is_ancestor_of(focused):
 		return
 	if key.keycode == KEY_Z and key.shift_pressed or key.keycode == KEY_Y:
 		redo()
 	elif key.keycode == KEY_Z:
 		undo()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
-func undo() -> void:
-	if not _undo.is_empty() and not _is_down:
-		_redo.append(body)
-		body = _undo.pop_back()
-		_show()
+func undo() -> bool:
+	if _undo.is_empty() or _is_down:
+		return false
+	_redo.append(body)
+	body = _undo.pop_back()
+	_show()
+	return true
 
 
-func redo() -> void:
-	if not _redo.is_empty() and not _is_down:
-		_undo.append(body)
-		body = _redo.pop_back()
-		_show()
+func redo() -> bool:
+	if _redo.is_empty() or _is_down:
+		return false
+	_undo.append(body)
+	body = _redo.pop_back()
+	_show()
+	return true
 
 
 func _flat() -> PackedVector2Array:

@@ -322,6 +322,7 @@ func _ready() -> void:
 ## `position` would also pin the sideways place, which is still the old one meanwhile.
 func _fit() -> void:
 	%Rows.fit(size.x)
+	%LayersPanel.room = size.y - %Bar.size.y - 24.0
 	%LayersPanel.offset_left = %LayersPanel.offset_right - minf(LAYERS_WIDTH, size.x - 16.0)
 	%LayersPanel.offset_top = %Bar.size.y + 8.0
 	%LayersPanel.offset_bottom = %LayersPanel.offset_top
@@ -491,7 +492,7 @@ func _on_board_gui_input(event: InputEvent) -> void:
 	elif button != null and button.pressed and button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		_zoom(mouse.position, 1.0 / 1.1)
 	elif button != null and (button.button_index == MOUSE_BUTTON_MIDDLE
-			or (button.button_index == MOUSE_BUTTON_LEFT and _is_left_panning())):
+			or button.button_index == MOUSE_BUTTON_LEFT and (_is_left_panning() if button.pressed else _pan_button == MOUSE_BUTTON_LEFT)):
 		if button.pressed and _pan_button == MOUSE_BUTTON_NONE and _stroke == null and not _erasing:
 			_start_pan(button.button_index, mouse.position)
 		elif not button.pressed and button.button_index == _pan_button:
@@ -1817,6 +1818,11 @@ func _take_every_movement(on: bool) -> void:
 		Input.use_accumulated_input = _joined_before
 
 
+func _exit_tree() -> void:
+	if _is_drawing():
+		_take_every_movement(false)
+
+
 func _is_idle() -> bool:
 	return (_stroke == null and not _erasing and _moving == null and not _objects.is_busy()
 		and not _figures.is_busy() and not _typing.visible and not _smudge.is_busy() and not %Area.is_busy()
@@ -1938,6 +1944,8 @@ func _choose_color(color: Color, paint: String = "color") -> void:
 # What Minerva asks of a panel.
 
 func _on_panel_undo_request() -> bool:
+	if %PoseEditor.visible:
+		return %PoseEditor.undo()
 	if not _is_idle() or not _board.undo():
 		return false
 	_outline.visible = false
@@ -1945,6 +1953,8 @@ func _on_panel_undo_request() -> bool:
 
 
 func _on_panel_redo_request() -> bool:
+	if %PoseEditor.visible:
+		return %PoseEditor.redo()
 	if not _is_idle() or not _board.redo():
 		return false
 	_outline.visible = false
@@ -1983,6 +1993,8 @@ func _on_panel_restore_project_state(state: Dictionary) -> bool:
 
 
 func _on_panel_export_image() -> Image:
+	if _typing.visible:
+		_typing.finish()
 	var part := _board.area()
 	if not part.has_area():
 		return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
@@ -1996,7 +2008,8 @@ func _on_panel_export_image() -> Image:
 
 
 func _on_panel_open_image(picture: Image, _title: String) -> bool:
-	if picture == null or picture.is_empty():
+	# A larger one would be saved over the file smaller than it was.
+	if picture == null or picture.is_empty() or maxi(picture.get_width(), picture.get_height()) > BoardArea.LARGEST:
 		return false
 	_is_restoring = true
 	_board.replace_all([] as Array[PenLayer], 0, BoardFile.new())

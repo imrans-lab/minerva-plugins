@@ -847,13 +847,19 @@ layout_mode = 2
 
 [node name="Opacity" type="HSlider" parent="LayersPanel/All"]
 unique_name_in_owner = true
+scrollable = false
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 focus_mode = 0
 
-[node name="LayerRows" type="VBoxContainer" parent="LayersPanel/All"]
+[node name="LayerScroll" type="ScrollContainer" parent="LayersPanel/All"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="LayerRows" type="VBoxContainer" parent="LayersPanel/All/LayerScroll"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="Buttons" type="GridContainer" parent="LayersPanel/All"]
 layout_mode = 2

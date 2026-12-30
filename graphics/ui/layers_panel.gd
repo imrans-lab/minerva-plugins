@@ -17,6 +17,12 @@ var _pressed_at: float = 0.0
 var _dragging: bool = false
 
 @onready var _rows: VBoxContainer = %LayerRows
+## How high the panel may be. The rows of the layers scroll, the buttons stay in reach.
+var room: float = 600.0:
+	set(value):
+		room = value
+		_fit_rows()
+
 @onready var _opacity: HSlider = %Opacity
 @onready var _opacity_text: Label = %OpacityText
 
@@ -41,7 +47,15 @@ func _rebuild() -> void:
 	for i: int in range(_board.get_child_count() - 1, -1, -1):
 		_rows.add_child(_make_row(_board.get_child(i)))
 	_opacity.set_value_no_signal(_board.active.opacity * 100.0)
+	_fit_rows.call_deferred()
 	_opacity_text.text = "Opacity %d%%" % roundi(_board.active.opacity * 100.0)
+
+
+func _fit_rows() -> void:
+	var scroll := _rows.get_parent() as ScrollContainer
+	var others := get_combined_minimum_size().y - scroll.get_combined_minimum_size().y
+	scroll.custom_minimum_size.y = clampf(room - others, 48.0, maxf(_rows.get_combined_minimum_size().y, 48.0))
+	offset_bottom = offset_top # Not `reset_size`: that pins the sideways place, which is still the old one.
 
 
 func _make_row(layer: PenLayer) -> PanelContainer:

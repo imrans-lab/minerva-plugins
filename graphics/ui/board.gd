@@ -57,9 +57,12 @@ func begin_action() -> void:
 	_erased_any = false
 
 
+## Of this board alone, else the pictures of another tab would end the Undo here.
 func _picture_bytes() -> int:
 	var images: Dictionary = {}
 	for picture: BoardPicture in BoardPicture.all:
+		if picture.board_id != get_instance_id():
+			continue
 		images[picture.image] = picture.image.get_width() * picture.image.get_height() * 4
 		for mask: Image in [picture.mask, picture.made_with]:
 			if mask != null:
@@ -174,9 +177,14 @@ func item_at(on_board: Vector2, reach: float) -> BoardItem:
 	return null
 
 
+## The items of this group on this board; another tab may have a board too.
+func _mine(group: String) -> Array[Node]:
+	return get_tree().get_nodes_in_group(group).filter(is_ancestor_of)
+
+
 func shots() -> Array[BoardShot]:
 	var found: Array[BoardShot] = []
-	found.assign(get_tree().get_nodes_in_group("shots"))
+	found.assign(_mine("shots"))
 	return found
 
 
@@ -191,7 +199,7 @@ func find(id: int) -> BoardItem:
 ## The smallest shape or text at this place that an arrow can hold, or null.
 func attachable_at(on_board: Vector2, reach: float) -> BoardItem:
 	var found: BoardItem = null
-	for item: BoardItem in get_tree().get_nodes_in_group("attachable"):
+	for item: BoardItem in _mine("attachable"):
 		var on_layer := on_board - (item.get_parent() as PenLayer).position
 		if (item.is_visible_in_tree() and (item.is_at(on_layer, reach) or item.surrounds(on_layer))
 				and (found == null or item.covers().get_area() < found.covers().get_area())):
@@ -212,7 +220,7 @@ func follow() -> void:
 	if arrows.is_empty():
 		return
 	var things: Dictionary = {}
-	for item: BoardItem in get_tree().get_nodes_in_group("attachable"):
+	for item: BoardItem in _mine("attachable"):
 		things[item.id] = item
 	for arrow: BoardArrow in arrows:
 		arrow.follow(things)
