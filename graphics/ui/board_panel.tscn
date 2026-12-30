@@ -690,7 +690,7 @@ custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 size_flags_vertical = 0
 focus_mode = 0
-tooltip_text = "Use this as image1, image2 or image3 for an AI picture"
+tooltip_text = "Change this with AI, or use it for a new AI picture"
 icon = SubResource("i_AI")
 icon_alignment = 1
 
@@ -1124,7 +1124,17 @@ visible = false
 
 [node name="Rows" type="VBoxContainer" parent="ToolList"]
 
-[node name="Select" type="Button" parent="ToolList/Rows"]
+[node name="AreaToolsTitle" type="Label" parent="ToolList/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 13
+text = "Selection"
+
+[node name="AreaTools" type="GridContainer" parent="ToolList/Rows"]
+layout_mode = 2
+columns = 4
+
+[node name="Select" type="Button" parent="ToolList/Rows/AreaTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(106, 44)
 layout_mode = 2
@@ -1135,16 +1145,6 @@ tooltip_text = "Select: drag to move, or drag a frame around several"
 icon = SubResource("i_Select")
 text = "Select"
 alignment = 0
-
-[node name="AreaToolsTitle" type="Label" parent="ToolList/Rows"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.6)
-theme_override_font_sizes/font_size = 13
-text = "Select an area"
-
-[node name="AreaTools" type="GridContainer" parent="ToolList/Rows"]
-layout_mode = 2
-columns = 4
 
 [node name="Wand" type="Button" parent="ToolList/Rows/AreaTools"]
 unique_name_in_owner = true
@@ -1275,14 +1275,12 @@ icon = SubResource("i_Shot")
 alignment = 0
 
 [node name="MaskToolsTitle" type="Label" parent="ToolList/Rows"]
-visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 13
 text = "Mask for AI: the part of a picture it may change"
 
 [node name="MaskTools" type="GridContainer" parent="ToolList/Rows"]
-visible = false
 layout_mode = 2
 columns = 4
 

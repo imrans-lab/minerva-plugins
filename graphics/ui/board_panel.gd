@@ -265,7 +265,7 @@ func _ready() -> void:
 	%ExtendCancel.pressed.connect(%ExtendFrame.close)
 	%ExtendFrame.visibility_changed.connect(_show_options)
 	%MakePicture.pressed.connect(_on_ai_pressed)
-	%PictureFrom.pressed.connect(_use_for_picture)
+	%PictureFrom.pressed.connect(func() -> void: _open_picture_panel() if _tool in _mask_ways else _use_for_picture())
 	%Pose.pressed.connect(_edit_pose.bind(null))
 	%EditPose.pressed.connect(func() -> void: _edit_pose(_objects.only()))
 	%SavePose.pressed.connect(_save_poses)
@@ -1581,8 +1581,8 @@ func _show_look() -> void:
 		swatch.is_marked = _paints[swatch] == _paint and %Color.kind == ColorSwatch.Kind.LINE
 	%EditPose.visible = _tool == %Select and _objects.only() is BoardPose
 	%SavePose.visible = _tool == %Select and _objects.chosen.any(_is_pose)
-	%PictureFrom.visible = _tool == %Select and not _objects.chosen.is_empty()
-	%PictureFrom.text = "Analyze" if _objects.only() is BoardShot else ""
+	%PictureFrom.visible = _tool in _mask_ways or _tool == %Select and not _objects.chosen.is_empty()
+	%PictureFrom.text = "Analyze" if _tool == %Select and _objects.only() is BoardShot else ""
 	%PictureFrom.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if %PictureFrom.text == "" else HORIZONTAL_ALIGNMENT_LEFT
 	if %PicturePanel.visible:
 		%PicturePanel.show_state()
