@@ -7,14 +7,14 @@ const idPattern = /^[a-z][a-z0-9_-]{0,23}$/;
 
 export function newScenario() {
   return { version: 2, background: "", goals: "", webSearch: false, age: null,
-    paths: [], priorities: [], ratings: [], questions: [], experiments: [], wages: {}, edits: [],
+    paths: [], priorities: [], ratings: [], questions: [], experiments: [], wages: {},
     chatId: "", chatName: "" };
 }
 
 export function readScenario(text) {
   const value = text.trim() ? JSON.parse(text) : null;
   if (!value || value.version === 1) return { scenario: newScenario(), legacy: value?.version === 1 };
-  if (value.version !== 2 || !["paths", "priorities", "ratings", "questions", "experiments", "edits"]
+  if (value.version !== 2 || !["paths", "priorities", "ratings", "questions", "experiments"]
     .every(key => Array.isArray(value[key]))) throw new Error("This is not a complete Pathfinder scenario.");
   return { scenario: { ...newScenario(), ...value }, legacy: false };
 }
@@ -124,8 +124,6 @@ export function applyTurn(current, change) {
     next.age = change.age;
   }
   requireValue(JSON.stringify(next) !== JSON.stringify(current), "The write contains no changes.");
-  next.edits = next.edits.filter(key => next.priorities.some(row => key === `priorities:${row.id}`) ||
-    next.questions.some(row => key === `questions:${row.id}`));
   return next;
 }
 
@@ -191,16 +189,14 @@ export function contextFor(scenario, pathId, reserve = false) {
   return { age: scenario.age ?? "unknown",
     paths: paths.map(({ why, sources, ...path }) => ({ ...path, wage: wage(path) })),
     priorities: scenario.priorities.map(({ why, changeReason, ...priority }) => priority),
-    rating_columns: ["rating", "basis", "your_rating", "changed_by_you"],
+    rating_columns: ["rating", "basis", "your_rating"],
     ratings_by_path_then_priority: paths.map(path => scenario.priorities.map(priority => {
       const rating = scenario.ratings.find(row => row.path === path.id && row.priority === priority.id);
-      return rating ? [rating.value, rating.basis, Boolean(rating.yours), Boolean(rating.personEdit)] : null;
+      return rating ? [rating.value, rating.basis, Boolean(rating.yours)] : null;
     })),
     questions: scenario.questions.map(({ id, text, answer }) =>
       ({ id, text, answer: reserve ? "x".repeat(limits.answer) : cleanAnswer(answer)
-        .replace(/["\\\t\r\n]/g, char => char === '"' ? "’" : char === "\\" ? "∖" : " ") })),
-    changed_by_you: reserve ? ["priorities", "questions"].flatMap(collection =>
-      scenario[collection].map(row => `${collection}:${row.id}`)) : scenario.edits };
+        .replace(/["\\\t\r\n]/g, char => char === '"' ? "’" : char === "\\" ? "∖" : " ") })) };
 }
 
 export function checkContextSize(scenario) {

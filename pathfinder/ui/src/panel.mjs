@@ -70,8 +70,7 @@ async function editCard(collection, id, field, value) {
   if (!old || old[field] === value) return;
   const rows = scenario[collection].map(row => row.id === id ?
     { ...row, [field]: value, ...(field === "weight" ? { suggested: false, changeReason: undefined } : {}) } : row);
-  const edits = [...new Set([...scenario.edits, `${collection}:${id}`])];
-  await commitEdit({ ...scenario, [collection]: rows, edits });
+  await commitEdit({ ...scenario, [collection]: rows });
 }
 
 async function commitEdit(next) {
@@ -86,7 +85,7 @@ async function commitEdit(next) {
 
 function editRating(path, priority, value) {
   const id = `${path}:${priority}`;
-  const rating = { id, path, priority, value, basis: "judgment", why: "Your rating.", yours: true, personEdit: true };
+  const rating = { id, path, priority, value, basis: "judgment", why: "Your rating.", yours: true };
   return commitEdit({ ...scenario, ratings: [...scenario.ratings.filter(row => row.id !== id), rating] });
 }
 
