@@ -141,12 +141,13 @@ func (item docketItem) row(d desk) row {
 		strings.TrimSpace(r.Next) == "" || r.Who == nil || (r.NeedsOwner && strings.TrimSpace(r.WaitingFor) == ""):
 		r.Problem = "Record why, who, next step, as of and author. Include what it waits for if it needs the owner."
 	}
+	var waitingAge *time.Time
 	if r.NeedsOwner && r.WaitingSince != "" {
 		waiting, err := time.Parse(time.RFC3339, r.WaitingSince)
 		if err != nil {
 			r.Problem = "Use an explicit time offset for waiting since."
 		} else {
-			r.age = waiting
+			waitingAge = &waiting
 		}
 	}
 	if item.Type != "work_item" {
@@ -160,6 +161,9 @@ func (item docketItem) row(d desk) row {
 		r.Group = "Done"
 	case r.NeedsOwner:
 		r.Group = "Waiting for you"
+		if waitingAge != nil {
+			r.age = *waitingAge
+		}
 	case r.LooksDone:
 		r.Group = "Looks finished, still open"
 	case len(r.Who) == 0:

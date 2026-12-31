@@ -35,6 +35,8 @@ var _action_generation := 0
 
 func _ready() -> void:
 	_refresh_button.pressed.connect(func() -> void:
+		if _busy:
+			return
 		_clear_action_feedback()
 		_refresh())
 	_show_done.toggled.connect(func(_shown: bool) -> void:
@@ -258,6 +260,7 @@ func _show_details() -> void:
 
 
 func _update_actions() -> void:
+	_refresh_button.disabled = _busy
 	_done.text = "Not done after all" if _selected.get("done", false) else "Done"
 	_done.disabled = _busy or _unavailable or _selected.is_empty() or not _read_only.is_empty()
 	_open_item.disabled = _busy or _link_args().is_empty()
@@ -274,11 +277,11 @@ func _change_done() -> void:
 	var reply := await _send("secretary_done", {
 		"id": _selected["id"], "stamp": _selected["stamp"], "done": not _selected["done"]
 	})
+	if not reply.get("ok", false):
+		_report_action_error(str(reply.get("error", "Could not confirm the change. Refresh before trying again.")), generation, action)
 	if not _same_panel(generation):
 		return
 	_busy = false
-	if not reply.get("ok", false) and action == _action_generation:
-		_show_action_error(str(reply.get("error", "Could not confirm the change. Refresh before trying again.")))
 	_refresh()
 
 
@@ -298,8 +301,8 @@ func _open_link() -> void:
 	var generation := _panel_generation
 	var action := _action_generation
 	var reply := await _send(OPEN_ITEM, args)
-	if _same_panel(generation) and action == _action_generation and reply.has("error"):
-		_show_action_error(str(reply["error"]))
+	if reply.has("error"):
+		_report_action_error(str(reply["error"]), generation, action)
 
 
 func _clear_action_feedback() -> void:
@@ -308,7 +311,8 @@ func _clear_action_feedback() -> void:
 	_action_feedback.text = ""
 
 
-func _show_action_error(message: String) -> void:
-	_action_feedback.text = message
-	_action_feedback.show()
+func _report_action_error(message: String, generation: int, action: int) -> void:
 	push_warning("Secretary action failed: " + message)
+	if _same_panel(generation) and action == _action_generation:
+		_action_feedback.text = message
+		_action_feedback.show()
