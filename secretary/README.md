@@ -42,7 +42,9 @@ The desk is shared work context. Entries and replies there carry no approval aut
 
 ## Running sessions
 
-The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's Unix socket (`unix:///absolute/socket/path`) or loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Open Minerva chats and terminals are shown as open. Last activity is **Unknown** where a source provides no timestamp. The terminal timestamp is its last input.
+The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's Unix socket (`unix:///absolute/socket/path`) or loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.
+
+Codex 0.180.0 reapplies its startup managed residency setting on every handshake. Leave **Codex server** blank to keep the board disconnected.
 
 Select a piece of work, then use **Session links…** to link a session from **Agents with no known work** or to remove a link you chose. **Link as** also confirms the named person on that record. Your selections are private local preferences for that desk and record.
 

@@ -72,13 +72,22 @@ func claudeSessions(ctx context.Context) ([]sessionView, error) {
 		Name      string `json:"name"`
 		CWD       string `json:"cwd"`
 		UpdatedAt int64  `json:"updatedAt"`
+		Status    string `json:"status"`
+		State     string `json:"state"`
 	}
 	if err := json.Unmarshal(data, &listed); err != nil || listed == nil {
 		return nil, fmt.Errorf("Claude Code did not return an active-session list")
 	}
 	rows := make([]sessionView, 0, len(listed))
 	for _, item := range listed {
-		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD, "Running", millis(item.UpdatedAt)))
+		state := "Running"
+		if item.Status != "" {
+			state += " · reported status " + item.Status
+		}
+		if item.State != "" {
+			state += " · reported state " + item.State
+		}
+		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD, state, millis(item.UpdatedAt)))
 	}
 	return rows, nil
 }
@@ -185,7 +194,9 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 		return nil, err
 	}
 	if err := codexCall(ctx, conn, 1, "initialize", map[string]any{
-		"clientInfo": map[string]string{"name": "secretary", "version": "0.1.0"},
+		// This app-server identity skips writes to the process originator,
+		// User-Agent suffix and automatic gateway-login initialization.
+		"clientInfo": map[string]string{"name": "codex_app_server_daemon", "title": "Secretary", "version": "0.1.0"},
 	}, nil); err != nil {
 		return nil, err
 	}
@@ -194,7 +205,8 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 	}
 	var rows []sessionView
 	var cursor *string
-	for id := 2; ; id++ {
+	id := 2
+	for {
 		params := map[string]any{"limit": 100}
 		if cursor != nil {
 			params["cursor"] = *cursor
@@ -206,6 +218,7 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 		if err := codexCall(ctx, conn, id, "thread/loaded/list", params, &page); err != nil {
 			return nil, err
 		}
+		id++
 		if page.Data == nil {
 			return nil, fmt.Errorf("Codex did not return a loaded-thread list")
 		}
@@ -213,10 +226,42 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 			rows = append(rows, newSession("Codex", id, "", "", "Loaded", ""))
 		}
 		if page.NextCursor == nil {
-			return rows, nil
+			break
 		}
 		cursor = page.NextCursor
 	}
+	result := rows[:0]
+	for _, row := range rows {
+		var metadata struct {
+			Thread struct {
+				Name      string
+				CWD       string
+				UpdatedAt int64 `json:"updatedAt"`
+				Status    struct{ Type string }
+			}
+		}
+		// Decode only the display metadata. The server also sends a short
+		// preview, which is neither mapped, logged nor returned to the panel.
+		err := codexCall(ctx, conn, id, "thread/read", map[string]any{
+			"threadId": row.ID, "includeTurns": false,
+		}, &metadata)
+		id++
+		if err == nil {
+			thread := metadata.Thread
+			if thread.Status.Type == "notLoaded" {
+				continue
+			}
+			row.Name, row.Folder = thread.Name, thread.CWD
+			if thread.Status.Type != "" {
+				row.State += " · reported " + thread.Status.Type
+			}
+			if thread.UpdatedAt > 0 {
+				row.Activity = time.Unix(thread.UpdatedAt, 0).UTC().Format(time.RFC3339)
+			}
+		}
+		result = append(result, row)
+	}
+	return result, nil
 }
 
 func codexEndpoint(raw string) (string, websocket.Dialer, error) {

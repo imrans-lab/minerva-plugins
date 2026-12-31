@@ -38,6 +38,8 @@ var _panel_generation := 0
 var _action_generation := 0
 var _session_board: Dictionary = {}
 var _sessions_stale := true
+var _session_menu_row := ""
+var _menu_delayed_refresh := false
 
 
 func _ready() -> void:
@@ -52,6 +54,8 @@ func _ready() -> void:
 	_done.pressed.connect(_change_done)
 	_open_item.pressed.connect(_open_link)
 	_session_links.item_selected.connect(_change_session_link)
+	_session_person.get_popup().popup_hide.connect(_session_menu_closed)
+	_session_links.get_popup().popup_hide.connect(_session_menu_closed)
 	_session_expiry.timeout.connect(_expire_sessions)
 	_poll.timeout.connect(_refresh)
 
@@ -71,6 +75,7 @@ func _on_panel_unload() -> void:
 	_unavailable = true
 	_poll.stop()
 	_session_expiry.stop()
+	_menu_delayed_refresh = false
 
 
 func _same_panel(generation: int) -> bool:
@@ -79,6 +84,9 @@ func _same_panel(generation: int) -> bool:
 
 func _refresh() -> void:
 	if _busy:
+		return
+	if _session_menu_open():
+		_menu_delayed_refresh = true
 		return
 	_busy = true
 	_update_actions()
@@ -389,14 +397,20 @@ func _session_name(session: Dictionary) -> String:
 
 func _add_session_label(parent: Node, session: Dictionary) -> void:
 	var activity_label := "Last input " if session.get("source") == "Minerva terminals" else "Last activity "
-	var facts := PackedStringArray([_session_name(session), _known(session, "state"),
-		activity_label + _known(session, "activity")])
+	var facts := PackedStringArray([_session_name(session), _known(session, "state")])
+	var activity := str(session.get("activity", ""))
+	if not activity.is_empty():
+		facts.append(activity_label + activity)
 	var who := str(session.get("who", ""))
 	if not who.is_empty():
 		facts.append(who)
 	if session.get("changed", false):
 		facts.append("Name or folder changed")
-	_add_label(parent, " · ".join(facts)).tooltip_text = str(session.get("id", ""))
+	var tooltip := str(session.get("id", ""))
+	var folder := str(session.get("folder", ""))
+	if not folder.is_empty():
+		tooltip += "\nFolder " + folder
+	_add_label(parent, " · ".join(facts)).tooltip_text = tooltip
 
 
 func _add_label(parent: Node, message: String) -> Label:
@@ -408,12 +422,22 @@ func _add_label(parent: Node, message: String) -> Label:
 
 
 func _draw_session_links() -> void:
+	if _session_menu_open():
+		return
+	var row_id := str(_selected.get("id", ""))
+	var prior_person := ""
+	if row_id == _session_menu_row and _session_person.selected > 0:
+		prior_person = str(_session_person.get_item_metadata(_session_person.selected))
+	_session_menu_row = row_id
 	_session_person.clear()
 	_session_person.add_item("Link to work")
+	_session_person.select(0)
 	var people: Array = _selected.get("who") if _selected.get("who") is Array else []
 	for person: String in people:
 		_session_person.add_item("Link as " + person)
 		_session_person.set_item_metadata(_session_person.item_count - 1, person)
+		if prior_person == person:
+			_session_person.select(_session_person.item_count - 1)
 	_session_person.visible = not _sessions_stale and _session_person.item_count > 1 and not _selected.get("done", false)
 	_session_links.clear()
 	_session_links.add_item("Session links…")
@@ -424,6 +448,23 @@ func _draw_session_links() -> void:
 		_add_link_choice("Remove", pick, true)
 	_session_links.select(0)
 	_update_actions()
+
+
+func _session_menu_open() -> bool:
+	return _session_links.get_popup().visible or _session_person.get_popup().visible
+
+
+func _session_menu_closed() -> void:
+	_after_session_menu.call_deferred()
+
+
+func _after_session_menu() -> void:
+	if not is_inside_tree() or _session_menu_open():
+		return
+	_draw_session_links()
+	if _menu_delayed_refresh:
+		_menu_delayed_refresh = false
+		_refresh()
 
 
 func _add_link_choice(verb: String, session: Dictionary, unlink: bool) -> void:
@@ -439,7 +480,7 @@ func _add_link_choice(verb: String, session: Dictionary, unlink: bool) -> void:
 
 
 func _change_session_link(index: int) -> void:
-	if index == 0 or _session_links.disabled:
+	if index == 0 or _session_links.disabled or _sessions_stale:
 		return
 	var args: Dictionary = _session_links.get_item_metadata(index)
 	args["id"] = _selected["id"]
