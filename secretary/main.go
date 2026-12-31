@@ -145,6 +145,9 @@ func (s *server) handle(ctx context.Context, msg message) {
 		case "secretary_done":
 			err = s.setDone(workCtx, call.Arguments)
 			body = map[string]any{"ok": true}
+		case "secretary_link_session":
+			err = s.changeLink(workCtx, call.Arguments)
+			body = map[string]any{"ok": true}
 		default:
 			err = fmt.Errorf("unknown Secretary panel channel %q", call.Name)
 		}

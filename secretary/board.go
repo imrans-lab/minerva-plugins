@@ -34,37 +34,43 @@ type docketItem struct {
 }
 
 type work struct {
-	Why          string   `json:"why"`
-	Who          []string `json:"who"`
-	WaitingFor   string   `json:"waiting_for"`
-	WaitingSince string   `json:"waiting_since"`
-	NeedsOwner   bool     `json:"needs_owner"`
-	Next         string   `json:"next_step"`
-	LooksDone    bool     `json:"looks_finished"`
-	AsOf         string   `json:"as_of"`
-	Author       string   `json:"written_by"`
-	Linked       string   `json:"tracker_item"`
-	Main         *bool    `json:"on_main"`
-	Installed    *bool    `json:"installed"`
-	Released     *bool    `json:"released"`
+	Why          string       `json:"why"`
+	Who          []string     `json:"who"`
+	WaitingFor   string       `json:"waiting_for"`
+	WaitingSince string       `json:"waiting_since"`
+	NeedsOwner   bool         `json:"needs_owner"`
+	Next         string       `json:"next_step"`
+	LooksDone    bool         `json:"looks_finished"`
+	AsOf         string       `json:"as_of"`
+	Author       string       `json:"written_by"`
+	Linked       string       `json:"tracker_item"`
+	Main         *bool        `json:"on_main"`
+	Installed    *bool        `json:"installed"`
+	Released     *bool        `json:"released"`
+	SessionRefs  []sessionRef `json:"sessions,omitempty"`
 }
 
 type row struct {
 	work
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Group    string `json:"group"`
-	Stamp    string `json:"stamp"`
-	Problem  string `json:"problem,omitempty"`
-	Done     bool   `json:"done"`
-	AsOfUnix *int64 `json:"as_of_unix,omitempty"`
-	age      time.Time
+	ID          string        `json:"id"`
+	Title       string        `json:"title"`
+	Group       string        `json:"group"`
+	Stamp       string        `json:"stamp"`
+	Problem     string        `json:"problem,omitempty"`
+	Done        bool          `json:"done"`
+	AsOfUnix    *int64        `json:"as_of_unix,omitempty"`
+	Sessions    []sessionView `json:"session_views,omitempty"`
+	Picks       []sessionRef  `json:"picks,omitempty"`
+	Unconfirmed []string      `json:"unconfirmed,omitempty"`
+	age         time.Time
 }
 
 type boardAction struct {
-	ID    string `json:"id"`
-	Stamp string `json:"stamp"`
-	Done  *bool  `json:"done"`
+	ID      string     `json:"id"`
+	Stamp   string     `json:"stamp"`
+	Done    *bool      `json:"done"`
+	Session sessionRef `json:"session"`
+	Unlink  bool       `json:"unlink"`
 }
 
 func (s *server) docket(ctx context.Context, tool string, args map[string]any, target any) error {
@@ -208,28 +214,40 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	return map[string]any{"ok": true, "rows": rows, "read_only": d.ReadOnly,
+	sessions := s.showSessions(ctx, d, rows)
+	return map[string]any{"ok": true, "rows": rows, "read_only": d.ReadOnly, "session_board": sessions,
 		"checked_at": time.Now().UTC().Format(time.RFC3339)}, nil
 }
 
-func (s *server) setDone(ctx context.Context, action boardAction) error {
-	if action.ID == "" || action.Stamp == "" || action.Done == nil {
-		return fmt.Errorf("Choose a current work row first")
+func (s *server) checkedItem(ctx context.Context, action boardAction) (desk, docketItem, error) {
+	if action.ID == "" || action.Stamp == "" {
+		return desk{}, docketItem{}, fmt.Errorf("Choose a current work row first")
 	}
 	d, err := s.resolveDesk(ctx)
 	if err != nil {
-		return err
+		return desk{}, docketItem{}, err
 	}
 	if d.ReadOnly != "" {
-		return fmt.Errorf("Desk is read-only: %s", d.ReadOnly)
+		return desk{}, docketItem{}, fmt.Errorf("Desk is read-only: %s", d.ReadOnly)
 	}
 	var item docketItem
 	if err := s.docket(ctx, "get", map[string]any{"project": d.Name, "id": action.ID, "include": []string{}}, &item); err != nil {
-		return err
+		return desk{}, docketItem{}, err
 	}
 	if item.ID != action.ID || item.Type != "work_item" || !slices.Contains(item.Tags, workTag) ||
 		item.stamp(d) != action.Stamp || item.Token == "" {
-		return fmt.Errorf("The work row changed or does not support guarded updates. Refresh and try again")
+		return desk{}, docketItem{}, fmt.Errorf("The work row changed or does not support guarded updates. Refresh and try again")
+	}
+	return d, item, nil
+}
+
+func (s *server) setDone(ctx context.Context, action boardAction) error {
+	if action.Done == nil {
+		return fmt.Errorf("Choose a current work row first")
+	}
+	d, item, err := s.checkedItem(ctx, action)
+	if err != nil {
+		return err
 	}
 	if (item.Status == "done") == *action.Done {
 		return nil

@@ -1,0 +1,241 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/url"
+	"os/exec"
+	"strconv"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+type sessionRef struct {
+	Source string `json:"source"`
+	ID     string `json:"id"`
+	Name   string `json:"name,omitempty"`
+	Folder string `json:"folder,omitempty"`
+	Who    string `json:"who,omitempty"`
+}
+
+type sessionView struct {
+	sessionRef
+	State    string `json:"state"`
+	Activity string `json:"activity,omitempty"`
+	Changed  bool   `json:"changed,omitempty"`
+}
+
+type sourceRead struct {
+	name string
+	rows []sessionView
+	err  error
+}
+
+func (s *server) observe(ctx context.Context) map[string]sourceRead {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	sources := map[string]func(context.Context) ([]sessionView, error){
+		"Claude Code": claudeSessions, "Codex": s.codexSessions,
+		"Minerva terminals": s.terminalSessions, "Minerva chats": s.chatSessions,
+	}
+	results := make(chan sourceRead, len(sources))
+	for name, read := range sources {
+		go func(name string, read func(context.Context) ([]sessionView, error)) {
+			rows, err := read(ctx)
+			results <- sourceRead{name, rows, err}
+		}(name, read)
+	}
+	found := make(map[string]sourceRead, len(sources))
+	for range sources {
+		result := <-results
+		found[result.name] = result
+	}
+	return found
+}
+
+func claudeSessions(ctx context.Context) ([]sessionView, error) {
+	cmd := exec.CommandContext(ctx, "claude", "agents", "--json")
+	cmd.Env = append(cmd.Environ(), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+	cmd.WaitDelay = 500 * time.Millisecond
+	data, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("list Claude Code sessions: %w", err)
+	}
+	var listed []struct {
+		ID        string `json:"sessionId"`
+		Name      string `json:"name"`
+		CWD       string `json:"cwd"`
+		UpdatedAt int64  `json:"updatedAt"`
+	}
+	if err := json.Unmarshal(data, &listed); err != nil || listed == nil {
+		return nil, fmt.Errorf("Claude Code did not return an active-session list")
+	}
+	rows := make([]sessionView, 0, len(listed))
+	for _, item := range listed {
+		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD, "Running", millis(item.UpdatedAt)))
+	}
+	return rows, nil
+}
+
+func (s *server) terminalSessions(ctx context.Context) ([]sessionView, error) {
+	var listing struct {
+		Terminals []struct {
+			ID, Name string
+			Alive    *bool
+			CWD      string
+			Input    int64 `json:"last_input_ms"`
+		}
+	}
+	if err := s.capability(ctx, "mcp.proxy:minerva_terminal_list", map[string]any{}, &listing); err != nil {
+		return nil, err
+	}
+	if listing.Terminals == nil {
+		return nil, fmt.Errorf("Minerva did not return a terminal list")
+	}
+	rows := make([]sessionView, 0, len(listing.Terminals))
+	for _, item := range listing.Terminals {
+		if item.Alive != nil && *item.Alive {
+			rows = append(rows, newSession("Minerva terminals", item.ID, item.Name, item.CWD, "Open terminal", millis(item.Input)))
+		}
+	}
+	return rows, nil
+}
+
+func (s *server) chatSessions(ctx context.Context) ([]sessionView, error) {
+	var listing struct {
+		Chats []struct {
+			ID       string `json:"chat_id"`
+			Name     string
+			Archived bool
+		}
+	}
+	if err := s.capability(ctx, "mcp.proxy:minerva_list_chats", map[string]any{}, &listing); err != nil {
+		return nil, err
+	}
+	if listing.Chats == nil {
+		return nil, fmt.Errorf("Minerva did not return a chat list")
+	}
+	rows := make([]sessionView, 0, len(listing.Chats))
+	for _, item := range listing.Chats {
+		if !item.Archived {
+			rows = append(rows, newSession("Minerva chats", item.ID, item.Name, "", "Open chat", ""))
+		}
+	}
+	return rows, nil
+}
+
+func millis(stamp int64) string {
+	if stamp <= 0 {
+		return ""
+	}
+	return time.UnixMilli(stamp).UTC().Format(time.RFC3339)
+}
+
+func newSession(source, id, name, folder, state, activity string) sessionView {
+	return sessionView{sessionRef: sessionRef{Source: source, ID: id, Name: name, Folder: folder},
+		State: state, Activity: activity}
+}
+
+func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
+	var setting struct{ Value string }
+	if err := s.capability(ctx, "host.settings.get", map[string]any{"key": "codex_server"}, &setting); err != nil {
+		return nil, err
+	}
+	addr, err := url.Parse(setting.Value)
+	if err != nil || !codexLoopback(addr) {
+		return nil, fmt.Errorf("set Codex server to a local app-server WebSocket URL")
+	}
+	dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
+	conn, response, err := dialer.DialContext(ctx, addr.String(), nil)
+	if err != nil {
+		if response != nil {
+			if closeErr := response.Body.Close(); closeErr != nil {
+				return nil, fmt.Errorf("close rejected Codex handshake: %w", closeErr)
+			}
+		}
+		return nil, fmt.Errorf("connect to Codex: %w", err)
+	}
+	defer conn.Close()
+	conn.SetReadLimit(1 << 20)
+	deadline := time.Now().Add(4 * time.Second)
+	if end, ok := ctx.Deadline(); ok {
+		deadline = end
+	}
+	if err := conn.SetReadDeadline(deadline); err != nil {
+		return nil, err
+	}
+	if err := conn.SetWriteDeadline(deadline); err != nil {
+		return nil, err
+	}
+	if err := codexCall(conn, 1, "initialize", map[string]any{
+		"clientInfo": map[string]string{"name": "secretary", "version": "0.1.0"},
+	}, nil); err != nil {
+		return nil, err
+	}
+	if err := conn.WriteJSON(map[string]string{"method": "initialized"}); err != nil {
+		return nil, err
+	}
+	var rows []sessionView
+	var cursor *string
+	for id := 2; ; id++ {
+		params := map[string]any{"limit": 100}
+		if cursor != nil {
+			params["cursor"] = *cursor
+		}
+		var page struct {
+			Data       []string
+			NextCursor *string `json:"nextCursor"`
+		}
+		if err := codexCall(conn, id, "thread/loaded/list", params, &page); err != nil {
+			return nil, err
+		}
+		if page.Data == nil {
+			return nil, fmt.Errorf("Codex did not return a loaded-thread list")
+		}
+		for _, id := range page.Data {
+			rows = append(rows, newSession("Codex", id, "", "", "Loaded", ""))
+		}
+		if page.NextCursor == nil {
+			return rows, nil
+		}
+		cursor = page.NextCursor
+	}
+}
+
+func codexLoopback(addr *url.URL) bool {
+	ip := net.ParseIP(addr.Hostname())
+	port, err := strconv.ParseUint(addr.Port(), 10, 16)
+	return addr.Scheme == "ws" && ip.IsLoopback() && err == nil && port != 0 &&
+		addr.User == nil && addr.RawQuery == "" && addr.Fragment == "" &&
+		(addr.Path == "" || addr.Path == "/")
+}
+
+func codexCall(conn *websocket.Conn, id int, method string, params map[string]any, target any) error {
+	if err := conn.WriteJSON(map[string]any{"id": id, "method": method, "params": params}); err != nil {
+		return fmt.Errorf("send Codex %s: %w", method, err)
+	}
+	for {
+		var reply struct {
+			ID     int
+			Result json.RawMessage
+			Error  json.RawMessage
+		}
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			return fmt.Errorf("read Codex %s: %w", method, err)
+		}
+		if err := json.Unmarshal(data, &reply); err != nil || reply.ID != id {
+			continue
+		}
+		if len(reply.Error) != 0 || len(reply.Result) == 0 {
+			return fmt.Errorf("Codex refused %s", method)
+		}
+		if target == nil {
+			return nil
+		}
+		return json.Unmarshal(reply.Result, target)
+	}
+}

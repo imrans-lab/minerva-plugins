@@ -35,10 +35,24 @@ unique_name_in_owner = true
 disabled = true
 text = "Open tracker item"
 
+[node name="SessionPerson" type="OptionButton" parent="Layout/Actions"]
+unique_name_in_owner = true
+visible = false
+
+[node name="SessionLinks" type="OptionButton" parent="Layout/Actions"]
+unique_name_in_owner = true
+disabled = true
+fit_to_longest_item = false
+
 [node name="Feedback" type="Label" parent="Layout"]
 unique_name_in_owner = true
 autowrap_mode = 3
 text = "Reading the desk…"
+
+[node name="SessionStatus" type="Label" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+autowrap_mode = 3
 
 [node name="ActionFeedback" type="RichTextLabel" parent="Layout"]
 unique_name_in_owner = true

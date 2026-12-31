@@ -40,6 +40,22 @@ Avoid replacing the open desk with a same-name copy during a Done or reopen acti
 
 The desk is shared work context. Entries and replies there carry no approval authority.
 
+## Running sessions
+
+The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Open Minerva chats and terminals are shown as open. Last activity is **Unknown** where a source provides no timestamp. The terminal timestamp is its last input.
+
+Select a piece of work, then use **Session links…** to link a session from **Agents with no known work** or to remove a link you chose. **Link as** also confirms the named person on that record. Your selections are private local preferences for that desk and record.
+
+An agent can record its own confirmed link in the optional `sessions` array in the work record:
+
+```json
+"sessions": [
+  {"source": "Claude Code", "id": "FULL-SESSION-ID", "who": "Design reviewer", "name": "Review drawings", "folder": "/path/to/work"}
+]
+```
+
+Use the exact ID and a source name of `Claude Code`, `Codex`, `Minerva terminals`, or `Minerva chats`. Supply `who` only for the person identified in the record. Optional `name` and `folder` are the values when linked, so the board can flag a later change when the source reports it.
+
 ## Board check
 
 Build the candidate before the check. Run `scripts/run-gd-tests.sh --plugin secretary /path/to/isolated/Minerva` in an isolated Linux container with Minerva's native terminal extension and schema helper. Set `SECRETARY_T1_CANDIDATE` to the staged plugin directory with the built `secretary-plugin`, `SECRETARY_T1_DOCKET_DIR` to the installed Docket plugin package, and `SECRETARY_T1_DOCKET_BIN` to the standalone Docket executable in that package. Set `SECRETARY_T1_PROFILE` to the exact, fresh Minerva user-data directory for the run. T1 starts its own Docket on container loopback and creates only synthetic work records there.

@@ -15,16 +15,23 @@
       "label": "Desk file",
       "default": "~/.local/share/secretary/desk.dct",
       "help": "Absolute path to the private, file-backed project already open in standalone Docket. Keep this file outside repositories."
+    },
+    {
+      "key": "codex_server",
+      "type": "string",
+      "label": "Codex server",
+      "default": "",
+      "help": "WebSocket address of the app-server that owns your Codex sessions, such as ws://127.0.0.1:42881. Leave blank to show unknown."
     }
   ],
   "ui": {
-    "ipc_messages": ["secretary_board", "secretary_done", "capability:mcp.proxy:minerva_docket_gui_open"],
+    "ipc_messages": ["secretary_board", "secretary_done", "secretary_link_session", "capability:mcp.proxy:minerva_docket_gui_open"],
     "panels": [{
       "name": "board",
       "kind": "godot_scene",
       "entry_scene": "ui/Board.tscn",
       "scripts": ["ui/board.gd"],
-      "ipc_channels": ["secretary_board", "secretary_done", "capability:mcp.proxy:minerva_docket_gui_open"],
+      "ipc_channels": ["secretary_board", "secretary_done", "secretary_link_session", "capability:mcp.proxy:minerva_docket_gui_open"],
       "save_mode": "none"
     }]
   },
@@ -35,9 +42,11 @@
       "mcp.proxy:minerva_docket_query",
       "mcp.proxy:minerva_docket_get",
       "mcp.proxy:minerva_docket_transition",
-      "mcp.proxy:minerva_docket_gui_open"
+      "mcp.proxy:minerva_docket_gui_open",
+      "mcp.proxy:minerva_terminal_list",
+      "mcp.proxy:minerva_list_chats"
     ],
-    "network": {"mode": "none"},
+    "network": {"mode": "localhost"},
     "filesystem": {"mode": "none", "paths": []}
   },
   "setup": {

@@ -1,0 +1,226 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+type sessionKey struct{ source, id string }
+
+func (ref sessionRef) key() sessionKey { return sessionKey{ref.Source, ref.ID} }
+
+type sessionBoard struct {
+	Unassigned  []sessionView `json:"unassigned"`
+	Unavailable []string      `json:"unavailable"`
+	ChoiceError string        `json:"choice_error,omitempty"`
+}
+
+func (s *server) showSessions(ctx context.Context, d desk, rows []row) sessionBoard {
+	evidence := s.observe(ctx)
+	result := sessionBoard{Unassigned: []sessionView{}, Unavailable: []string{}}
+	observed := make(map[sessionKey]sessionView)
+	ambiguous := make(map[sessionKey]bool)
+	for _, source := range evidence {
+		if source.err != nil {
+			result.Unavailable = append(result.Unavailable, source.name)
+			continue
+		}
+		for _, session := range source.rows {
+			if session.ID == "" {
+				continue
+			}
+			key := session.key()
+			if _, exists := observed[key]; exists {
+				ambiguous[key] = true
+			}
+			observed[key] = session
+		}
+	}
+	for key := range ambiguous {
+		delete(observed, key)
+	}
+	slices.Sort(result.Unavailable)
+	used := make(map[sessionKey]bool)
+	for i := range rows {
+		r := &rows[i]
+		if r.Done {
+			continue
+		}
+		picks, err := readPicks(d, r.ID)
+		if err != nil {
+			result.ChoiceError = "Could not read your saved session links."
+		}
+		r.applySessions(picks, observed, evidence, ambiguous, used)
+	}
+	for key, session := range observed {
+		if !used[key] {
+			result.Unassigned = append(result.Unassigned, session)
+		}
+	}
+	slices.SortFunc(result.Unassigned, func(a, b sessionView) int {
+		return strings.Compare(a.Source+"\x00"+a.Name+"\x00"+a.ID, b.Source+"\x00"+b.Name+"\x00"+b.ID)
+	})
+	return result
+}
+
+func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionView,
+	evidence map[string]sourceRead, ambiguous, used map[sessionKey]bool) {
+	r.Picks = picks
+	confirmed := make(map[sessionKey]bool)
+	presentPeople := make(map[string]bool)
+	absentPeople := make(map[string]bool)
+	anyPresent, allAbsent := false, true
+	for _, ref := range append(slices.Clone(picks), r.SessionRefs...) {
+		key := ref.key()
+		if ref.ID == "" || ref.Source == "" || confirmed[key] {
+			continue
+		}
+		confirmed[key] = true
+		view, seen := observed[key]
+		if seen {
+			used[key] = true
+			anyPresent = true
+			presentPeople[ref.Who] = true
+			view.Changed = (ref.Name != "" && view.Name != "" && ref.Name != view.Name) ||
+				(ref.Folder != "" && view.Folder != "" && ref.Folder != view.Folder)
+			view.Who = ref.Who
+		} else {
+			view = sessionView{sessionRef: ref, State: "Unknown"}
+			source, known := evidence[ref.Source]
+			if known && source.err == nil && !ambiguous[key] && ref.Source != "Codex" {
+				absentPeople[ref.Who] = true
+				continue
+			}
+			allAbsent = false
+		}
+		r.Sessions = append(r.Sessions, view)
+	}
+	for _, who := range r.Who {
+		if !presentPeople[who] {
+			r.Unconfirmed = append(r.Unconfirmed, who)
+		}
+		allAbsent = allAbsent && absentPeople[who]
+	}
+	if r.Group == "Nobody on it" && anyPresent {
+		r.Group = "Being worked on"
+	}
+	if r.Group == "Being worked on" && len(confirmed) > 0 && !anyPresent && allAbsent {
+		r.Group = "Nobody on it"
+	}
+}
+
+// Owner picks are UI preferences, keyed by the exact desk, record and session.
+// A pick never rewrites the Docket record or its content token.
+func pickDirectory(d desk, id string) (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("find Secretary preferences: %w", err)
+	}
+	scope := sha256.Sum256([]byte(d.Path + "\x00" + id))
+	return filepath.Join(base, "Minerva", "secretary", "links", fmt.Sprintf("%x", scope)), nil
+}
+
+func readPicks(d desk, id string) ([]sessionRef, error) {
+	dir, err := pickDirectory(d, id)
+	if err != nil {
+		return nil, err
+	}
+	files, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var picks []sessionRef
+	for _, file := range files {
+		if !file.Type().IsRegular() || filepath.Ext(file.Name()) != ".json" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, file.Name()))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var pick sessionRef
+		if err := json.Unmarshal(data, &pick); err != nil {
+			return nil, err
+		}
+		picks = append(picks, pick)
+	}
+	return picks, nil
+}
+
+func (s *server) changeLink(ctx context.Context, action boardAction) error {
+	d, item, err := s.checkedItem(ctx, action)
+	if err != nil {
+		return err
+	}
+	if item.Status == "done" {
+		return fmt.Errorf("Reopen the work before changing its session links")
+	}
+	pick := action.Session
+	dir, err := pickDirectory(d, item.ID)
+	if err != nil {
+		return err
+	}
+	key := sha256.Sum256([]byte(pick.Source + "\x00" + pick.ID))
+	path := filepath.Join(dir, fmt.Sprintf("%x.json", key))
+	if action.Unlink {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove the saved session link: %w", err)
+		}
+		return nil
+	}
+	if pick.Who != "" && !slices.Contains(item.row(d).Who, pick.Who) {
+		return fmt.Errorf("Choose a person on the current record")
+	}
+	snapshot := s.observe(ctx)
+	source, supported := snapshot[pick.Source]
+	if !supported || source.err != nil {
+		return fmt.Errorf("The selected session source is unavailable")
+	}
+	var match []sessionRef
+	for _, seen := range source.rows {
+		if seen.ID == pick.ID && seen.ID != "" {
+			match = append(match, seen.sessionRef)
+		}
+	}
+	if len(match) != 1 {
+		return fmt.Errorf("The selected session is no longer uniquely visible")
+	}
+	ref := match[0]
+	ref.Who = pick.Who
+	return savePick(dir, path, ref)
+}
+
+func savePick(dir, path string, pick sessionRef) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".pick-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	writeErr := json.NewEncoder(file).Encode(pick)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := os.Rename(file.Name(), path); err != nil {
+		return fmt.Errorf("save the session link: %w", err)
+	}
+	return nil
+}
