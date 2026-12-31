@@ -11,9 +11,17 @@ import (
 	"strings"
 )
 
-type sessionKey struct{ source, id string }
+type sessionKey struct{ source, id, instance string }
 
-func (ref sessionRef) key() sessionKey { return sessionKey{ref.Source, ref.ID} }
+func (ref sessionRef) key() sessionKey { return sessionKey{ref.Source, ref.ID, ref.Instance} }
+
+func (ref sessionRef) verifiable() bool {
+	return ref.ID != "" && ref.Source != "" && (ref.Source != "Minerva terminals" || ref.Instance != "")
+}
+
+func (ref sessionRef) provesRunning() bool {
+	return ref.Source == "Claude Code" || ref.Source == "Codex"
+}
 
 type sessionBoard struct {
 	Unassigned  []sessionView `json:"unassigned"`
@@ -52,7 +60,7 @@ func (s *server) showSessions(ctx context.Context, d desk, rows []row) sessionBo
 		if r.Done {
 			continue
 		}
-		picks, err := readPicks(d, r.ID)
+		picks, err := readPicks(ctx, d, r.ID)
 		if err != nil {
 			result.ChoiceError = "Could not read your saved session links."
 		}
@@ -74,7 +82,6 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 	r.Picks = picks
 	confirmed := make(map[sessionKey]bool)
 	presentPeople := make(map[string]bool)
-	absentPeople := make(map[string]bool)
 	anyPresent, allAbsent := false, true
 	for _, ref := range append(slices.Clone(picks), r.SessionRefs...) {
 		key := ref.key()
@@ -83,18 +90,19 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		}
 		confirmed[key] = true
 		view, seen := observed[key]
-		if seen {
+		if seen && ref.verifiable() {
 			used[key] = true
 			anyPresent = true
-			presentPeople[ref.Who] = true
+			if ref.provesRunning() {
+				presentPeople[ref.Who] = true
+			}
 			view.Changed = (ref.Name != "" && view.Name != "" && ref.Name != view.Name) ||
 				(ref.Folder != "" && view.Folder != "" && ref.Folder != view.Folder)
 			view.Who = ref.Who
 		} else {
 			view = sessionView{sessionRef: ref, State: "Unknown"}
 			source, known := evidence[ref.Source]
-			if known && source.err == nil && !ambiguous[key] && ref.Source != "Codex" {
-				absentPeople[ref.Who] = true
+			if known && source.err == nil && !ambiguous[key] && ref.Source != "Codex" && ref.verifiable() {
 				continue
 			}
 			allAbsent = false
@@ -105,7 +113,6 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		if !presentPeople[who] {
 			r.Unconfirmed = append(r.Unconfirmed, who)
 		}
-		allAbsent = allAbsent && absentPeople[who]
 	}
 	if r.Group == "Nobody on it" && anyPresent {
 		r.Group = "Being worked on"
@@ -126,7 +133,10 @@ func pickDirectory(d desk, id string) (string, error) {
 	return filepath.Join(base, "Minerva", "secretary", "links", fmt.Sprintf("%x", scope)), nil
 }
 
-func readPicks(d desk, id string) ([]sessionRef, error) {
+func readPicks(ctx context.Context, d desk, id string) ([]sessionRef, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	dir, err := pickDirectory(d, id)
 	if err != nil {
 		return nil, err
@@ -140,6 +150,9 @@ func readPicks(d desk, id string) ([]sessionRef, error) {
 	}
 	var picks []sessionRef
 	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return picks, err
+		}
 		if !file.Type().IsRegular() || filepath.Ext(file.Name()) != ".json" {
 			continue
 		}
@@ -172,9 +185,12 @@ func (s *server) changeLink(ctx context.Context, action boardAction) error {
 	if err != nil {
 		return err
 	}
-	key := sha256.Sum256([]byte(pick.Source + "\x00" + pick.ID))
+	key := sha256.Sum256([]byte(pick.Source + "\x00" + pick.ID + "\x00" + pick.Instance))
 	path := filepath.Join(dir, fmt.Sprintf("%x.json", key))
 	if action.Unlink {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("remove the saved session link: %w", err)
 		}
@@ -183,6 +199,9 @@ func (s *server) changeLink(ctx context.Context, action boardAction) error {
 	if pick.Who != "" && !slices.Contains(item.row(d).Who, pick.Who) {
 		return fmt.Errorf("Choose a person on the current record")
 	}
+	if !pick.verifiable() {
+		return fmt.Errorf("The selected session has no verified instance")
+	}
 	snapshot := s.observe(ctx)
 	source, supported := snapshot[pick.Source]
 	if !supported || source.err != nil {
@@ -190,7 +209,7 @@ func (s *server) changeLink(ctx context.Context, action boardAction) error {
 	}
 	var match []sessionRef
 	for _, seen := range source.rows {
-		if seen.ID == pick.ID && seen.ID != "" {
+		if seen.key() == pick.key() {
 			match = append(match, seen.sessionRef)
 		}
 	}
@@ -199,10 +218,13 @@ func (s *server) changeLink(ctx context.Context, action boardAction) error {
 	}
 	ref := match[0]
 	ref.Who = pick.Who
-	return savePick(dir, path, ref)
+	return savePick(ctx, dir, path, ref)
 }
 
-func savePick(dir, path string, pick sessionRef) error {
+func savePick(ctx context.Context, dir, path string, pick sessionRef) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -218,6 +240,9 @@ func savePick(dir, path string, pick sessionRef) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := os.Rename(file.Name(), path); err != nil {
 		return fmt.Errorf("save the session link: %w", err)

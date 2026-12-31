@@ -52,17 +52,18 @@ type work struct {
 
 type row struct {
 	work
-	ID          string        `json:"id"`
-	Title       string        `json:"title"`
-	Group       string        `json:"group"`
-	Stamp       string        `json:"stamp"`
-	Problem     string        `json:"problem,omitempty"`
-	Done        bool          `json:"done"`
-	AsOfUnix    *int64        `json:"as_of_unix,omitempty"`
-	Sessions    []sessionView `json:"session_views,omitempty"`
-	Picks       []sessionRef  `json:"picks,omitempty"`
-	Unconfirmed []string      `json:"unconfirmed,omitempty"`
-	age         time.Time
+	ID            string        `json:"id"`
+	Title         string        `json:"title"`
+	Group         string        `json:"group"`
+	RecordedGroup string        `json:"recorded_group"`
+	Stamp         string        `json:"stamp"`
+	Problem       string        `json:"problem,omitempty"`
+	Done          bool          `json:"done"`
+	AsOfUnix      *int64        `json:"as_of_unix,omitempty"`
+	Sessions      []sessionView `json:"session_views,omitempty"`
+	Picks         []sessionRef  `json:"picks,omitempty"`
+	Unconfirmed   []string      `json:"unconfirmed,omitempty"`
+	age           time.Time
 }
 
 type boardAction struct {
@@ -206,7 +207,9 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 	}
 	rows := make([]row, 0, len(listing.Items))
 	for _, item := range listing.Items {
-		rows = append(rows, item.row(d))
+		r := item.row(d)
+		r.RecordedGroup = r.Group
+		rows = append(rows, r)
 	}
 	slices.SortFunc(rows, func(a, b row) int {
 		if order := a.age.Compare(b.age); order != 0 {

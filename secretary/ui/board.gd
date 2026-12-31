@@ -22,6 +22,7 @@ const OPEN_ITEM := "capability:mcp.proxy:minerva_docket_gui_open"
 @onready var _session_status: Label = %SessionStatus
 @onready var _session_links: OptionButton = %SessionLinks
 @onready var _session_person: OptionButton = %SessionPerson
+@onready var _session_expiry: Timer = %SessionExpiry
 
 var _rows: Array = []
 var _selected: Dictionary = {}
@@ -35,6 +36,7 @@ var _reply_seq := 0
 var _panel_generation := 0
 var _action_generation := 0
 var _session_board: Dictionary = {}
+var _sessions_stale := true
 
 
 func _ready() -> void:
@@ -49,6 +51,7 @@ func _ready() -> void:
 	_done.pressed.connect(_change_done)
 	_open_item.pressed.connect(_open_link)
 	_session_links.item_selected.connect(_change_session_link)
+	_session_expiry.timeout.connect(_expire_sessions)
 	_poll.timeout.connect(_refresh)
 
 
@@ -56,6 +59,7 @@ func _on_panel_loaded(_context: Dictionary) -> void:
 	_panel_generation += 1
 	_busy = false
 	_unavailable = true
+	_sessions_stale = true
 	_poll.start()
 	_refresh()
 
@@ -65,6 +69,7 @@ func _on_panel_unload() -> void:
 	_busy = false
 	_unavailable = true
 	_poll.stop()
+	_session_expiry.stop()
 
 
 func _same_panel(generation: int) -> bool:
@@ -84,6 +89,8 @@ func _refresh() -> void:
 	if not reply.get("ok", false) or not reply.get("rows") is Array:
 		var was_available := not _unavailable
 		_unavailable = true
+		_sessions_stale = true
+		_session_expiry.stop()
 		var stale := "\nShowing the last successful read from %s." % _checked_at if _has_read else ""
 		_feedback.text = "%s%s" % [reply.get("error", "Desk unavailable."), stale]
 		_feedback.show()
@@ -94,14 +101,16 @@ func _refresh() -> void:
 			_update_ages()
 			_update_actions()
 		return
-	var was_unavailable := _unavailable
+	var redraw := _unavailable or _sessions_stale
 	_unavailable = false
+	_sessions_stale = false
+	_session_expiry.start()
 	_has_read = true
 	_checked_at = str(reply.get("checked_at", "an unknown time"))
 	_read_only = str(reply.get("read_only", ""))
 	var rows: Array = reply["rows"]
 	var sessions: Dictionary = reply.get("session_board", {})
-	if was_unavailable or rows != _rows or sessions != _session_board:
+	if redraw or rows != _rows or sessions != _session_board:
 		_rows = rows
 		_session_board = sessions
 		_draw()
@@ -163,7 +172,8 @@ func _draw() -> void:
 		_work.add_child(heading)
 		var count := 0
 		for record: Dictionary in _rows:
-			if record.get("group") != group:
+			var group_key := "recorded_group" if _sessions_stale else "group"
+			if record.get(group_key) != group:
 				continue
 			count += 1
 			var title := _add_row(record)
@@ -195,7 +205,7 @@ func _add_row(record: Dictionary) -> Button:
 	release.text = "Main %s  ·  Installed %s  ·  Released %s" % [
 		_mark(record.get("on_main")), _mark(record.get("installed")), _mark(record.get("released"))
 	]
-	if not _unavailable:
+	if not _sessions_stale:
 		for session: Dictionary in record.get("session_views", []):
 			_add_session_label(release.get_parent(), session)
 		var missing: Array = record.get("unconfirmed", [])
@@ -283,7 +293,6 @@ func _show_details() -> void:
 			if not value.is_empty():
 				lines.append("%s  %s" % [labels[key], value])
 		_details.text = "\n".join(lines)
-	_update_actions()
 	_draw_session_links()
 
 
@@ -292,7 +301,7 @@ func _update_actions() -> void:
 	_done.text = "Not done after all" if _selected.get("done", false) else "Done"
 	_done.disabled = _busy or _unavailable or _selected.is_empty() or not _read_only.is_empty()
 	_open_item.disabled = _busy or _link_args().is_empty()
-	_session_links.disabled = _busy or _unavailable or _selected.is_empty() \
+	_session_links.disabled = _busy or _sessions_stale or _selected.is_empty() \
 		or _selected.get("done", false) or not _read_only.is_empty() or _session_links.item_count < 2
 	_session_person.disabled = _session_links.disabled
 
@@ -351,7 +360,7 @@ func _report_action_error(message: String, generation: int, action: int) -> void
 
 func _draw_unassigned(heading: String) -> void:
 	var sessions: Array = _session_board.get("unassigned", [])
-	if _unavailable or sessions.is_empty():
+	if _sessions_stale or sessions.is_empty():
 		return
 	var group := VBoxContainer.new()
 	_work.add_child(group)
@@ -371,8 +380,9 @@ func _session_name(session: Dictionary) -> String:
 
 
 func _add_session_label(parent: Node, session: Dictionary) -> void:
+	var activity_label := "Last input " if session.get("source") == "Minerva terminals" else "Last activity "
 	var facts := PackedStringArray([_session_name(session), _known(session, "state"),
-		"Last activity " + _known(session, "activity")])
+		activity_label + _known(session, "activity")])
 	var who := str(session.get("who", ""))
 	if not who.is_empty():
 		facts.append(who)
@@ -392,24 +402,29 @@ func _add_label(parent: Node, message: String) -> Label:
 func _draw_session_links() -> void:
 	_session_person.clear()
 	_session_person.add_item("Link to work")
-	for person: String in _selected.get("who", []):
+	var people: Array = _selected.get("who") if _selected.get("who") is Array else []
+	for person: String in people:
 		_session_person.add_item("Link as " + person)
 		_session_person.set_item_metadata(_session_person.item_count - 1, person)
-	_session_person.visible = not _unavailable and _session_person.item_count > 1 and not _selected.get("done", false)
+	_session_person.visible = not _sessions_stale and _session_person.item_count > 1 and not _selected.get("done", false)
 	_session_links.clear()
 	_session_links.add_item("Session links…")
 	for session: Dictionary in _session_board.get("unassigned", []):
-		_add_link_choice("Link " + _session_name(session), session, false)
+		if session.get("source") != "Minerva terminals" or session.has("instance"):
+			_add_link_choice("Link", session, false)
 	for pick: Dictionary in _selected.get("picks", []):
-		_add_link_choice("Remove " + _session_name(pick), pick, true)
+		_add_link_choice("Remove", pick, true)
 	_session_links.select(0)
 	_update_actions()
 
 
-func _add_link_choice(title: String, session: Dictionary, unlink: bool) -> void:
-	_session_links.add_item(title)
+func _add_link_choice(verb: String, session: Dictionary, unlink: bool) -> void:
+	var id := str(session["id"])
+	_session_links.add_item("%s %s · %s" % [verb, _session_name(session), id.left(12)])
+	_session_links.get_popup().set_item_tooltip(_session_links.item_count - 1, id)
 	_session_links.set_item_metadata(_session_links.item_count - 1, {
-		"session": {"source": session["source"], "id": session["id"]}, "unlink": unlink
+		"session": {"source": session["source"], "id": id, "instance": session.get("instance", "")},
+		"unlink": unlink
 	})
 
 
@@ -433,3 +448,10 @@ func _change_session_link(index: int) -> void:
 	if _same_panel(generation):
 		_busy = false
 		_refresh()
+
+
+func _expire_sessions() -> void:
+	_sessions_stale = true
+	_session_status.text = "Session evidence expired. Current state is unknown."
+	_session_status.show()
+	_draw()

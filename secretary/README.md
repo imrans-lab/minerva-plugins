@@ -42,7 +42,7 @@ The desk is shared work context. Entries and replies there carry no approval aut
 
 ## Running sessions
 
-The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Open Minerva chats and terminals are shown as open. Last activity is **Unknown** where a source provides no timestamp. The terminal timestamp is its last input.
+The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's Unix socket (`unix:///absolute/socket/path`) or loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Open Minerva chats and terminals are shown as open. Last activity is **Unknown** where a source provides no timestamp. The terminal timestamp is its last input.
 
 Select a piece of work, then use **Session links…** to link a session from **Agents with no known work** or to remove a link you chose. **Link as** also confirms the named person on that record. Your selections are private local preferences for that desk and record.
 
@@ -55,6 +55,8 @@ An agent can record its own confirmed link in the optional `sessions` array in t
 ```
 
 Use the exact ID and a source name of `Claude Code`, `Codex`, `Minerva terminals`, or `Minerva chats`. Supply `who` only for the person identified in the record. Optional `name` and `folder` are the values when linked, so the board can flag a later change when the source reports it.
+
+For a Minerva terminal link, add `instance` as the decimal string of `created_at_ms` from the terminal listing. This identifies the terminal across name changes without reusing its link after a restart. Open terminals and chats do not confirm that a named person is running.
 
 ## Board check
 

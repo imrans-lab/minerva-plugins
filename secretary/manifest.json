@@ -21,7 +21,7 @@
       "type": "string",
       "label": "Codex server",
       "default": "",
-      "help": "WebSocket address of the app-server that owns your Codex sessions, such as ws://127.0.0.1:42881. Leave blank to show unknown."
+      "help": "Address of the app-server that owns your Codex sessions. Use unix:///absolute/socket/path or a loopback URL such as ws://127.0.0.1:42881. Leave blank to show unknown."
     }
   ],
   "ui": {
