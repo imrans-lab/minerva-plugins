@@ -40,6 +40,13 @@ unique_name_in_owner = true
 autowrap_mode = 3
 text = "Reading the desk…"
 
+[node name="ActionFeedback" type="RichTextLabel" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+fit_content = true
+scroll_active = false
+selection_enabled = true
+
 [node name="Scroll" type="ScrollContainer" parent="Layout"]
 unique_name_in_owner = true
 size_flags_vertical = 3

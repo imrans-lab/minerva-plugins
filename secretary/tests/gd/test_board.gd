@@ -61,18 +61,20 @@ func _observe_board() -> String:
 		return "Docket did not report the exact private fixture file."
 
 	var now := int(Time.get_unix_time_from_system())
-	var older := _utc(now - 7800)
+	var waiting_since := _utc(now - 7800)
+	var refreshed := _utc(now - 1200)
 	var newer := _utc(now - 4200)
 	var fixtures := [
-		["Newer decision", newer, ["Reviewer"], true, "A layout is needed"],
-		["Older decision", older, ["Planner"], true, "A choice is needed"],
-		["Unassigned layout", newer, [], false, "A planned layout needs an owner"],
-		["Incomplete sketch", older, [], false, ""],
+		["Newer decision", newer, ["Reviewer"], true, "A layout is needed", ""],
+		["Older decision", refreshed, ["Planner"], true, "A choice is needed", waiting_since],
+		["Unassigned layout", newer, [], false, "A planned layout needs an owner", ""],
+		["Incomplete sketch", refreshed, [], false, "", ""],
 	]
 	for fixture: Array in fixtures:
 		var body := {
 			"why": fixture[4], "who": fixture[2], "needs_owner": fixture[3],
 			"waiting_for": "Layout choice" if fixture[3] else "",
+			"waiting_since": fixture[5],
 			"next_step": "Sketch the layout", "as_of": fixture[1], "written_by": "Fixture coordinator",
 			"on_main": true, "installed": false, "released": null
 		}
@@ -115,25 +117,33 @@ func _observe_board() -> String:
 	deadline = Time.get_ticks_msec() + 25000
 	var names := PackedStringArray()
 	var evidence := PackedStringArray()
+	var summaries := PackedStringArray()
 	while Time.get_ticks_msec() < deadline and names.size() < 7:
 		await create_timer(0.1).timeout
 		names.clear()
 		evidence.clear()
+		summaries.clear()
 		for entry: Node in work_list.get_children():
 			if entry is Label and entry.is_visible_in_tree():
 				names.append(entry.text)
 			elif entry is PanelContainer and entry.is_visible_in_tree():
 				var title: Button = entry.get_node("%Title")
 				var label: Label = entry.get_node("%Evidence")
-				names.append(title.text)
-				evidence.append(label.text)
+				var summary: Label = entry.get_node("%Summary")
+				if title.is_visible_in_tree() and label.is_visible_in_tree() and summary.is_visible_in_tree():
+					names.append(title.text)
+					evidence.append(label.text)
+					summaries.append(summary.text)
 	var expected := PackedStringArray([
 		"Waiting for you", "Older decision", "Newer decision",
 		"Nobody on it", "Unassigned layout", "Incomplete", "Incomplete sketch"
 	])
 	if names != expected:
 		return "Unexpected board order or groups: %s" % [names]
-	if not evidence[0].contains(older) or not evidence[0].contains("(2h ago)") 			or not evidence[1].contains(newer) or not evidence[1].contains("(1h ago)") 			or not evidence[0].contains("Recorded by Fixture coordinator"):
+	if (not evidence[0].contains(refreshed) or not evidence[0].contains("Waiting since " + waiting_since)
+			or not evidence[1].contains(newer) or not evidence[1].contains("(1h ago)")
+			or not evidence[0].contains("Recorded by Fixture coordinator")
+			or not summaries[0].contains("Layout choice")):
 		return "The board did not display the fixture's recorded times and authors: %s" % [evidence]
 	return ""
 

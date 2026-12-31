@@ -23,31 +23,69 @@ type message struct {
 	} `json:"error"`
 }
 
+type outbound struct {
+	ctx     context.Context
+	payload map[string]any
+	sent    chan error
+}
+
 type server struct {
-	encoder *json.Encoder
-	output  sync.Mutex
+	output  chan outbound
 	replies sync.Mutex
 	pending map[string]chan message
 	next    int
 }
 
-func (s *server) send(payload map[string]any) {
-	s.output.Lock()
-	defer s.output.Unlock()
-	payload["jsonrpc"] = "2.0"
-	if err := s.encoder.Encode(payload); err != nil {
-		log.Printf("write host message: %v", err)
+func (s *server) writeOutput(ctx context.Context, encoder *json.Encoder) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case request := <-s.output:
+			err := request.ctx.Err()
+			if err == nil {
+				err = encoder.Encode(request.payload)
+			}
+			request.sent <- err
+			if err != nil && request.ctx.Err() == nil {
+				log.Printf("write host message: %v", err)
+				return
+			}
+		}
 	}
 }
 
-func (s *server) reply(request message, result any) {
-	s.send(map[string]any{"id": request.ID, "result": result})
+// Keep a stuck stdout pipe off the request goroutine. Callers own their
+// deadlines, and the process can exit when the host closes stdin.
+func (s *server) send(ctx context.Context, payload map[string]any) error {
+	payload["jsonrpc"] = "2.0"
+	sent := make(chan error, 1)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case s.output <- outbound{ctx, payload, sent}:
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-sent:
+		return err
+	}
+}
+
+func (s *server) answer(ctx context.Context, payload map[string]any) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if err := s.send(ctx, payload); err != nil {
+		log.Printf("queue host reply: %v", err)
+	}
+}
+
+func (s *server) reply(ctx context.Context, request message, result any) {
+	s.answer(ctx, map[string]any{"id": request.ID, "result": result})
 }
 
 func (s *server) capability(ctx context.Context, name string, args map[string]any, target any) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	s.replies.Lock()
 	s.next++
 	id := fmt.Sprintf("secretary-cap-%d", s.next)
@@ -59,8 +97,10 @@ func (s *server) capability(ctx context.Context, name string, args map[string]an
 		delete(s.pending, id)
 		s.replies.Unlock()
 	}()
-	s.send(map[string]any{"id": id, "method": "minerva/capability",
-		"params": map[string]any{"capability": name, "args": args}})
+	if err := s.send(ctx, map[string]any{"id": id, "method": "minerva/capability",
+		"params": map[string]any{"capability": name, "args": args}}); err != nil {
+		return fmt.Errorf("queue %s: %w", name, err)
+	}
 	select {
 	case <-ctx.Done():
 		return fmt.Errorf("%s did not answer: %w", name, ctx.Err())
@@ -94,17 +134,17 @@ func (s *server) handle(ctx context.Context, msg message) {
 		Name      string      `json:"name"`
 		Arguments boardAction `json:"arguments"`
 	}
-	ctx, cancel := context.WithTimeout(ctx, 22*time.Second)
+	workCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
 	defer cancel()
-	var body any
+	var body map[string]any
 	err := json.Unmarshal(msg.Params, &call)
 	if err == nil {
 		switch call.Name {
 		case "secretary_board":
-			body, err = s.board(ctx)
+			body, err = s.board(workCtx)
 		case "secretary_done":
-			err = s.setDone(ctx, call.Arguments)
-			body = map[string]bool{"ok": true}
+			err = s.setDone(workCtx, call.Arguments)
+			body = map[string]any{"ok": true}
 		default:
 			err = fmt.Errorf("unknown Secretary panel channel %q", call.Name)
 		}
@@ -116,13 +156,14 @@ func (s *server) handle(ctx context.Context, msg message) {
 	if err != nil {
 		data = []byte(`{"ok":false,"error":"Could not encode the board response"}`)
 	}
-	s.reply(msg, map[string]any{"content": []map[string]string{{"type": "text", "text": string(data)}}})
+	s.reply(ctx, msg, map[string]any{"content": []map[string]string{{"type": "text", "text": string(data)}}})
 }
 
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := &server{encoder: json.NewEncoder(os.Stdout), pending: make(map[string]chan message)}
+	s := &server{output: make(chan outbound, 8), pending: make(map[string]chan message)}
+	go s.writeOutput(ctx, json.NewEncoder(os.Stdout))
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Buffer(make([]byte, 4096), 4<<20)
 	for lines.Scan() {
@@ -148,16 +189,16 @@ func main() {
 		}
 		switch msg.Method {
 		case "initialize":
-			s.reply(msg, map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}},
+			s.reply(ctx, msg, map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}},
 				"serverInfo": map[string]string{"name": "secretary", "version": "0.1.0"}})
 		case "tools/list":
-			s.reply(msg, map[string]any{"tools": []any{}})
+			s.reply(ctx, msg, map[string]any{"tools": []any{}})
 		case "tools/call":
 			go s.handle(ctx, msg)
 		case "ping", "shutdown":
-			s.reply(msg, map[string]any{})
+			s.reply(ctx, msg, map[string]any{})
 		default:
-			s.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32601, "message": "unknown method"}})
+			s.answer(ctx, map[string]any{"id": msg.ID, "error": map[string]any{"code": -32601, "message": "unknown method"}})
 		}
 	}
 	if err := lines.Err(); err != nil {

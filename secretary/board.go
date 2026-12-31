@@ -34,18 +34,19 @@ type docketItem struct {
 }
 
 type work struct {
-	Why        string   `json:"why"`
-	Who        []string `json:"who"`
-	WaitingFor string   `json:"waiting_for"`
-	NeedsOwner bool     `json:"needs_owner"`
-	Next       string   `json:"next_step"`
-	LooksDone  bool     `json:"looks_finished"`
-	AsOf       string   `json:"as_of"`
-	Author     string   `json:"written_by"`
-	Linked     string   `json:"tracker_item"`
-	Main       *bool    `json:"on_main"`
-	Installed  *bool    `json:"installed"`
-	Released   *bool    `json:"released"`
+	Why          string   `json:"why"`
+	Who          []string `json:"who"`
+	WaitingFor   string   `json:"waiting_for"`
+	WaitingSince string   `json:"waiting_since"`
+	NeedsOwner   bool     `json:"needs_owner"`
+	Next         string   `json:"next_step"`
+	LooksDone    bool     `json:"looks_finished"`
+	AsOf         string   `json:"as_of"`
+	Author       string   `json:"written_by"`
+	Linked       string   `json:"tracker_item"`
+	Main         *bool    `json:"on_main"`
+	Installed    *bool    `json:"installed"`
+	Released     *bool    `json:"released"`
 }
 
 type row struct {
@@ -126,18 +127,26 @@ func (item docketItem) stamp(d desk) string {
 
 func (item docketItem) row(d desk) row {
 	r := row{ID: item.ID, Title: item.Title, Stamp: item.stamp(d), Done: item.Status == "done"}
-	if err := json.Unmarshal([]byte(item.Description), &r.work); err != nil {
-		r.Problem = "The description does not contain a work record."
-	} else {
-		at, err := time.Parse(time.RFC3339, r.AsOf)
+	bodyError := json.Unmarshal([]byte(item.Description), &r.work)
+	at, timeError := time.Parse(time.RFC3339, r.AsOf)
+	if timeError == nil {
 		r.age = at
-		if err == nil {
-			unix := at.Unix()
-			r.AsOfUnix = &unix
-		}
-		if err != nil || strings.TrimSpace(r.Why) == "" || strings.TrimSpace(r.Author) == "" ||
-			strings.TrimSpace(r.Next) == "" || r.Who == nil || (r.NeedsOwner && strings.TrimSpace(r.WaitingFor) == "") {
-			r.Problem = "Record why, who, next step, as of and author. Include what it waits for if it needs the owner."
+		unix := at.Unix()
+		r.AsOfUnix = &unix
+	}
+	switch {
+	case bodyError != nil:
+		r.Problem = "The description does not contain a complete work record."
+	case timeError != nil || strings.TrimSpace(r.Why) == "" || strings.TrimSpace(r.Author) == "" ||
+		strings.TrimSpace(r.Next) == "" || r.Who == nil || (r.NeedsOwner && strings.TrimSpace(r.WaitingFor) == ""):
+		r.Problem = "Record why, who, next step, as of and author. Include what it waits for if it needs the owner."
+	}
+	if r.NeedsOwner && r.WaitingSince != "" {
+		waiting, err := time.Parse(time.RFC3339, r.WaitingSince)
+		if err != nil {
+			r.Problem = "Use an explicit time offset for waiting since."
+		} else {
+			r.age = waiting
 		}
 	}
 	if item.Type != "work_item" {
@@ -145,10 +154,10 @@ func (item docketItem) row(d desk) row {
 	}
 	r.Who = slices.DeleteFunc(r.Who, func(person string) bool { return strings.TrimSpace(person) == "" })
 	switch {
-	case r.Done:
-		r.Group = "Done"
 	case r.Problem != "":
 		r.Group = "Incomplete"
+	case r.Done:
+		r.Group = "Done"
 	case r.NeedsOwner:
 		r.Group = "Waiting for you"
 	case r.LooksDone:
@@ -170,7 +179,7 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 	if err := s.docket(ctx, "query", map[string]any{
 		"project": d.Name, "detail": "full",
 		"filter": map[string]any{"conditions": []map[string]any{
-			{"field": "tags", "op": "contains", "value": workTag},
+			{"field": "tags", "op": "eq", "value": workTag},
 		}},
 	}, &listing); err != nil {
 		return nil, fmt.Errorf("Could not read desk: %w", err)
