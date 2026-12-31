@@ -146,6 +146,17 @@ func take_copies(into: ObjectCopies) -> void:
 	_is_working = was_working
 
 
+## Cuts out what is in the area, for something else to be done with it.
+func cut_pieces() -> Array[BoardItem]:
+	if _tool.area == null:
+		return []
+	_is_working = true
+	var pieces := await _separate(false)
+	_move = {}
+	_is_working = false
+	return pieces
+
+
 func _cut() -> Array[BoardItem]:
 	return await _separate(false)
 

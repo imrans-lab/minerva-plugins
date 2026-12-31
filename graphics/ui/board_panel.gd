@@ -320,6 +320,10 @@ func _ready() -> void:
 	%Deselect.pressed.connect(_choose_nothing)
 	%Invert.pressed.connect(_invert_selection)
 	%Clone.pressed.connect(_clone)
+	%ToLayer.use(_board, _objects, _mover, _is_idle)
+	%ToLayer.moved.connect(func(items: Array[BoardItem], title: String) -> void:
+		_on_cut_out(items)
+		%Message.text = "Moved to %s." % title)
 	# In a narrow pane the list would cover most of the board.
 	%ShowLayers.button_pressed = size.x > WIDE
 	_fit()
@@ -462,6 +466,8 @@ func _use_key(key: InputEventKey) -> bool:
 			_copy()
 		KEY_X:
 			_copy(true)
+		KEY_J when key.shift_pressed:
+			%ToLayer.move()
 		KEY_J:
 			_clone()
 		KEY_A:
@@ -1579,7 +1585,7 @@ func _show_look() -> void:
 	%ExtendWords.visible = extends_now
 	%ExtendCancel.visible = extends_now
 	if extends_now:
-		for other: Control in [%Clone, %SelectAll, %Deselect, %Invert, %Remove, %PictureFrom, %Color, %Dropper, %PenSize, %EditPose, %SavePose, %TextBar, %TextStyles]:
+		for other: Control in [%Clone, %ToLayer, %SelectAll, %Deselect, %Invert, %Remove, %PictureFrom, %Color, %Dropper, %PenSize, %EditPose, %SavePose, %TextBar, %TextStyles]:
 			other.visible = false
 
 
@@ -1636,10 +1642,11 @@ func _show_options() -> void:
 	%CutOut.disabled = not has_area
 	%FillArea.disabled = not has_area
 	_figures.is_bubble = _tool in _bubbles
-	for button: Button in [%Clone, %SelectAll, %Deselect, %Invert, %Remove]:
+	for button: Button in [%Clone, %ToLayer, %SelectAll, %Deselect, %Invert, %Remove]:
 		button.visible = (selects or picks_area) and not _typing.visible
 	%Remove.disabled = not has_area and _objects.chosen.is_empty()
 	%Clone.disabled = %Remove.disabled
+	%ToLayer.disabled = %Remove.disabled
 	%Deselect.disabled = %Remove.disabled and not has_area
 	if works_inside and has_area:
 		%Deselect.visible = true

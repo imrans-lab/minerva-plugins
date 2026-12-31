@@ -90,6 +90,35 @@ func end_action() -> void:
 	_split_any = false
 
 
+## How many steps Undo has.
+func steps() -> int:
+	return _history.size()
+
+
+## Moves objects to this layer, or to a new one in front of all, without moving them on
+## the screen. They keep their order, and what holds on to them goes on doing so.
+func move_to(items: Array[BoardItem], layer: PenLayer) -> Array[BoardItem]:
+	var in_order := items.duplicate()
+	in_order.sort_custom(func(a: BoardItem, b: BoardItem) -> bool: return b.is_greater_than(a))
+	begin_action()
+	if layer == null:
+		layer = _new_layer()
+		add_child(layer)
+	var there: Array[BoardItem] = []
+	for item: BoardItem in in_order:
+		var away := (item.get_parent() as PenLayer).position - layer.position
+		there.append(item.copy(Transform2D(0.0, away), 1.0))
+		there[-1].id = item.id
+	swap(in_order, [] as Array[BoardItem])
+	for item: BoardItem in there:
+		layer.add_child(item)
+	active = layer
+	end_action()
+	follow()
+	layers_changed.emit()
+	return there
+
+
 ## Makes one step for Undo of the last two.
 func join_steps() -> void:
 	if _history.size() > 1:

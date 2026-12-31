@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="board_panel.gd" id="1"]
 [ext_resource type="Script" path="extend_frame.gd" id="extend_frame"]
 [ext_resource type="Script" path="notice.gd" id="notice"]
+[ext_resource type="Script" path="to_layer.gd" id="to_layer"]
 [ext_resource type="Script" path="board.gd" id="2"]
 [ext_resource type="Script" path="eraser_ring.gd" id="3"]
 [ext_resource type="Script" path="board_view.gd" id="4"]
@@ -78,6 +79,10 @@ file = "move_area.svg"
 [sub_resource type="ImageTexture" id="i_Clone"]
 script = ExtResource("icon_texture")
 file = "clone.svg"
+
+[sub_resource type="ImageTexture" id="i_ToLayer"]
+script = ExtResource("icon_texture")
+file = "to_layer.svg"
 
 [sub_resource type="ImageTexture" id="i_Pen"]
 script = ExtResource("icon_texture")
@@ -650,6 +655,19 @@ focus_mode = 0
 tooltip_text = "Clone what is chosen (Ctrl+J). With the black arrow, Alt and drag does it too."
 icon = SubResource("i_Clone")
 icon_alignment = 1
+
+[node name="ToLayer" type="MenuButton" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+flat = false
+tooltip_text = "Move what is chosen to another layer, or to a new one on top (Ctrl+Shift+J)"
+icon = SubResource("i_ToLayer")
+icon_alignment = 1
+script = ExtResource("to_layer")
 
 [node name="CutOut" type="Button" parent="Bar/Rows/Options"]
 unique_name_in_owner = true

@@ -277,6 +277,7 @@
           "ui/text_look.gd",
           "ui/text_typing.gd",
           "ui/tool_bar.gd",
+          "ui/to_layer.gd",
           "ui/tool_cursor.gd",
           "ui/tool_menu.gd",
           "ui/tool_row.gd",
