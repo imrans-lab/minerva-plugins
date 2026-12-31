@@ -8,6 +8,7 @@ const BoardArea = preload("board_area.gd")
 const BoardCamera = preload("board_camera.gd")
 const BoardItem = preload("board_item.gd")
 const LayerOutline = preload("layer_outline.gd")
+const ObjectCopies = preload("object_copies.gd")
 const ObjectTool = preload("object_tool.gd")
 const PenBoard = preload("board.gd")
 const PenLayer = preload("layer.gd")
@@ -30,6 +31,8 @@ var _turner: float = -1.0
 ## The pieces while the area is around just them.
 var _held: Array = []
 var _is_pressed: bool = false
+## With Alt held, a copy is dragged and the picture stays whole.
+var _copies: bool = false
 var _is_working: bool = false
 var _from: Vector2 = Vector2.ZERO
 var _doing: ObjectTool.Doing = ObjectTool.Doing.MOVING
@@ -88,6 +91,7 @@ func use(mouse: InputEventMouse, button: InputEventMouseButton) -> void:
 	elif is_left and button.pressed and _tool.area != null:
 		_is_pressed = true
 		_from = mouse.position
+		_copies = mouse.alt_pressed
 		_doing = _objects.doing_at(_from) if holds_pieces() else _doing_at(_from)
 	elif is_left:
 		_is_pressed = false
@@ -108,9 +112,9 @@ func _doing_at(on_screen: Vector2) -> ObjectTool.Doing:
 func _start() -> void:
 	_is_working = true
 	var from := _board.get_global_transform_with_canvas().affine_inverse() * _from
-	_move = {"before": _held, "area_before": _tool.area, "is_first": not holds_pieces(), "is_cut": false}
+	_move = {"before": _held, "area_before": _tool.area, "is_first": _copies or not holds_pieces(), "is_cut": false}
 	if _move.is_first:
-		var pieces := await _cut()
+		var pieces := (await _put_copies() if _copies else await _cut())
 		if pieces.is_empty():
 			_move = {}
 			_is_working = false
@@ -123,8 +127,31 @@ func _start() -> void:
 		use(mouse, mouse as InputEventMouseButton)
 
 
-## From the layer in use or, when nothing of it is in the area, from the front one that has something.
+func _put_copies() -> Array[BoardItem]:
+	var copies := ObjectCopies.new()
+	await take_copies(copies)
+	_move.before = []
+	_move.is_cut = not copies.is_empty()
+	return copies.put_on(_board, 0.0)
+
+
+## Copies what is chosen, or what is in the area when nothing is. The board stays as it is.
+func take_copies(into: ObjectCopies) -> void:
+	if _tool.area == null or not _objects.chosen.is_empty():
+		into.take(_objects.chosen)
+		return
+	var was_working := _is_working
+	_is_working = true
+	into.take(await _separate(true), _board.active)
+	_is_working = was_working
+
+
 func _cut() -> Array[BoardItem]:
+	return await _separate(false)
+
+
+## From the layer in use or, when nothing of it is in the area, from the front one that has something.
+func _separate(only_copies: bool) -> Array[BoardItem]:
 	var first := _board.active
 	var layers := _board.get_children()
 	layers.reverse()
@@ -135,7 +162,9 @@ func _cut() -> Array[BoardItem]:
 			continue
 		_board.use_layer(layer)
 		var items := layer.get_children()
-		var pieces := await _tool.separate(true)
+		var pieces := await _tool.separate(true, _tool.area, only_copies)
+		if not pieces.is_empty() and only_copies:
+			return pieces
 		if not pieces.is_empty():
 			_move.before = items.filter(func(item: BoardItem) -> bool: return not item.is_inside_tree() or item in pieces)
 			_move.is_cut = items.any(func(item: BoardItem) -> bool: return not item.is_inside_tree())

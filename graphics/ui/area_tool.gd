@@ -233,8 +233,9 @@ func take_out(keeps: bool, area: BoardArea = self.area) -> void:
 
 
 ## Takes what is in the area out of the layer in use. With `keeps` it stays there as
-## objects of its own, which are given back to be moved.
-func separate(keeps: bool, area: BoardArea = self.area) -> Array[BoardItem]:
+## objects of its own, which are given back to be moved. With `only_copies` the board stays
+## as it is: whole objects are given as they are, and parts of others as new pictures.
+func separate(keeps: bool, area: BoardArea = self.area, only_copies: bool = false) -> Array[BoardItem]:
 	if area == null or is_busy():
 		return []
 	_is_working = true
@@ -270,25 +271,26 @@ func separate(keeps: bool, area: BoardArea = self.area) -> Array[BoardItem]:
 			continue
 		cut.append(item)
 		var taken := BoardPicture.make_trimmed(inside, part) if keeps else null
-		var is_alone := keeps and item == area.sheet and await _is_only_paper(picture)
+		var is_alone := keeps and not only_copies and item == area.sheet and await _is_only_paper(picture)
 		if taken != null and item is BoardPicture:
 			taken.about = (item as BoardPicture).about
 			taken.role = (item as BoardPicture).role if is_alone else -1
 			if is_alone:
 				taken.id = item.id # So that a pose keeps its looks.
 		insides.append(taken)
-		outsides.append(null if is_alone else BoardPicture.make_trimmed(picture, part))
+		outsides.append(null if is_alone or only_copies else BoardPicture.make_trimmed(picture, part))
 	_is_working = false
 	if whole.is_empty() and cut.is_empty():
 		return []
-	_board.begin_action()
-	_board.swap(cut, outsides)
-	if keeps:
-		for picture: BoardItem in insides:
-			layer.add_child(picture)
-	else:
-		_board.swap(whole, [] as Array[BoardItem])
-	_board.end_action()
+	if not only_copies:
+		_board.begin_action()
+		_board.swap(cut, outsides)
+		if keeps:
+			for picture: BoardItem in insides:
+				layer.add_child(picture)
+		else:
+			_board.swap(whole, [] as Array[BoardItem])
+		_board.end_action()
 	var pieces: Array[BoardItem] = []
 	if keeps:
 		pieces.assign(whole + insides)

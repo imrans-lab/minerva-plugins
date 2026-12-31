@@ -239,6 +239,7 @@
           "ui/color_swatch.gd",
           "ui/eraser_ring.gd",
           "ui/extend_frame.gd",
+          "ui/file_question.gd",
           "ui/figure_tool.gd",
           "ui/icon_texture.gd",
           "ui/layer.gd",

@@ -119,6 +119,17 @@ func shoot_on(items: Array[BoardItem], part: Rect2, size: Vector2i, paper: Color
 	return await _shoot_stage(paper, size)
 
 
+## Objects that are on no layer, which are freed after it. `part` is where they lie.
+func shoot_loose(items: Array[BoardItem], part: Rect2, size: Vector2i) -> Image:
+	var scale := Vector2(size) / part.size
+	var holder := Node2D.new()
+	holder.transform = Transform2D(0.0, scale, 0.0, -part.position * scale)
+	for item: BoardItem in items:
+		holder.add_child(item)
+	_people.add_child(holder)
+	return await _shoot_stage(Color.TRANSPARENT, size)
+
+
 ## What the picture generator gets to change a part of a picture: a square of it with
 ## what is around, and with the changes made before.
 func shoot_around(crop: Rect2, items: Array[BoardItem]) -> Image:

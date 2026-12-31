@@ -28,6 +28,7 @@ const BoardView = preload("board_view.gd")
 const ColorSwatch = preload("color_swatch.gd")
 const EraserRing = preload("eraser_ring.gd")
 const ExtendFrame = preload("extend_frame.gd")
+const FileQuestion = preload("file_question.gd")
 const FigureTool = preload("figure_tool.gd")
 const LayerOutline = preload("layer_outline.gd")
 const MaskTool = preload("mask_tool.gd")
@@ -262,7 +263,7 @@ func _ready() -> void:
 	%PicturePanel.shape_wanted.connect(_shape_shot)
 	%PicturePanel.pick_wanted.connect(_start_picking)
 	%PicturePanel.load_wanted.connect(func(index: int) -> void:
-		_ask_where(PICTURE_KINDS, "", _load_image.bind(index), FileDialog.FILE_MODE_OPEN_FILE))
+		FileQuestion.ask(self, PICTURE_KINDS, "", _load_image.bind(index), FileDialog.FILE_MODE_OPEN_FILE))
 	%PicturePanel.pose_wanted.connect(_pose_image)
 	%PicturePanel.mask_wanted.connect(_draw_mask)
 	%PicturePanel.mask_unwanted.connect(func() -> void: %Masks.clear(%PicturePanel.masked_picture()))
@@ -318,6 +319,7 @@ func _ready() -> void:
 	%SelectAll.pressed.connect(_select_all)
 	%Deselect.pressed.connect(_choose_nothing)
 	%Invert.pressed.connect(_invert_selection)
+	%Clone.pressed.connect(_clone)
 	# In a narrow pane the list would cover most of the board.
 	%ShowLayers.button_pressed = size.x > WIDE
 	_fit()
@@ -458,6 +460,10 @@ func _use_key(key: InputEventKey) -> bool:
 			_paste()
 		KEY_C:
 			_copy()
+		KEY_X:
+			_copy(true)
+		KEY_J:
+			_clone()
 		KEY_A:
 			_select_all()
 		KEY_D:
@@ -658,7 +664,7 @@ func _remove() -> void:
 	if _mover.holds_pieces():
 		_objects.remove_chosen()
 		%Area.set_area(null)
-	elif _works_on_area():
+	elif _works_on_area() or _objects.chosen.is_empty() and %Area.area != null:
 		if _can_change_area():
 			%Area.take_out(false)
 	elif _tool in _mask_ways:
@@ -835,34 +841,19 @@ func _save_outline() -> void:
 	if outline == "":
 		%Message.text = "There are no topics yet, so there is no outline."
 		return
-	_ask_where("*.txt;Text", "outline.txt", func(path: String) -> void: _write_outline(path, outline))
+	FileQuestion.ask(self, "*.txt;Text", "outline.txt", func(path: String) -> void: _write_outline(path, outline))
 
 
-func _ask_where(kinds: String, file_name: String, then: Callable, mode: FileDialog.FileMode = FileDialog.FILE_MODE_SAVE_FILE) -> void:
-	var dialog := FileDialog.new()
-	dialog.file_mode = mode
-	dialog.access = FileDialog.ACCESS_FILESYSTEM
-	dialog.use_native_dialog = true
-	dialog.filters = [kinds]
-	dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
-	dialog.current_file = file_name
-	add_child(dialog)
-	dialog.file_selected.connect(func(path: String) -> void:
-		then.call(path)
-		dialog.queue_free())
-	dialog.files_selected.connect(func(paths: PackedStringArray) -> void:
-		then.call(paths)
-		dialog.queue_free())
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered_ratio(0.6)
-
-
-## What is chosen, for this board; and as a picture, for other programs.
-func _copy() -> void:
-	if not _is_idle():
+## What is chosen, or what the dashes are around, for this board; and as a picture, for
+## other programs.
+func _copy(and_remove: bool = false) -> void:
+	var is_part: bool = %Area.area != null and _objects.chosen.is_empty()
+	if not _is_idle() or and_remove and not is_part and _objects.chosen.is_empty():
 		return
-	_copies.take(_objects.chosen)
-	var picture := await _picture_for_file()
+	await _mover.take_copies(_copies)
+	var picture := (await _copies.picture(_pictures) if is_part else await _picture_for_file())
+	if and_remove and not _copies.is_empty():
+		_remove()
 	if picture == null:
 		%Message.text = "There is nothing to copy."
 		return
@@ -871,17 +862,34 @@ func _copy() -> void:
 
 
 func _paste() -> void:
-	if not _is_idle() or not _board.active.can_change():
+	while _mover.is_busy(): # It may still be copying.
+		await get_tree().process_frame
+	if not _is_idle():
 		return
 	var image: Image = DisplayServer.clipboard_get_image() if DisplayServer.clipboard_has_image() else null
 	if _copies.is_newest(image):
-		_board.begin_action()
-		var pasted := _copies.put_on(_board.active, 24.0 / _camera.zoom.x)
-		_board.end_action()
-		%Select.button_pressed = true
-		_objects.choose(pasted)
-	elif image != null:
+		_put(_copies)
+	elif image != null and _board.active.can_change():
 		_insert([_as_picture(image)], _view.size * 0.5)
+
+
+## One more of what is chosen, beside it; the clipboard stays as it is.
+func _clone() -> void:
+	if _is_idle() and (%Area.area != null or not _objects.chosen.is_empty()):
+		var copies := ObjectCopies.new()
+		await _mover.take_copies(copies)
+		_put(copies)
+
+
+## The copies are chosen, so that one can move, resize or turn them at once.
+func _put(copies: ObjectCopies) -> void:
+	if copies.is_empty():
+		%Message.text = "There is nothing to copy."
+	elif not _board.active.can_change():
+		_say_unchangeable()
+	else:
+		_on_cut_out(copies.put_on(_board, 24.0 / _camera.zoom.x))
+		%Message.text = "The copy is chosen: drag it where it belongs."
 
 
 func _on_file_pressed(id: int) -> void:
@@ -891,7 +899,7 @@ func _on_file_pressed(id: int) -> void:
 		return
 	match id:
 		FileDo.INSERT:
-			_ask_where(PICTURE_KINDS, "", func(paths: PackedStringArray) -> void: _insert_files(paths, _view.size * 0.5),
+			FileQuestion.ask(self, PICTURE_KINDS, "", func(paths: PackedStringArray) -> void: _insert_files(paths, _view.size * 0.5),
 				FileDialog.FILE_MODE_OPEN_FILES)
 		FileDo.COPY:
 			_copy()
@@ -900,7 +908,7 @@ func _on_file_pressed(id: int) -> void:
 			if picture == null:
 				%Message.text = "There is nothing on the board to make a picture of."
 			else:
-				_ask_where("*.png;Picture", "board.png", func(path: String) -> void: _write_picture(path, picture))
+				FileQuestion.ask(self, "*.png;Picture", "board.png", func(path: String) -> void: _write_picture(path, picture))
 
 
 func _insert_files(paths: PackedStringArray, on_screen: Vector2) -> void:
@@ -971,21 +979,10 @@ func _picture_for_file() -> Image:
 		items.assign(items.filter(func(item: BoardItem) -> bool: return part.intersects(_area_of([item] as Array[BoardItem]))))
 	if not part.has_area():
 		return null
-	var size := Vector2i((part.size / _pixel_for(items, part)).round()).max(Vector2i.ONE)
+	var size := Vector2i((part.size / ObjectCopies.pixel_for(items, part)).round()).max(Vector2i.ONE)
 	var picture := (await _pictures.shoot_all(part, size) if is_whole
 		else await _pictures.shoot_on(items, part, size, Color.TRANSPARENT))
 	return await _pictures.for_file(picture)
-
-
-## How large a pixel may be on the board, so that the sharpest of the pictures keeps its
-## detail; drawings alone get 2048 pixels.
-func _pixel_for(items: Array[BoardItem], part: Rect2) -> float:
-	var are_pictures := not items.is_empty() and items.all(func(item: BoardItem) -> bool: return item is BoardPicture)
-	var pixel := INF if are_pictures else maxf(part.size.x, part.size.y) / 2048.0
-	for item: BoardItem in items:
-		if item is BoardPicture:
-			pixel = minf(pixel, (item as BoardPicture).unit())
-	return maxf(pixel, maxf(part.size.x, part.size.y) / BoardArea.LARGEST)
 
 
 ## Makes one picture of all that one sees.
@@ -1014,7 +1011,7 @@ func _flatten() -> void:
 	if alone != null and alone.image.get_used_rect().size == alone.image.get_size():
 		%Message.text = "This is one picture already."
 		return
-	var pixel := maxf(_pixel_for(items, part), sqrt(part.get_area() / most))
+	var pixel := maxf(ObjectCopies.pixel_for(items, part), sqrt(part.get_area() / most))
 	_is_flattening = true
 	var image := await _pictures.shoot_all(part, Vector2i((part.size / pixel).round()).max(Vector2i.ONE))
 	_is_flattening = false
@@ -1429,7 +1426,7 @@ func _save_poses() -> void:
 	var people: Array[BoardPose] = []
 	people.assign(_objects.chosen.filter(_is_pose))
 	var picture := await _pictures.shoot_poses(people)
-	_ask_where("*.png;Picture", "pose.png", func(path: String) -> void: _write_pose(path, picture))
+	FileQuestion.ask(self, "*.png;Picture", "pose.png", func(path: String) -> void: _write_pose(path, picture))
 
 
 func _write_pose(path: String, picture: Image) -> void:
@@ -1580,7 +1577,7 @@ func _show_look() -> void:
 	%ExtendWords.visible = extends_now
 	%ExtendCancel.visible = extends_now
 	if extends_now:
-		for other: Control in [%SelectAll, %Deselect, %Invert, %Remove, %PictureFrom, %Color, %Dropper, %PenSize, %EditPose, %SavePose, %TextBar, %TextStyles]:
+		for other: Control in [%Clone, %SelectAll, %Deselect, %Invert, %Remove, %PictureFrom, %Color, %Dropper, %PenSize, %EditPose, %SavePose, %TextBar, %TextStyles]:
 			other.visible = false
 
 
@@ -1637,9 +1634,10 @@ func _show_options() -> void:
 	%CutOut.disabled = not has_area
 	%FillArea.disabled = not has_area
 	_figures.is_bubble = _tool in _bubbles
-	for button: Button in [%SelectAll, %Deselect, %Invert, %Remove]:
+	for button: Button in [%Clone, %SelectAll, %Deselect, %Invert, %Remove]:
 		button.visible = (selects or picks_area) and not _typing.visible
-	%Remove.disabled = not has_area if picks_area else _objects.chosen.is_empty()
+	%Remove.disabled = not has_area and _objects.chosen.is_empty()
+	%Clone.disabled = %Remove.disabled
 	%Deselect.disabled = %Remove.disabled and not has_area
 	if works_inside and has_area:
 		%Deselect.visible = true
@@ -1957,7 +1955,7 @@ func _on_panel_export_image() -> Image:
 	var part := _area_of(items)
 	if not part.has_area():
 		return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
-	var size_wanted := Vector2i((part.size / _pixel_for(items, part)).round()).max(Vector2i.ONE)
+	var size_wanted := Vector2i((part.size / ObjectCopies.pixel_for(items, part)).round()).max(Vector2i.ONE)
 	return _pictures.shoot_now(part, size_wanted)
 
 
