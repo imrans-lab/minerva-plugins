@@ -82,7 +82,7 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 	r.Picks = picks
 	confirmed := make(map[sessionKey]bool)
 	presentPeople := make(map[string]bool)
-	anyPresent, allAbsent := false, true
+	anyRunning, allAbsent := false, true
 	for _, ref := range append(slices.Clone(picks), r.SessionRefs...) {
 		key := ref.key()
 		if ref.ID == "" || ref.Source == "" || confirmed[key] {
@@ -92,8 +92,9 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		view, seen := observed[key]
 		if seen && ref.verifiable() {
 			used[key] = true
-			anyPresent = true
+			allAbsent = false
 			if ref.provesRunning() {
+				anyRunning = true
 				presentPeople[ref.Who] = true
 			}
 			view.Changed = (ref.Name != "" && view.Name != "" && ref.Name != view.Name) ||
@@ -114,10 +115,10 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 			r.Unconfirmed = append(r.Unconfirmed, who)
 		}
 	}
-	if r.Group == "Nobody on it" && anyPresent {
+	if r.Group == "Nobody on it" && anyRunning {
 		r.Group = "Being worked on"
 	}
-	if r.Group == "Being worked on" && len(confirmed) > 0 && !anyPresent && allAbsent {
+	if r.Group == "Being worked on" && len(confirmed) > 0 && allAbsent {
 		r.Group = "Nobody on it"
 	}
 }
@@ -185,7 +186,11 @@ func (s *server) changeLink(ctx context.Context, action boardAction) error {
 	if err != nil {
 		return err
 	}
-	key := sha256.Sum256([]byte(pick.Source + "\x00" + pick.ID + "\x00" + pick.Instance))
+	identity := pick.Source + "\x00" + pick.ID
+	if pick.Instance != "" {
+		identity += "\x00" + pick.Instance
+	}
+	key := sha256.Sum256([]byte(identity))
 	path := filepath.Join(dir, fmt.Sprintf("%x.json", key))
 	if action.Unlink {
 		if err := ctx.Err(); err != nil {

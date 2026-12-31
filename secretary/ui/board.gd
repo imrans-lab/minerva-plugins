@@ -8,6 +8,7 @@ const GROUPS := [
 ]
 const WORK_ROW := preload("WorkRow.tscn")
 const OPEN_ITEM := "capability:mcp.proxy:minerva_docket_gui_open"
+const MAX_SESSION_AGE_SECONDS := 45.0
 
 @onready var _work: VBoxContainer = %Work
 @onready var _scroll: ScrollContainer = %Scroll
@@ -82,6 +83,7 @@ func _refresh() -> void:
 	_busy = true
 	_update_actions()
 	var generation := _panel_generation
+	var began_at := Time.get_ticks_msec()
 	var reply := await _send("secretary_board", {})
 	if not _same_panel(generation):
 		return
@@ -103,14 +105,18 @@ func _refresh() -> void:
 		return
 	var redraw := _unavailable or _sessions_stale
 	_unavailable = false
-	_sessions_stale = false
-	_session_expiry.start()
+	var time_left := MAX_SESSION_AGE_SECONDS - (Time.get_ticks_msec() - began_at) / 1000.0
+	_sessions_stale = time_left <= 0.0
+	if _sessions_stale:
+		_session_expiry.stop()
+	else:
+		_session_expiry.start(time_left)
 	_has_read = true
 	_checked_at = str(reply.get("checked_at", "an unknown time"))
 	_read_only = str(reply.get("read_only", ""))
 	var rows: Array = reply["rows"]
 	var sessions: Dictionary = reply.get("session_board", {})
-	if redraw or rows != _rows or sessions != _session_board:
+	if redraw or _sessions_stale or rows != _rows or sessions != _session_board:
 		_rows = rows
 		_session_board = sessions
 		_draw()
@@ -128,6 +134,8 @@ func _refresh() -> void:
 	var message := "State unknown · %s unavailable" % ", ".join(sources) if not sources.is_empty() else ""
 	var choice_error := str(sessions.get("choice_error", ""))
 	_session_status.text = (message + "\n" + choice_error).strip_edges()
+	if _sessions_stale:
+		_session_status.text = "Session evidence expired. Current state is unknown."
 	_session_status.visible = not _session_status.text.is_empty()
 
 
@@ -420,8 +428,10 @@ func _draw_session_links() -> void:
 
 func _add_link_choice(verb: String, session: Dictionary, unlink: bool) -> void:
 	var id := str(session["id"])
-	_session_links.add_item("%s %s · %s" % [verb, _session_name(session), id.left(12)])
-	_session_links.get_popup().set_item_tooltip(_session_links.item_count - 1, id)
+	var instance := str(session.get("instance", ""))
+	var observed_at := " · " + instance if not instance.is_empty() else ""
+	_session_links.add_item("%s %s · %s%s" % [verb, _session_name(session), id.left(12), observed_at])
+	_session_links.get_popup().set_item_tooltip(_session_links.item_count - 1, id + observed_at)
 	_session_links.set_item_metadata(_session_links.item_count - 1, {
 		"session": {"source": session["source"], "id": id, "instance": session.get("instance", "")},
 		"unlink": unlink
