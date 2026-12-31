@@ -113,7 +113,14 @@ func give_away(picture: Image) -> String:
 	if picture.save_png(PATH) != OK or OS.create_process("xclip",
 			["-selection", "clipboard", "-t", "image/png", "-i", ProjectSettings.globalize_path(PATH)]) < 0:
 		return "Copied for this board, but not as a picture: the program xclip did not start."
+	# Once it is there, the older one can only come back by being copied again.
+	(Engine.get_main_loop() as SceneTree).create_timer(GIVING_MS / 1000.0).timeout.connect(_retire_older)
 	return ""
+
+
+func _retire_older() -> void:
+	if DisplayServer.clipboard_has_image() and _bytes_of(DisplayServer.clipboard_get_image()) == _given:
+		_older = PackedByteArray()
 
 
 func is_newest(on_clipboard: Image) -> bool:

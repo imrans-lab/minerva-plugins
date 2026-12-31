@@ -122,7 +122,6 @@ var _paints: Dictionary = {}
 var _paint: String = "color"
 var _move_was_on: bool = false
 var _pictures: BoardCamera = BoardCamera.new()
-var _is_flattening: bool = false
 ## What is chosen, the layers and the board must stay as they are for a moment.
 var _is_working: bool = false:
 	set(value):
@@ -850,13 +849,18 @@ func _outline_text() -> String:
 ## What is chosen, or what the dashes are around, for this board; and as a picture, for
 ## other programs.
 func _copy(and_remove: bool = false) -> void:
-	var is_part: bool = %Area.area != null and _objects.chosen.is_empty()
-	if not _is_idle() or and_remove and not is_part and _objects.chosen.is_empty():
+	var those := _objects.chosen.duplicate()
+	var area: BoardArea = %Area.area
+	var is_part := area != null and those.is_empty()
+	if not _is_idle() or and_remove and not is_part and those.is_empty():
 		return
 	_is_working = true
 	await _mover.take_copies(_copies)
 	var picture := (await _copies.picture(_pictures) if is_part else await _picture_for_file())
 	if and_remove and not _copies.is_empty():
+		# A button that was held down before all this may have chosen something else.
+		_objects.choose(those)
+		%Area.set_area(area)
 		await _take_away(false)
 	_is_working = false
 	if picture == null:
@@ -996,7 +1000,7 @@ func _flatten() -> void:
 	if panel.is_busy or _maker.is_busy():
 		%Message.text = "A picture is still being made. Flatten after that."
 		return
-	if panel.is_shooting or _is_flattening or not _is_idle():
+	if panel.is_shooting or not _is_idle():
 		%Message.text = "One moment, then try again."
 		return
 	var items: Array[BoardItem] = []
@@ -1017,9 +1021,9 @@ func _flatten() -> void:
 		%Message.text = "This is one picture already."
 		return
 	var pixel := maxf(ObjectCopies.pixel_for(items, part), sqrt(part.get_area() / most))
-	_is_flattening = true
+	_is_working = true
 	var image := await _pictures.shoot_all(part, Vector2i((part.size / pixel).round()).max(Vector2i.ONE))
-	_is_flattening = false
+	_is_working = false
 	var picture := BoardPicture.make_trimmed(image, part)
 	if picture == null:
 		%Message.text = "There is nothing to flatten."
