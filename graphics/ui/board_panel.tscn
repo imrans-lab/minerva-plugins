@@ -1618,6 +1618,16 @@ text = "Pose"
 icon = SubResource("i_Pose")
 alignment = 0
 
+[node name="Guard" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
 [connection signal="gui_input" from="View/SubViewport/Screen/Board" to="." method="_on_board_gui_input"]
 [connection signal="pressed" from="LayersPanel/All/Buttons/ClearLayer" to="." method="_on_clear_pressed"]
 [connection signal="pressed" from="Bar/Rows/Tools/Fit" to="." method="_on_fit_pressed"]

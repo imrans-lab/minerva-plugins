@@ -29,6 +29,7 @@ const ColorSwatch = preload("color_swatch.gd")
 const EraserRing = preload("eraser_ring.gd")
 const ExtendFrame = preload("extend_frame.gd")
 const FileQuestion = preload("file_question.gd")
+const OutlineFile = preload("outline_file.gd")
 const FigureTool = preload("figure_tool.gd")
 const LayerOutline = preload("layer_outline.gd")
 const MaskTool = preload("mask_tool.gd")
@@ -122,7 +123,11 @@ var _paint: String = "color"
 var _move_was_on: bool = false
 var _pictures: BoardCamera = BoardCamera.new()
 var _is_flattening: bool = false
-var _is_copying: bool = false
+## What is chosen, the layers and the board must stay as they are for a moment.
+var _is_working: bool = false:
+	set(value):
+		_is_working = value
+		_show_guard()
 var _smudge: SmudgeTool = SmudgeTool.new()
 var _inside: AreaInk = AreaInk.new()
 var _copies: ObjectCopies = ObjectCopies.new()
@@ -287,8 +292,8 @@ func _ready() -> void:
 	%PoseEditor.visibility_changed.connect(func() -> void:
 		if not %PoseEditor.visible:
 			set_deferred("_posing_image", -1))
-	%CopyOutline.pressed.connect(_copy_outline)
-	%SaveOutline.pressed.connect(_save_outline)
+	%CopyOutline.pressed.connect(func() -> void: OutlineFile.copy(_outline_text(), %Message))
+	%SaveOutline.pressed.connect(func() -> void: OutlineFile.save(self, _outline_text(), %Message, %Notice))
 	%Move.button_down.connect(func() -> void: _move_was_on = %Move.button_pressed)
 	%Move.pressed.connect(func() -> void:
 		if _move_was_on:
@@ -322,6 +327,7 @@ func _ready() -> void:
 	%Invert.pressed.connect(_invert_selection)
 	%Clone.pressed.connect(_clone)
 	%ToLayer.use(_board, _objects, _mover, _is_idle)
+	_mover.working_changed.connect(_show_guard)
 	%ToLayer.moved.connect(func(items: Array[BoardItem], title: String) -> void:
 		_on_cut_out(items)
 		%Message.text = "Moved to %s." % title)
@@ -448,6 +454,8 @@ func _use_key(key: InputEventKey) -> bool:
 	if key.keycode == KEY_S and _typing.visible:
 		_finish_and_repeat(key.duplicate())
 		return true
+	if not _typing.visible and not _is_idle() and key.keycode != KEY_V: # Pasting waits by itself.
+		return false
 	var property: String = {KEY_B: "bold", KEY_I: "italic", KEY_U: "underline"}.get(key.keycode, "")
 	if property != "" and not key.shift_pressed and (_typing.visible or _objects.chosen.any(_has_text)):
 		_set_look(property, not _shown_look().get(property))
@@ -471,11 +479,11 @@ func _use_key(key: InputEventKey) -> bool:
 			%ToLayer.move()
 		KEY_J:
 			_clone()
-		KEY_A when _is_idle():
+		KEY_A:
 			_select_all()
-		KEY_D when _is_idle():
+		KEY_D:
 			_choose_nothing()
-		KEY_I when key.shift_pressed and _is_idle():
+		KEY_I when key.shift_pressed:
 			_invert_selection()
 		_:
 			return false
@@ -484,7 +492,7 @@ func _use_key(key: InputEventKey) -> bool:
 
 ## Delete takes the chosen objects away; Esc chooses nothing.
 func _unhandled_key_input(event: InputEvent) -> void:
-	if %PoseEditor.visible or not _has_keys():
+	if %PoseEditor.visible or not _has_keys() or _is_working or _mover.is_busy() or _objects.is_busy():
 		return
 	if %ExtendFrame.visible:
 		if event.is_action_pressed("ui_cancel"):
@@ -667,17 +675,20 @@ func _can_change_area() -> bool:
 	return true
 
 
-func _remove(is_part: bool = false) -> void:
-	if not _is_idle():
-		return
-	if _tool in _mask_ways and not is_part:
+func _remove() -> void:
+	if _is_idle():
+		_take_away(_tool in _mask_ways)
+
+
+func _take_away(from_mask: bool) -> void:
+	if from_mask:
 		%Masks.clear()
 	elif _mover.holds_pieces():
 		_objects.remove_chosen()
 		%Area.set_area(null)
 	elif _works_on_area() or _objects.chosen.is_empty() and %Area.area != null:
 		if _can_change_area():
-			%Area.take_out(false)
+			await %Area.take_out(false)
 	else:
 		_objects.remove_chosen()
 
@@ -836,39 +847,18 @@ func _outline_text() -> String:
 	return TopicTree.new(_board).outline(_objects.only() if _objects.only() is BoardShape else null)
 
 
-func _copy_outline() -> void:
-	var outline := _outline_text()
-	if outline == "":
-		%Message.text = "There are no topics yet, so there is no outline."
-		return
-	DisplayServer.clipboard_set(outline)
-	%Message.text = "The outline is copied, %d lines." % outline.split("\n").size()
-
-
-func _save_outline() -> void:
-	var outline := _outline_text()
-	if outline == "":
-		%Message.text = "There are no topics yet, so there is no outline."
-		return
-	FileQuestion.ask(self, "*.txt;Text", "outline.txt", func(path: String) -> void: _write_outline(path, outline))
-
-
 ## What is chosen, or what the dashes are around, for this board; and as a picture, for
 ## other programs.
 func _copy(and_remove: bool = false) -> void:
-	var those := _objects.chosen.duplicate()
-	var area: BoardArea = %Area.area
-	var is_part := area != null and those.is_empty()
-	if not _is_idle() or and_remove and not is_part and those.is_empty():
+	var is_part: bool = %Area.area != null and _objects.chosen.is_empty()
+	if not _is_idle() or and_remove and not is_part and _objects.chosen.is_empty():
 		return
-	_is_copying = true
+	_is_working = true
 	await _mover.take_copies(_copies)
 	var picture := (await _copies.picture(_pictures) if is_part else await _picture_for_file())
-	_is_copying = false
 	if and_remove and not _copies.is_empty():
-		_objects.choose(those) # One may have chosen something else meanwhile.
-		%Area.set_area(area)
-		_remove(is_part)
+		await _take_away(false)
+	_is_working = false
 	if picture == null:
 		%Message.text = "There is nothing to copy."
 		return
@@ -877,7 +867,7 @@ func _copy(and_remove: bool = false) -> void:
 
 
 func _paste() -> void:
-	while _mover.is_busy() or _is_copying: # It may still be copying.
+	while _mover.is_busy() or _is_working: # It may still be copying.
 		await get_tree().process_frame
 	if not _is_idle():
 		return
@@ -1178,6 +1168,7 @@ func _make_picture(is_edit: bool) -> void:
 		%Notice.tell("Nothing was sent: the picture to change is on a hidden layer. Show that layer, then try again.")
 		return
 	%Notice.hide()
+	_is_working = true
 	panel.is_busy = true
 	panel.visible = false # As in v2: one sees where the picture comes.
 	var words: String = %PictureWords.text.strip_edges()
@@ -1228,6 +1219,7 @@ func _make_picture(is_edit: bool) -> void:
 			sent.assign((await panel.shoot(starts_from_picture)).filter(func(one: Image) -> bool: return one != null))
 	else:
 		_wait_beside([] as Array[BoardItem], pixels)
+	_is_working = false
 	_maker.settings = panel.settings.values(panel.workflow(), starts_from_picture)
 	_maker.start(words, sent, pixels, mask)
 	panel.use_mask_again()
@@ -1263,6 +1255,7 @@ func _extend() -> void:
 		%Notice.tell("Nothing was sent: drag a side or a corner of the frame outwards first.")
 		return
 	%Notice.hide()
+	_is_working = true
 	panel.is_busy = true
 	var words: String = %ExtendWords.text.strip_edges()
 	var plan := wanted.plan()
@@ -1273,6 +1266,7 @@ func _extend() -> void:
 	var shown := _board.shown_up_to(wanted.sources)
 	wanted.close()
 	var picture := await _pictures.shoot_on(shown, part, plan.size, Color.TRANSPARENT)
+	_is_working = false
 	# The outermost pixels may be a little see-through where the picture ends between two.
 	if picture.get_region(Rect2i(Vector2i.ZERO, picture.get_size()).grow(-2)).detect_alpha() != Image.ALPHA_NONE:
 		panel.is_busy = false
@@ -1441,14 +1435,6 @@ func _write_pose(path: String, picture: Image) -> void:
 		%Notice.tell("The pose could not be saved to %s." % path)
 		return
 	%Message.text = "The pose is saved to %s. Use it as picture 2 or 3." % path
-
-
-func _write_outline(path: String, outline: String) -> void:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null or not file.store_string(outline + "\n"):
-		%Notice.tell("The outline could not be saved to %s." % path)
-		return
-	%Message.text = "The outline is saved to %s." % path
 
 
 func _on_heads_selected(heads: int) -> void:
@@ -1774,8 +1760,13 @@ func _exit_tree() -> void:
 		_take_every_movement(false)
 
 
+## Keeps the mouse and the pen away from everything; a drag that has begun goes on.
+func _show_guard() -> void:
+	%Guard.visible = _is_working or _mover.is_working()
+
+
 func _is_idle() -> bool:
-	return (_stroke == null and not _is_copying and not _erasing and _moving == null and _framing == null and not _objects.is_busy()
+	return (_stroke == null and not _is_working and not _erasing and _moving == null and _framing == null and not _objects.is_busy()
 		and not _figures.is_busy() and not _typing.visible and not _smudge.is_busy() and not %Area.is_busy() and not _mover.is_busy()
 		and not _inside.is_busy() and not %Masks.is_busy() and not %ExtendFrame.is_dragging())
 

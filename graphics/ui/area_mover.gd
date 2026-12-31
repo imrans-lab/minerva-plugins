@@ -5,6 +5,7 @@ extends Node2D
 
 const AreaTool = preload("area_tool.gd")
 const BoardArea = preload("board_area.gd")
+const BoardArrow = preload("board_arrow.gd")
 const BoardCamera = preload("board_camera.gd")
 const BoardItem = preload("board_item.gd")
 const BoardShape = preload("board_shape.gd")
@@ -16,6 +17,7 @@ const PenLayer = preload("layer.gd")
 
 ## Nothing to move is in the area.
 signal missed
+signal working_changed
 
 var is_in_use: bool = false
 
@@ -32,7 +34,10 @@ var _held: Array = []
 var _is_pressed: bool = false
 ## With Alt held, a copy is dragged and the picture stays whole.
 var _copies: bool = false
-var _is_working: bool = false
+var _is_working: bool = false:
+	set(value):
+		_is_working = value
+		working_changed.emit()
 var _from: Vector2 = Vector2.ZERO
 var _doing: ObjectTool.Doing = ObjectTool.Doing.MOVING
 ## What the mouse did while the pieces were being cut out.
@@ -53,6 +58,11 @@ func use_board(board: PenBoard, camera: BoardCamera, tool: AreaTool, objects: Ob
 
 func is_busy() -> bool:
 	return _is_pressed or _is_working or not _move.is_empty()
+
+
+## Is it cutting out, for which the board must stay as it is? A drag may go on.
+func is_working() -> bool:
+	return _is_working
 
 
 ## Are the pieces cut out already, and still chosen?
@@ -192,7 +202,9 @@ func _finish() -> void:
 	_board.join_done()
 	_held = _objects.chosen.duplicate()
 	_move.after = _held
-	if _doing == ObjectTool.Doing.MOVING and not _move.is_first and _objects.only() is not BoardShape:
+	# The tail of a bubble and an arrow that holds something stay behind, so their form changes.
+	if (_doing == ObjectTool.Doing.MOVING and not _move.is_first and _objects.only() is not BoardShape
+			and not _objects.chosen.any(func(item: BoardItem) -> bool: return item is BoardArrow)):
 		_move.area_after = _tool.area.moved_by(_held[0].covers().position - _move.before[0].covers().position)
 	else:
 		_move.area_after = await _area_around(_objects.chosen)

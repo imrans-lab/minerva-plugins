@@ -15,9 +15,10 @@ const PATH: String = "user://copied.png"
 const GIVING_MS: int = 1500
 
 var _items: Array[BoardItem] = []
-## The picture that was on the clipboard after the copying: the one given away with them, or
-## an older one where that cannot be done. While it is there, nothing was copied since.
+## The picture given away with them, and the one that was on the clipboard before, which
+## stays there where giving fails. While it is one of them, nothing was copied since.
 var _given: PackedByteArray = PackedByteArray()
+var _older: PackedByteArray = PackedByteArray()
 var _pasted: int = 0
 ## Another program holds the clipboard only a moment after the copying.
 var _taken_ms: int = -GIVING_MS
@@ -106,8 +107,8 @@ static func twins(items: Array[BoardItem], offsets: Array[Vector2]) -> Array[Boa
 ## Puts the picture on the clipboard, which Godot itself cannot do. Says what went wrong.
 func give_away(picture: Image) -> String:
 	_given = _bytes_of(picture)
+	_older = _bytes_of(DisplayServer.clipboard_get_image()) if DisplayServer.clipboard_has_image() else PackedByteArray()
 	if DisplayServer.get_name() != "X11":
-		_given = _bytes_of(DisplayServer.clipboard_get_image()) if DisplayServer.clipboard_has_image() else PackedByteArray()
 		return "Copied for this board. As a picture for other programs it only works on Linux with X11 so far."
 	if picture.save_png(PATH) != OK or OS.create_process("xclip",
 			["-selection", "clipboard", "-t", "image/png", "-i", ProjectSettings.globalize_path(PATH)]) < 0:
@@ -116,7 +117,7 @@ func give_away(picture: Image) -> String:
 
 
 func is_newest(on_clipboard: Image) -> bool:
-	return not _items.is_empty() and (on_clipboard == null or Time.get_ticks_msec() - _taken_ms < GIVING_MS or _bytes_of(on_clipboard) == _given)
+	return not _items.is_empty() and (on_clipboard == null or Time.get_ticks_msec() - _taken_ms < GIVING_MS or _bytes_of(on_clipboard) in [_given, _older])
 
 
 static func _bytes_of(picture: Image) -> PackedByteArray:

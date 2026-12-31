@@ -126,7 +126,7 @@ func _process(_delta: float) -> void:
 		return
 	if _now != null and _smeared < _way.size() - 1:
 		_smear()
-	elif not _is_down and (_now != null or _layer.get_child_count() == 0):
+	elif not _is_down and (_now != null or _ink().is_empty()):
 		_finish()
 
 

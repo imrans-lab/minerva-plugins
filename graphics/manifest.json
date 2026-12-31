@@ -248,6 +248,7 @@
           "ui/layers_panel.gd",
           "ui/mask_tool.gd",
           "ui/object_copies.gd",
+          "ui/outline_file.gd",
           "ui/notice.gd",
           "ui/object_tool.gd",
           "ui/pen_reader.gd",

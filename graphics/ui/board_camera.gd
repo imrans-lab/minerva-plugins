@@ -33,6 +33,7 @@ var _is_taking: bool = false
 ## Draw at once instead of with the next frame.
 var _is_at_once: bool = false
 var _taken: Image = null
+var _now: BoardCamera = null
 var _board: PenBoard = null
 var _shot: SubViewport = SubViewport.new()
 var _second: SubViewport = SubViewport.new()
@@ -42,8 +43,12 @@ var _people: Node2D = Node2D.new()
 var _paper: ColorRect = ColorRect.new()
 
 
-func use(board: PenBoard) -> void:
+func use(board: PenBoard, is_for_now: bool = false) -> void:
 	_board = board
+	if not is_for_now:
+		_now = BoardCamera.new()
+		add_child(_now)
+		_now.use(board, true)
 	board.get_viewport().canvas_cull_mask = ~FOR_CAMERA & 0xffffffff
 	board.visibility_layer = SEEN | FOR_CAMERA
 	for viewport: SubViewport in [_shot, _second, _stage]:
@@ -72,12 +77,13 @@ func shoot_all(part: Rect2, size: Vector2i) -> Image:
 
 ## Everything one sees in this part of the board, for a file, and without waiting for the
 ## next frame: Minerva asks for some pictures in a way that allows no waiting.
+## It has viewports of its own for that, because others may be waiting for theirs.
 func shoot_now(part: Rect2, size: Vector2i) -> Image:
-	_is_at_once = true
-	_take(part, size)
-	_is_at_once = false
-	var taken := _taken
-	_taken = null
+	_now._is_at_once = true
+	_now._take(part, size)
+	_now._is_at_once = false
+	var taken := _now._taken
+	_now._taken = null
 	return taken
 
 
@@ -88,6 +94,9 @@ func _take(part: Rect2, size: Vector2i) -> void:
 ## Only these objects of one layer, at full strength. `part` is on that layer.
 func shoot(items: Array[BoardItem], part: Rect2, size: Vector2i) -> Image:
 	await _my_turn()
+	if not items.all(func(item: Variant) -> bool: return is_instance_valid(item) and item.is_inside_tree()):
+		_is_taking = false # They were deleted while this waited.
+		return BoardArea.empty(size)
 	var layer := items[0].get_parent() as PenLayer
 	_shot.canvas_cull_mask = FOR_CAMERA
 	layer.visibility_layer |= FOR_CAMERA
@@ -344,6 +353,9 @@ func _picture_of(viewport: SubViewport) -> Image:
 		RenderingServer.force_draw(false)
 	else:
 		await RenderingServer.frame_post_draw
+		while _now._is_at_once: # That draws at once too, without what was only just put there.
+			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			await RenderingServer.frame_post_draw
 	var picture := viewport.get_texture().get_image()
 	picture.convert(Image.FORMAT_RGBA8)
 	if not _is_at_once:
