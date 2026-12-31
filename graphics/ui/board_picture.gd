@@ -127,9 +127,9 @@ func copy(change: Transform2D, alpha: float) -> BoardItem:
 	return other
 
 
-## The same picture with pixels of its own.
-func own_copy() -> BoardPicture:
-	var other := make(image.duplicate(), box)
+## The same picture with pixels of its own, or with these, which lie just as its own do.
+func own_copy(pixels: Image = image.duplicate()) -> BoardPicture:
+	var other := make(pixels, box)
 	other.angle = angle
 	other.color = color
 	other.about = about
@@ -138,6 +138,16 @@ func own_copy() -> BoardPicture:
 	other.part_of = part_of
 	other.made_with = made_with
 	other.id = id
+	return other
+
+
+## A new picture of what these pixels show, just where they lie on this one, and without
+## their empty edges.
+func piece(pixels: Image) -> BoardPicture:
+	var other := make_trimmed(pixels, box)
+	other.box.position = turn() * other.box.get_center() - other.box.size * 0.5
+	other.angle = angle
+	other.color = color
 	return other
 
 

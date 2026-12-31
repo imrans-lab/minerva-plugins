@@ -7,6 +7,7 @@ const AreaTool = preload("area_tool.gd")
 const BoardArea = preload("board_area.gd")
 const BoardCamera = preload("board_camera.gd")
 const BoardItem = preload("board_item.gd")
+const BoardShape = preload("board_shape.gd")
 const LayerOutline = preload("layer_outline.gd")
 const ObjectCopies = preload("object_copies.gd")
 const ObjectTool = preload("object_tool.gd")
@@ -15,8 +16,6 @@ const PenLayer = preload("layer.gd")
 
 ## Nothing to move is in the area.
 signal missed
-
-const MOVES_KEPT: int = 30
 
 var is_in_use: bool = false
 
@@ -40,8 +39,6 @@ var _doing: ObjectTool.Doing = ObjectTool.Doing.MOVING
 var _waiting: Array[InputEventMouse] = []
 ## This drag's `before`, `after`, `area_before`, `area_after`; `is_first` when it cut.
 var _move: Dictionary = {}
-## The moves that Undo and Redo can come to.
-var _moves: Array[Dictionary] = []
 
 
 func use_board(board: PenBoard, camera: BoardCamera, tool: AreaTool, objects: ObjectTool) -> void:
@@ -112,7 +109,7 @@ func _doing_at(on_screen: Vector2) -> ObjectTool.Doing:
 func _start() -> void:
 	_is_working = true
 	var from := _board.get_global_transform_with_canvas().affine_inverse() * _from
-	_move = {"before": _held, "area_before": _tool.area, "is_first": _copies or not holds_pieces(), "is_cut": false}
+	_move = {"before": _held, "area_before": _tool.area, "is_first": _copies or not holds_pieces()}
 	if _move.is_first:
 		var pieces := (await _put_copies() if _copies else await _cut())
 		if pieces.is_empty():
@@ -131,8 +128,12 @@ func _put_copies() -> Array[BoardItem]:
 	var copies := ObjectCopies.new()
 	await take_copies(copies)
 	_move.before = []
-	_move.is_cut = not copies.is_empty()
-	return copies.put_on(_board, 0.0)
+	if not _board.active.can_change() and not _objects.chosen.is_empty():
+		_board.use_layer(_objects.chosen[0].get_parent())
+	var pieces := copies.put_on(_board, 0.0)
+	if not pieces.is_empty():
+		_board.join_next()
+	return pieces
 
 
 ## Copies what is chosen, or what is in the area when nothing is. The board stays as it is.
@@ -178,7 +179,8 @@ func _separate(only_copies: bool) -> Array[BoardItem]:
 			return pieces
 		if not pieces.is_empty():
 			_move.before = items.filter(func(item: BoardItem) -> bool: return not item.is_inside_tree() or item in pieces)
-			_move.is_cut = items.any(func(item: BoardItem) -> bool: return not item.is_inside_tree())
+			if items.any(func(item: BoardItem) -> bool: return not item.is_inside_tree()):
+				_board.join_next() # Cutting out and moving are one step for Undo.
 			return pieces
 	_board.use_layer(first)
 	return []
@@ -187,15 +189,16 @@ func _separate(only_copies: bool) -> Array[BoardItem]:
 func _finish() -> void:
 	_is_working = true
 	_waiting.clear()
-	if _move.is_cut:
-		_board.join_steps() # Cutting out and moving are one step for Undo.
+	_board.join_done()
 	_held = _objects.chosen.duplicate()
 	_move.after = _held
-	_move.area_after = await _area_around(_objects.chosen)
+	if _doing == ObjectTool.Doing.MOVING and not _move.is_first and _objects.only() is not BoardShape:
+		_move.area_after = _tool.area.moved_by(_held[0].covers().position - _move.before[0].covers().position)
+	else:
+		_move.area_after = await _area_around(_objects.chosen)
 	_tool.moved = Transform2D.IDENTITY
 	_tool.set_area(_move.area_after)
-	_moves = _moves.filter(func(move: Dictionary) -> bool: return (move.before + move.after).all(is_instance_valid)).slice(-MOVES_KEPT)
-	_moves.append(_move)
+	_board.mark_step(_move)
 	_move = {}
 	_is_working = false
 
@@ -219,27 +222,17 @@ func _area_around(items: Array[BoardItem]) -> BoardArea:
 
 ## Undo or Redo: the area goes back with what it was around.
 func follow(step: Callable) -> bool:
-	var was := _last_done()
 	if not step.call():
 		return false
-	var now := _last_done()
-	if now != was:
-		var move := _moves[maxi(now, was)]
-		var is_done := now > was
-		_held = move.after if is_done else [] if move.is_first else move.before
-		_tool.set_area(move.area_after if is_done else move.area_before)
+	var move := _board.touched
+	if not move.is_empty():
+		_held = move.after if _board.was_redone else [] if move.is_first else move.before
+		_tool.set_area(move.area_after if _board.was_redone else move.area_before)
 		if is_in_use:
 			var pieces: Array[BoardItem] = []
 			pieces.assign(_held)
 			_objects.choose(pieces)
 	return true
-
-
-func _last_done() -> int:
-	for i: int in range(_moves.size() - 1, -1, -1):
-		if _are_here(_moves[i].after):
-			return i
-	return -1
 
 
 func _are_here(items: Array) -> bool:

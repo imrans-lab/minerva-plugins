@@ -122,6 +122,7 @@ var _paint: String = "color"
 var _move_was_on: bool = false
 var _pictures: BoardCamera = BoardCamera.new()
 var _is_flattening: bool = false
+var _is_copying: bool = false
 var _smudge: SmudgeTool = SmudgeTool.new()
 var _inside: AreaInk = AreaInk.new()
 var _copies: ObjectCopies = ObjectCopies.new()
@@ -470,11 +471,11 @@ func _use_key(key: InputEventKey) -> bool:
 			%ToLayer.move()
 		KEY_J:
 			_clone()
-		KEY_A:
+		KEY_A when _is_idle():
 			_select_all()
-		KEY_D:
+		KEY_D when _is_idle():
 			_choose_nothing()
-		KEY_I when key.shift_pressed:
+		KEY_I when key.shift_pressed and _is_idle():
 			_invert_selection()
 		_:
 			return false
@@ -666,15 +667,17 @@ func _can_change_area() -> bool:
 	return true
 
 
-func _remove() -> void:
-	if _mover.holds_pieces():
+func _remove(is_part: bool = false) -> void:
+	if not _is_idle():
+		return
+	if _tool in _mask_ways and not is_part:
+		%Masks.clear()
+	elif _mover.holds_pieces():
 		_objects.remove_chosen()
 		%Area.set_area(null)
 	elif _works_on_area() or _objects.chosen.is_empty() and %Area.area != null:
 		if _can_change_area():
 			%Area.take_out(false)
-	elif _tool in _mask_ways:
-		%Masks.clear()
 	else:
 		_objects.remove_chosen()
 
@@ -853,13 +856,19 @@ func _save_outline() -> void:
 ## What is chosen, or what the dashes are around, for this board; and as a picture, for
 ## other programs.
 func _copy(and_remove: bool = false) -> void:
-	var is_part: bool = %Area.area != null and _objects.chosen.is_empty()
-	if not _is_idle() or and_remove and not is_part and _objects.chosen.is_empty():
+	var those := _objects.chosen.duplicate()
+	var area: BoardArea = %Area.area
+	var is_part := area != null and those.is_empty()
+	if not _is_idle() or and_remove and not is_part and those.is_empty():
 		return
+	_is_copying = true
 	await _mover.take_copies(_copies)
 	var picture := (await _copies.picture(_pictures) if is_part else await _picture_for_file())
+	_is_copying = false
 	if and_remove and not _copies.is_empty():
-		_remove()
+		_objects.choose(those) # One may have chosen something else meanwhile.
+		%Area.set_area(area)
+		_remove(is_part)
 	if picture == null:
 		%Message.text = "There is nothing to copy."
 		return
@@ -868,7 +877,7 @@ func _copy(and_remove: bool = false) -> void:
 
 
 func _paste() -> void:
-	while _mover.is_busy(): # It may still be copying.
+	while _mover.is_busy() or _is_copying: # It may still be copying.
 		await get_tree().process_frame
 	if not _is_idle():
 		return
@@ -1165,6 +1174,9 @@ func _make_picture(is_edit: bool) -> void:
 	if panel.is_busy or _maker.is_busy() or panel.is_shooting or not _is_idle():
 		%Notice.tell("Nothing was sent: one picture is still being made, or something is being moved. Try again after that.")
 		return
+	if is_edit and panel.has_hidden_source():
+		%Notice.tell("Nothing was sent: the picture to change is on a hidden layer. Show that layer, then try again.")
+		return
 	%Notice.hide()
 	panel.is_busy = true
 	panel.visible = false # As in v2: one sees where the picture comes.
@@ -1185,7 +1197,7 @@ func _make_picture(is_edit: bool) -> void:
 		_order.role = PicturePrompt.Role.BACKGROUND
 		%Waiting.box = crop
 		_order.changing = {"id": masked.id, "from": _area_of([masked] as Array[BoardItem]), "mask": masked.mask}
-		sent = [await _pictures.shoot_around(crop, _shown_up_to(PictureOrder.with_changes(_board, masked)))]
+		sent = [await _pictures.shoot_around(crop, _board.shown_up_to(PictureOrder.with_changes(_board, masked)))]
 		var all := BoardArea.empty(Vector2i.ONE * 8)
 		all.fill(Color.WHITE)
 		_order.within = await _pictures.shoot_over(masked, all, crop, pixels)
@@ -1258,7 +1270,7 @@ func _extend() -> void:
 	plan["sources"] = wanted.sources.map(func(item: BoardItem) -> int: return item.id)
 	plan["from"] = _area_of([wanted.sources[0]] as Array[BoardItem])
 	var part := wanted.box
-	var shown := _shown_up_to(wanted.sources)
+	var shown := _board.shown_up_to(wanted.sources)
 	wanted.close()
 	var picture := await _pictures.shoot_on(shown, part, plan.size, Color.TRANSPARENT)
 	# The outermost pixels may be a little see-through where the picture ends between two.
@@ -1276,19 +1288,6 @@ func _extend() -> void:
 	%Waiting.box = plan.box
 	_maker.settings = {"extend": {"left": plan.add[0], "top": plan.add[1], "right": plan.add[2], "bottom": plan.add[3]}}
 	_maker.start(words, [picture] as Array[Image], plan.whole)
-
-
-func _shown_up_to(items: Array[BoardItem]) -> Array[BoardItem]:
-	var shown: Array[BoardItem] = []
-	var here: Array[BoardItem] = []
-	for layer: PenLayer in _board.get_children():
-		for item: BoardItem in layer.get_children() if layer.visible else []:
-			if item.is_ink() and item is not BoardPose and item is not BoardBubble:
-				here.append(item)
-			if item in items:
-				shown.append_array(here)
-				here.clear()
-	return shown
 
 
 func _wait_beside(items: Array[BoardItem], pixels: Vector2i) -> void:
@@ -1776,7 +1775,7 @@ func _exit_tree() -> void:
 
 
 func _is_idle() -> bool:
-	return (_stroke == null and not _erasing and _moving == null and _framing == null and not _objects.is_busy()
+	return (_stroke == null and not _is_copying and not _erasing and _moving == null and _framing == null and not _objects.is_busy()
 		and not _figures.is_busy() and not _typing.visible and not _smudge.is_busy() and not %Area.is_busy() and not _mover.is_busy()
 		and not _inside.is_busy() and not %Masks.is_busy() and not %ExtendFrame.is_dragging())
 

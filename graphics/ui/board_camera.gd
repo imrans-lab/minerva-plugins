@@ -28,6 +28,8 @@ const THICKEST: float = 0.055
 ## Behind see-through pictures for the picture generator.
 const PAPER: Color = Color(0.82, 0.82, 0.82)
 
+## Its viewports are being used until the next frame is drawn.
+var _is_taking: bool = false
 ## Draw at once instead of with the next frame.
 var _is_at_once: bool = false
 var _taken: Image = null
@@ -63,6 +65,7 @@ func use(board: PenBoard) -> void:
 
 ## Everything one sees in this part of the board.
 func shoot_all(part: Rect2, size: Vector2i) -> Image:
+	await _my_turn()
 	_shot.canvas_cull_mask = SEEN
 	return await _shoot(part, size)
 
@@ -84,6 +87,7 @@ func _take(part: Rect2, size: Vector2i) -> void:
 
 ## Only these objects of one layer, at full strength. `part` is on that layer.
 func shoot(items: Array[BoardItem], part: Rect2, size: Vector2i) -> Image:
+	await _my_turn()
 	var layer := items[0].get_parent() as PenLayer
 	_shot.canvas_cull_mask = FOR_CAMERA
 	layer.visibility_layer |= FOR_CAMERA
@@ -101,7 +105,7 @@ func shoot(items: Array[BoardItem], part: Rect2, size: Vector2i) -> Image:
 ## Objects from any layers, in front of a colour that may be see-through. `part` is on
 ## the board and may have other proportions than `size`.
 func shoot_on(items: Array[BoardItem], part: Rect2, size: Vector2i, paper: Color) -> Image:
-	var shots: Array[TextureRect] = []
+	var shots: Array[Node] = []
 	for layer: PenLayer in _board.get_children():
 		var here: Array[BoardItem] = []
 		here.assign(items.filter(func(item: BoardItem) -> bool: return item.get_parent() == layer))
@@ -114,9 +118,7 @@ func shoot_on(items: Array[BoardItem], part: Rect2, size: Vector2i, paper: Color
 		shot.material.shader = preload("picture.gdshader")
 		shot.self_modulate.a = strength
 		shots.append(shot)
-	for shot: TextureRect in shots:
-		_people.add_child(shot)
-	return await _shoot_stage(paper, size)
+	return await _shoot_stage(paper, size, shots)
 
 
 ## Objects that are on no layer, which are freed after it. `part` is where they lie.
@@ -126,8 +128,7 @@ func shoot_loose(items: Array[BoardItem], part: Rect2, size: Vector2i) -> Image:
 	holder.transform = Transform2D(0.0, scale, 0.0, -part.position * scale)
 	for item: BoardItem in items:
 		holder.add_child(item)
-	_people.add_child(holder)
-	return await _shoot_stage(Color.TRANSPARENT, size)
+	return await _shoot_stage(Color.TRANSPARENT, size, [holder] as Array[Node])
 
 
 ## What the picture generator gets to change a part of a picture: a square of it with
@@ -146,8 +147,19 @@ func shoot_over(under: BoardPicture, image: Image, part: Rect2, size: Vector2i) 
 	var holder := Node2D.new()
 	holder.transform = Transform2D(0.0, scale, 0.0, ((under.get_parent() as PenLayer).position - part.position) * scale)
 	holder.add_child(over)
-	_people.add_child(holder)
-	return await _shoot_stage(Color.TRANSPARENT, size)
+	return await _shoot_stage(Color.TRANSPARENT, size, [holder] as Array[Node])
+
+
+## Where this area lies on a picture, in the pixels of the picture.
+func area_on(picture: BoardPicture, area: BoardArea) -> Image:
+	var size := picture.image.get_size()
+	var over := BoardPicture.make(area.image, area.box, area.texture())
+	over.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var holder := Node2D.new()
+	holder.transform = (Transform2D(0.0, Vector2(size) / picture.box.size, 0.0, Vector2.ZERO) * Transform2D(0.0, -picture.box.position)
+		* picture.turn().affine_inverse() * Transform2D(0.0, -(picture.get_parent() as PenLayer).position))
+	holder.add_child(over)
+	return await _shoot_stage(Color.TRANSPARENT, size, [holder] as Array[Node])
 
 
 ## White a little beyond the mask, with the same soft edge as `masked`, on black.
@@ -166,11 +178,13 @@ func masked(picture: Image, mask: Image) -> Image:
 	shown.material = ShaderMaterial.new()
 	shown.material.shader = preload("masked.gdshader")
 	shown.material.set_shader_parameter("mask", ImageTexture.create_from_image(mask))
-	_people.add_child(shown)
-	return await _shoot_stage(Color.TRANSPARENT, picture.get_size())
+	return await _shoot_stage(Color.TRANSPARENT, picture.get_size(), [shown] as Array[Node])
 
 
-func _shoot_stage(paper: Color, size: Vector2i) -> Image:
+func _shoot_stage(paper: Color, size: Vector2i, shown_on_it: Array[Node]) -> Image:
+	await _my_turn()
+	for shown: Node in shown_on_it:
+		_people.add_child(shown)
 	_paper.color = paper
 	_paper.size = size
 	_stage.size = size
@@ -199,6 +213,7 @@ func shoot_poses(poses: Array[BoardPose], frame: Rect2 = Rect2(), pixels: Vector
 	if frame.has_area():
 		scale = pixels.x / frame.size.x
 		corner = frame.position
+	var people: Array[Node] = []
 	for pose: BoardPose in poses:
 		var place := (pose.get_parent() as PenLayer).position - corner
 		var plain := pose.copy(Transform2D(0.0, Vector2.ONE * scale, 0.0, place * scale), 1.0) as BoardPose
@@ -208,8 +223,8 @@ func shoot_poses(poses: Array[BoardPose], frame: Rect2 = Rect2(), pixels: Vector
 		if frame.has_area():
 			# As wide as always, or the generator, which makes the picture smaller, loses them.
 			plain.limb = minf(POSE_LIMB * pixels.x, pose.metre * scale * THICKEST)
-		_people.add_child(plain)
-	var picture := await _shoot_stage(Color.BLACK, pixels)
+		people.append(plain)
+	var picture := await _shoot_stage(Color.BLACK, pixels, people)
 	picture.convert(Image.FORMAT_RGB8)
 	return picture
 
@@ -302,6 +317,7 @@ func _shoot(part: Rect2, size: Vector2i) -> Image:
 
 
 func _develop(picture: Image, color: Color, gain: float) -> Image:
+	await _my_turn()
 	_second.size = picture.get_size()
 	_second.canvas_transform = Transform2D(0.0, Vector2(picture.get_size()), 0.0, Vector2.ZERO)
 	var look := _sheet.material as ShaderMaterial
@@ -313,6 +329,15 @@ func _develop(picture: Image, color: Color, gain: float) -> Image:
 	return developed
 
 
+## Two pictures asked for at the same time would get each other's settings.
+func _my_turn() -> void:
+	if _is_at_once:
+		return
+	while _is_taking:
+		await RenderingServer.frame_post_draw
+	_is_taking = true
+
+
 func _picture_of(viewport: SubViewport) -> Image:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if _is_at_once:
@@ -321,4 +346,6 @@ func _picture_of(viewport: SubViewport) -> Image:
 		await RenderingServer.frame_post_draw
 	var picture := viewport.get_texture().get_image()
 	picture.convert(Image.FORMAT_RGBA8)
+	if not _is_at_once:
+		_is_taking = false
 	return picture

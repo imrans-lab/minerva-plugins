@@ -40,6 +40,19 @@ func unit() -> float:
 	return box.size.x / image.get_width()
 
 
+## The same area elsewhere, which needs no new mask.
+func moved_by(way: Vector2) -> BoardArea:
+	var other := BoardArea.new(Rect2(Vector2.ZERO, Vector2.ONE), 1.0)
+	other.image = image
+	other.box = Rect2(box.position + way, box.size)
+	return other
+
+
+## Only the area that is shown needs a texture; Undo keeps many others.
+func forget_texture() -> void:
+	_texture = null
+
+
 func texture() -> Texture2D:
 	if _texture == null:
 		_texture = ImageTexture.create_from_image(image)

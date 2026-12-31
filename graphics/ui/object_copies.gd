@@ -15,7 +15,8 @@ const PATH: String = "user://copied.png"
 const GIVING_MS: int = 1500
 
 var _items: Array[BoardItem] = []
-## The picture given away with them. While it is on the clipboard, nothing was copied since.
+## The picture that was on the clipboard after the copying: the one given away with them, or
+## an older one where that cannot be done. While it is there, nothing was copied since.
 var _given: PackedByteArray = PackedByteArray()
 var _pasted: int = 0
 ## Another program holds the clipboard only a moment after the copying.
@@ -106,6 +107,7 @@ static func twins(items: Array[BoardItem], offsets: Array[Vector2]) -> Array[Boa
 func give_away(picture: Image) -> String:
 	_given = _bytes_of(picture)
 	if DisplayServer.get_name() != "X11":
+		_given = _bytes_of(DisplayServer.clipboard_get_image()) if DisplayServer.clipboard_has_image() else PackedByteArray()
 		return "Copied for this board. As a picture for other programs it only works on Linux with X11 so far."
 	if picture.save_png(PATH) != OK or OS.create_process("xclip",
 			["-selection", "clipboard", "-t", "image/png", "-i", ProjectSettings.globalize_path(PATH)]) < 0:

@@ -223,6 +223,12 @@ func masked_picture() -> BoardPicture:
 	return picture if picture != null and picture.mask != null else null
 
 
+## A hidden layer cannot be photographed, so an empty picture would be sent and paid for.
+func has_hidden_source() -> bool:
+	return filled().any(func(slot: PictureSlot) -> bool:
+		return slot.kind == PictureSlot.Kind.THINGS and slot.items(board).any(func(item: BoardItem) -> bool: return not (item.get_parent() as PenLayer).visible))
+
+
 func uses_mask() -> bool:
 	return masked_picture() != null and _mask_row.switch.button_pressed
 

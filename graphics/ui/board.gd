@@ -5,10 +5,13 @@ extends Node2D
 ## Erasing cuts the strokes themselves; nothing is painted over them. So what is
 ## left can still be moved and stays sharp at every zoom.
 
+const BoardArea = preload("board_area.gd")
 const BoardArrow = preload("board_arrow.gd")
+const BoardBubble = preload("board_bubble.gd")
 const BoardFile = preload("board_file.gd")
 const BoardItem = preload("board_item.gd")
 const BoardPicture = preload("board_picture.gd")
+const BoardPose = preload("board_pose.gd")
 const BoardShot = preload("board_shot.gd")
 const PenBoard = preload("board.gd")
 const PenLayer = preload("layer.gd")
@@ -42,6 +45,12 @@ var _layers_made: int = 0
 var _flattened: Array[int] = []
 var _split_any: bool = false
 var _erased_any: bool = false
+var _joins_next: bool = false
+## The board between two actions that are one step for Undo.
+var _between: Dictionary = {}
+## What `mark_step` said about the step that Undo or Redo came to last.
+var touched: Dictionary = {}
+var was_redone: bool = false
 
 
 func _ready() -> void:
@@ -50,11 +59,15 @@ func _ready() -> void:
 
 
 func begin_action() -> void:
+	_erased_any = false
+	if _joins_next:
+		_joins_next = false
+		_between = _snapshot()
+		return
 	_history.append(_snapshot())
 	while _history.size() > UNDO_STEPS or _history.size() > 1 and _picture_bytes() > UNDO_PICTURE_BYTES:
 		var oldest: Dictionary = _history.pop_front()
 		_free_gone([oldest], _history[0])
-	_erased_any = false
 
 
 ## Of this board alone, else the pictures of another tab would end the Undo here.
@@ -67,6 +80,10 @@ func _picture_bytes() -> int:
 		for mask: Image in [picture.mask, picture.made_with]:
 			if mask != null:
 				images[mask] = mask.get_width() * mask.get_height() * 4
+	for step: Dictionary in _history + _undone:
+		for area: Variant in step.get("done", {}).values():
+			if area is BoardArea:
+				images[area.image] = area.image.get_width() * area.image.get_height() * 4
 	return images.values().reduce(func(sum: int, bytes: int) -> int: return sum + bytes, 0)
 
 
@@ -88,11 +105,6 @@ func end_action() -> void:
 		_undone.clear()
 		changed.emit()
 	_split_any = false
-
-
-## How many steps Undo has.
-func steps() -> int:
-	return _history.size()
 
 
 ## Moves objects to this layer, or to a new one in front of all, without moving them on
@@ -119,19 +131,30 @@ func move_to(items: Array[BoardItem], layer: PenLayer) -> Array[BoardItem]:
 	return there
 
 
-## Makes one step for Undo of the last two.
-func join_steps() -> void:
-	if _history.size() > 1:
-		var between: Dictionary = _history.pop_back()
-		_free_gone([between], {"layers": _history[-1].layers + _snapshot().layers})
+## The next action will be one step for Undo with the last one. `join_done` comes after it.
+func join_next() -> void:
+	_joins_next = true
+
+
+## Only now nothing else holds on to what was there between the two.
+func join_done() -> void:
+	_joins_next = false
+	if not _between.is_empty():
+		_free_gone([_between], {"layers": _history[-1].layers + _snapshot().layers})
+		_between = {}
+
+
+## Keeps this with the last step, for `touched`.
+func mark_step(done: Dictionary) -> void:
+	_history[-1]["done"] = done
 
 
 ## False when there is nothing to undo, as Minerva's panels answer it.
 func undo() -> bool:
 	if _history.is_empty():
 		return false
-	_undone.append(_snapshot())
-	_restore(_history.pop_back())
+	_go_to(_history, _undone)
+	was_redone = false
 	changed.emit()
 	return true
 
@@ -139,10 +162,18 @@ func undo() -> bool:
 func redo() -> bool:
 	if _undone.is_empty():
 		return false
-	_history.append(_snapshot())
-	_restore(_undone.pop_back())
+	_go_to(_undone, _history)
+	was_redone = true
 	changed.emit()
 	return true
+
+
+func _go_to(from: Array[Dictionary], back: Array[Dictionary]) -> void:
+	var step: Dictionary = from.pop_back()
+	touched = step.get("done", {})
+	back.append(_snapshot())
+	back[-1]["done"] = touched
+	_restore(step)
 
 
 ## What was done before can no longer be undone.
@@ -179,6 +210,20 @@ func _restore(state_of_board: Dictionary) -> void:
 
 func stroke_count() -> int:
 	return active.get_child_count()
+
+
+## All one sees up to the last of these items, but no people and no speech bubbles.
+func shown_up_to(items: Array[BoardItem]) -> Array[BoardItem]:
+	var shown: Array[BoardItem] = []
+	var here: Array[BoardItem] = []
+	for layer: PenLayer in get_children():
+		for item: BoardItem in layer.get_children() if layer.visible else []:
+			if item.is_ink() and item is not BoardPose and item is not BoardBubble:
+				here.append(item)
+			if item in items:
+				shown.append_array(here)
+				here.clear()
+	return shown
 
 
 ## The visible layers' strokes, on the board.

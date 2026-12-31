@@ -73,6 +73,8 @@ func is_busy() -> bool:
 
 
 func set_area(new_area: BoardArea) -> void:
+	if area != null and area != new_area:
+		area.forget_texture()
 	area = new_area if new_area != null and new_area.bounds().has_area() else null
 	_shown.visible = area != null
 	_shown.texture = area.texture() if area != null else null
@@ -233,7 +235,7 @@ func take_out(keeps: bool, area: BoardArea = self.area) -> void:
 
 
 ## Takes what is in the area out of the layer in use. With `keeps` it stays there as
-## objects of its own, which are given back to be moved. With `only_copies` the board stays
+## objects of its own, which are given back to be moved, in the order in which they lie. With `only_copies` the board stays
 ## as it is: whole objects are given as they are, and parts of others as new pictures.
 func separate(keeps: bool, area: BoardArea = self.area, only_copies: bool = false) -> Array[BoardItem]:
 	if area == null or is_busy():
@@ -244,22 +246,30 @@ func separate(keeps: bool, area: BoardArea = self.area, only_copies: bool = fals
 	bounds.position -= layer.position
 	var whole: Array[BoardItem] = []
 	var cut: Array[BoardItem] = []
-	var insides: Array[BoardItem] = []
+	var pieces: Array[BoardItem] = []
 	var outsides: Array[BoardItem] = []
 	for item: BoardItem in layer.get_children():
 		if not item.is_ink() or not bounds.intersects(item.covers(), true):
 			continue
 		var part := item.covers().grow(area.unit())
-		var pixel := area.unit()
-		if item is BoardPicture:
-			pixel = minf(pixel, (item as BoardPicture).unit())
-		pixel = maxf(pixel, maxf(part.size.x, part.size.y) / BoardArea.LARGEST)
-		var size := Vector2i((part.size / pixel).ceil())
-		part.size = Vector2(size) * pixel
-		var mask := area.mask_for(Rect2(part.position + layer.position, part.size), size)
-		if mask.get_data().count(255) == 0:
+		var size := Vector2i.ZERO
+		var mask: Image = null
+		var picture: Image = null
+		var source := item as BoardPicture
+		if source != null:
+			# In its own pixels, so that it stays as sharp as it is, and turned.
+			size = source.image.get_size()
+			mask = await _camera.area_on(source, area)
+			picture = source.image.duplicate()
+			picture.convert(Image.FORMAT_RGBA8)
+		else:
+			var pixel := maxf(area.unit(), maxf(part.size.x, part.size.y) / BoardArea.LARGEST)
+			size = Vector2i((part.size / pixel).ceil())
+			part.size = Vector2(size) * pixel
+			mask = area.mask_for(Rect2(part.position + layer.position, part.size), size)
+			picture = null if mask.is_invisible() else await _camera.shoot([item] as Array[BoardItem], part, size)
+		if mask.is_invisible():
 			continue
-		var picture := await _camera.shoot([item] as Array[BoardItem], part, size)
 		var all := Rect2i(Vector2i.ZERO, size)
 		var inside := BoardArea.empty(size)
 		inside.blit_rect_mask(picture, mask, all, Vector2i.ZERO)
@@ -268,17 +278,24 @@ func separate(keeps: bool, area: BoardArea = self.area, only_copies: bool = fals
 			continue
 		if picture.is_invisible():
 			whole.append(item)
+			pieces.append(item)
 			continue
 		cut.append(item)
-		var taken := BoardPicture.make_trimmed(inside, part) if keeps else null
+		var taken: BoardPicture = null
+		if keeps:
+			taken = source.piece(inside) if source != null else BoardPicture.make_trimmed(inside, part)
 		var is_alone := keeps and not only_copies and item == area.sheet and await _is_only_paper(picture)
-		if taken != null and item is BoardPicture:
-			taken.about = (item as BoardPicture).about
-			taken.role = (item as BoardPicture).role if is_alone else -1
+		if taken != null and source != null:
+			taken.about = source.about
+			taken.role = source.role if is_alone else -1
 			if is_alone:
 				taken.id = item.id # So that a pose keeps its looks.
-		insides.append(taken)
-		outsides.append(null if is_alone or only_copies else BoardPicture.make_trimmed(picture, part))
+		pieces.append(taken)
+		if is_alone or only_copies:
+			outsides.append(null)
+		else:
+			# What is left of a picture is still that picture, with its mask and its changes.
+			outsides.append(source.own_copy(picture) if source != null else BoardPicture.make_trimmed(picture, part))
 	_is_working = false
 	if whole.is_empty() and cut.is_empty():
 		return []
@@ -286,14 +303,18 @@ func separate(keeps: bool, area: BoardArea = self.area, only_copies: bool = fals
 		_board.begin_action()
 		_board.swap(cut, outsides)
 		if keeps:
-			for picture: BoardItem in insides:
-				layer.add_child(picture)
+			var raises := false
+			for piece: BoardItem in pieces:
+				if piece.get_parent() == null:
+					layer.add_child(piece)
+					raises = true
+				elif raises: # Else what was cut out would now hide it.
+					layer.move_child(piece, -1)
 		else:
 			_board.swap(whole, [] as Array[BoardItem])
 		_board.end_action()
-	var pieces: Array[BoardItem] = []
-	if keeps:
-		pieces.assign(whole + insides)
+	if not keeps:
+		pieces.clear()
 	return pieces
 
 

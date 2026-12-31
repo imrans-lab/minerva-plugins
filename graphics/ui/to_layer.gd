@@ -48,15 +48,12 @@ func _fill() -> void:
 func move(to: PenLayer = null) -> void:
 	if not _is_idle.call() or to != null and not is_instance_valid(to):
 		return
-	var steps := _board.steps()
 	var items := _objects.chosen
 	if items.is_empty():
 		items = await _mover.cut_pieces()
 	if items.is_empty():
 		_mover.missed.emit()
 		return
-	var was_cut := _board.steps() > steps
 	var there := _board.move_to(items, to)
-	if was_cut:
-		_board.join_steps() # Cutting out and moving are one step for Undo.
+	_board.join_done()
 	moved.emit(there, _board.active.title)
