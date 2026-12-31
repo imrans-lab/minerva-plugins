@@ -217,6 +217,7 @@
         "entry_scene": "ui/board_panel.tscn",
         "scripts": [
           "ui/area_ink.gd",
+          "ui/area_mover.gd",
           "ui/area_tool.gd",
           "ui/arrow_route.gd",
           "ui/board.gd",
@@ -275,6 +276,7 @@
           "ui/text_look.gd",
           "ui/text_typing.gd",
           "ui/tool_bar.gd",
+          "ui/tool_cursor.gd",
           "ui/tool_menu.gd",
           "ui/tool_row.gd",
           "ui/topic_tree.gd",

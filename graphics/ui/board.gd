@@ -90,6 +90,13 @@ func end_action() -> void:
 	_split_any = false
 
 
+## Makes one step for Undo of the last two.
+func join_steps() -> void:
+	if _history.size() > 1:
+		var between: Dictionary = _history.pop_back()
+		_free_gone([between], {"layers": _history[-1].layers + _snapshot().layers})
+
+
 ## False when there is nothing to undo, as Minerva's panels answer it.
 func undo() -> bool:
 	if _history.is_empty():

@@ -9,6 +9,7 @@ extends MinervaPluginPanel
 ## The size of this pane, never that of the window, decides how things are laid out.
 
 const AreaInk = preload("area_ink.gd")
+const AreaMover = preload("area_mover.gd")
 const AreaTool = preload("area_tool.gd")
 const ArrowRoute = preload("arrow_route.gd")
 const BoardArea = preload("board_area.gd")
@@ -47,6 +48,7 @@ const SmudgeTool = preload("smudge_tool.gd")
 const StrokeReport = preload("stroke_report.gd")
 const TextLook = preload("text_look.gd")
 const TextTyping = preload("text_typing.gd")
+const ToolCursor = preload("tool_cursor.gd")
 const TopicTree = preload("topic_tree.gd")
 
 ## Eraser radius on the screen, from a light to a full press.
@@ -123,6 +125,7 @@ var _smudge: SmudgeTool = SmudgeTool.new()
 var _inside: AreaInk = AreaInk.new()
 var _copies: ObjectCopies = ObjectCopies.new()
 var _area_ways: Dictionary = {}
+var _mover: AreaMover = AreaMover.new()
 var _mask_ways: Dictionary = {}
 var _box_before_typing: Rect2 = Rect2()
 var _look: TextLook = TextLook.new()
@@ -191,6 +194,12 @@ func _ready() -> void:
 	_inside.use_board(_board, _pictures, %Area)
 	_inside.missed.connect(_say_outside)
 	%Area.cut_out.connect(_on_cut_out)
+	%Area.add_sibling(_mover)
+	_mover.use_board(_board, _pictures, %Area, _objects)
+	_mover.missed.connect(func() -> void: %Message.text = "Nothing that can be moved is in this area.")
+	%MoveIt.pressed.connect(func() -> void: %MoveArea.button_pressed = true)
+	_view.mouse_entered.connect(_show_cursor)
+	_view.mouse_exited.connect(ToolCursor.give_back)
 	%Area.thing_chosen.connect(func() -> void:
 		%Message.text = "The whole thing is chosen. Tap it again for one colour of it, or slide left or right for less or more.")
 	_area_ways = {%Wand: AreaTool.Way.WAND, %BoxArea: AreaTool.Way.BOX, %Lasso: AreaTool.Way.LASSO,
@@ -207,11 +216,14 @@ func _ready() -> void:
 	%AsMask.pressed.connect(_use_area_as_mask)
 	%AreaMode.item_selected.connect(func(mode: int) -> void: %Area.mode = mode as BoardArea.Mode)
 	%CutOut.pressed.connect(func() -> void:
-		if _can_change_area():
+		if _mover.holds_pieces():
+			_on_cut_out(_objects.chosen)
+		elif _can_change_area():
 			%Area.take_out(true))
 	%FillArea.pressed.connect(func() -> void:
 		if _can_change_area():
-			%Area.fill(_color))
+			%Area.fill(_color)
+			_objects.choose_one(null))
 	%PenSize.value_changed.connect(func(thickness: float) -> void:
 		if _tool == %Smudge:
 			_smudge.size = thickness
@@ -529,6 +541,9 @@ func _on_board_gui_input(event: InputEvent) -> void:
 		%ExtendFrame.use(mouse, button)
 	elif %Dropper.button_pressed and _stroke == null and not _erasing:
 		_sample_with(mouse, button)
+	elif _mover.is_busy() or _tool == %MoveArea and not _is_drawing() and not _reader.is_eraser():
+		_reader.read(mouse, Transform2D.IDENTITY, Time.get_ticks_usec())
+		_mover.use(mouse, button)
 	elif %Area.is_busy() or _tool in _area_ways and not _is_drawing() and not _reader.is_eraser():
 		_reader.read(mouse, Transform2D.IDENTITY, Time.get_ticks_usec())
 		%Area.use(_area_ways.get(_tool, 0), mouse, button)
@@ -538,7 +553,7 @@ func _on_board_gui_input(event: InputEvent) -> void:
 	elif _tool == %Smudge and not _is_drawing() and not _reader.is_eraser():
 		_smudge_with(mouse, button)
 	elif %Points.button_pressed and _objects.only() is BoardShape:
-		_change_spots_with(mouse, button)
+		%Points.button_pressed = _objects.change_spots(mouse, button)
 	elif _objects.is_busy() or (%Select.button_pressed and _stroke == null and not _erasing
 			and not _reader.is_eraser()):
 		_reader.read(mouse, Transform2D.IDENTITY, Time.get_ticks_usec())
@@ -560,7 +575,10 @@ func _on_board_gui_input(event: InputEvent) -> void:
 	elif _tool == %Bucket and not _is_drawing() and not _reader.is_eraser():
 		_reader.read(mouse, Transform2D.IDENTITY, Time.get_ticks_usec())
 		if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT and _is_idle():
-			_pour_at(mouse.position)
+			if _board.active.can_change():
+				%Area.pour_at(mouse.position, _color)
+			else:
+				_say_unchangeable()
 	elif _inside.is_drawing() or %Area.area != null and not _is_drawing():
 		_draw_inside_with(mouse, button)
 	else:
@@ -600,27 +618,6 @@ func _say_outside() -> void:
 	%Message.text = "That is outside of the chosen area, so nothing was changed. Deselect (Ctrl+D) to work anywhere."
 
 
-## The bucket colours a shape or a line that is tapped, which stays what it is, or fills
-## the place between lines.
-func _pour_at(on_screen: Vector2) -> void:
-	if not _board.active.can_change():
-		_say_unchangeable()
-		return
-	var place := _board.get_global_transform_with_canvas().affine_inverse() * on_screen
-	var item := _board.item_at(place, 0.0)
-	var changes := {}
-	if item is BoardShape and (item as BoardShape).form != BoardShape.Form.UNDERLINE:
-		changes = {"filled": true, "fill": _color}
-	elif item is PenStroke or item is BoardText or item is BoardArrow:
-		changes = {"color": _color}
-	if changes.is_empty() or %Area.area != null:
-		%Area.pour(on_screen, _color)
-		return
-	_board.begin_action()
-	_board.swap([item] as Array[BoardItem], [item.with(changes)] as Array[BoardItem])
-	_board.end_action()
-
-
 func _smudge_with(mouse: InputEventMouse, button: InputEventMouseButton) -> void:
 	var sample := _reader.read(mouse, _board.active.get_global_transform_with_canvas().affine_inverse(), Time.get_ticks_usec())
 	var radius := _smudge.radius_for(sample.pressure) * sample.unit
@@ -645,6 +642,7 @@ func _on_smudged(objects: int) -> void:
 
 ## What was cut out is chosen, so that it can be moved at once.
 func _on_cut_out(items: Array[BoardItem]) -> void:
+	%Area.set_area(null)
 	%Select.button_pressed = true
 	_objects.choose(items)
 
@@ -657,7 +655,10 @@ func _can_change_area() -> bool:
 
 
 func _remove() -> void:
-	if _tool in _area_ways:
+	if _mover.holds_pieces():
+		_objects.remove_chosen()
+		%Area.set_area(null)
+	elif _works_on_area():
 		if _can_change_area():
 			%Area.take_out(false)
 	elif _tool in _mask_ways:
@@ -667,10 +668,13 @@ func _remove() -> void:
 
 
 func _choose_nothing() -> void:
-	if _tool in _area_ways or _tool == %Smudge:
-		%Area.set_area(null)
-	else:
-		_objects.choose_one(null)
+	%Area.set_area(null)
+	_objects.choose_one(null)
+
+
+## The tools that choose a part of the board, and the black arrow, which moves it.
+func _works_on_area() -> bool:
+	return _tool in _area_ways or _tool == %MoveArea
 
 
 ## Moves the layer whose ink is under the pen. It is outlined while the pen hovers,
@@ -797,31 +801,6 @@ func _on_fill_toggled(on: bool) -> void:
 func _on_route_selected(route: int) -> void:
 	_figures.route = route as ArrowRoute.Kind
 	_change_those(func(item: BoardItem) -> bool: return item is BoardArrow, {"route": route})
-
-
-## Adds a connection point where one taps the edge of the chosen shape, or takes an
-## added one away. A tap elsewhere ends it.
-func _change_spots_with(mouse: InputEventMouse, button: InputEventMouseButton) -> void:
-	var shape := _objects.only() as BoardShape
-	var to_layer := (shape.get_parent() as PenLayer).get_global_transform_with_canvas().affine_inverse()
-	var here := to_layer * mouse.position
-	var reach := FigureTool.SPOT_REACH * to_layer.get_scale().x
-	var spot := shape.spot_at(here, reach)
-	var edge := shape.spot_on_edge(here)
-	var is_on_edge := shape.spot_place(edge).distance_to(here) < reach
-	%Spots.show_for(shape, spot)
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
-		return
-	var added := shape.added.duplicate()
-	if spot in added:
-		added.erase(spot)
-	elif is_on_edge and spot == BoardItem.NOWHERE:
-		added.append(edge)
-	elif not is_on_edge:
-		%Points.button_pressed = false
-		return
-	_change_those(func(item: BoardItem) -> bool: return item is BoardShape, {"added": added})
-	%Spots.show_for(_objects.only(), BoardItem.NOWHERE)
 
 
 ## Adds a subtopic to the chosen topic, and one can type into it at once.
@@ -1561,7 +1540,7 @@ func _show_look() -> void:
 	_figures.color = _color
 	var shapes := _objects.chosen.filter(func(item: BoardItem) -> bool: return item is BoardShape)
 	var is_labelling := _typing.visible and _typing.centred
-	%Color.visible = (_tool in [%Pen, %Text, %Select, %Bucket] or _tool in _area_ways or _tool in _forms and _tool not in _bubbles) and not is_labelling
+	%Color.visible = (_tool in [%Pen, %Text, %Select, %Bucket] or _works_on_area() or _tool in _forms and _tool not in _bubbles) and not is_labelling
 	%Dropper.visible = %Color.visible or is_labelling
 	%Fill.visible = (_forms.get(_tool, -1) >= 0 and _tool not in _bubbles or not shapes.is_empty()) and not is_labelling
 	%Fill.set_pressed_no_signal((shapes[0] as BoardShape).filled if not shapes.is_empty() else _figures.filled)
@@ -1622,6 +1601,12 @@ func _on_tool_pressed(tool: BaseButton) -> void:
 	%Spots.visible = false
 	if tool != %Dropper:
 		_tool = tool
+		_mover.is_in_use = tool == %MoveArea
+		_show_cursor()
+		if tool == %MoveArea and %Area.area == null:
+			%Message.text = "Choose an area first, with the magic wand, the box, the lasso or the brush."
+		elif tool == %Select and %Area.area != null:
+			%Message.text = "This arrow moves whole objects. The black arrow, Move area, moves what the dashes are around."
 		if tool != %Select:
 			_objects.choose_one(null)
 		if tool in _bubbles:
@@ -1632,12 +1617,13 @@ func _on_tool_pressed(tool: BaseButton) -> void:
 ## Only what the tool in use needs is in the bar, as in the graphics editor v2.
 func _show_options() -> void:
 	var selects := _tool == %Select
-	var picks_area := _tool in _area_ways
+	var picks_area := _works_on_area()
 	var has_area: bool = %Area.area != null
-	# An area is kept when one takes another tool, but only shown where it does something.
+	# The area stays, and is seen, until one deselects it. A mask has its own marks.
 	var works_inside: bool = _tool in [%Smudge, %Pen, %Eraser, %Bucket]
-	%Area.visible = picks_area or works_inside
-	%AreaMode.visible = picks_area
+	%Area.visible = _tool not in _mask_ways
+	%AreaMode.visible = _tool in _area_ways
+	%MoveIt.visible = has_area and (_tool in _area_ways or selects)
 	%CutOut.visible = picks_area
 	%FillArea.visible = picks_area
 	%AsMask.visible = picks_area
@@ -1653,8 +1639,8 @@ func _show_options() -> void:
 	_figures.is_bubble = _tool in _bubbles
 	for button: Button in [%SelectAll, %Deselect, %Invert, %Remove]:
 		button.visible = (selects or picks_area) and not _typing.visible
-	%Deselect.disabled = not has_area if picks_area else _objects.chosen.is_empty()
-	%Remove.disabled = %Deselect.disabled
+	%Remove.disabled = not has_area if picks_area else _objects.chosen.is_empty()
+	%Deselect.disabled = %Remove.disabled and not has_area
 	if works_inside and has_area:
 		%Deselect.visible = true
 		%Deselect.disabled = false
@@ -1662,7 +1648,8 @@ func _show_options() -> void:
 
 
 func _select_all() -> void:
-	if _tool in _area_ways:
+	if _works_on_area():
+		_objects.choose_one(null)
 		%Area.choose_view(null)
 		return
 	%Select.button_pressed = true
@@ -1670,7 +1657,8 @@ func _select_all() -> void:
 
 
 func _invert_selection() -> void:
-	if _tool in _area_ways:
+	if _works_on_area():
+		_objects.choose_one(null)
 		%Area.choose_view(%Area.area)
 		return
 	var others: Array[BoardItem] = []
@@ -1782,7 +1770,7 @@ func _exit_tree() -> void:
 
 func _is_idle() -> bool:
 	return (_stroke == null and not _erasing and _moving == null and _framing == null and not _objects.is_busy()
-		and not _figures.is_busy() and not _typing.visible and not _smudge.is_busy() and not %Area.is_busy()
+		and not _figures.is_busy() and not _typing.visible and not _smudge.is_busy() and not %Area.is_busy() and not _mover.is_busy()
 		and not _inside.is_busy() and not %Masks.is_busy() and not %ExtendFrame.is_dragging())
 
 
@@ -1798,6 +1786,15 @@ func _on_fit_pressed() -> void:
 
 func _on_hand_toggled(on: bool) -> void:
 	%Board.mouse_default_cursor_shape = CURSOR_DRAG if on else CURSOR_ARROW
+
+
+## Tools that choose a part show themselves at the pointer.
+func _show_cursor() -> void:
+	var is_shown: bool = _works_on_area() or _tool in _mask_ways or _tool == %Bucket
+	if not %Hand.button_pressed:
+		%Board.mouse_default_cursor_shape = CURSOR_CROSS if is_shown else CURSOR_ARROW
+	if is_shown and _view.get_global_rect().has_point(get_global_mouse_position()):
+		ToolCursor.show_for(_tool.icon, _tool == %MoveArea)
 
 
 ## A tap chooses the hand tool. A drag moves the board and keeps the tool in use.
@@ -1903,7 +1900,7 @@ func _choose_color(color: Color, paint: String = "color") -> void:
 func _on_panel_undo_request() -> bool:
 	if %PoseEditor.visible:
 		return %PoseEditor.undo()
-	if not _is_idle() or not _board.undo():
+	if not _is_idle() or not _mover.follow(_board.undo):
 		return false
 	_outline.visible = false
 	return true
@@ -1912,7 +1909,7 @@ func _on_panel_undo_request() -> bool:
 func _on_panel_redo_request() -> bool:
 	if %PoseEditor.visible:
 		return %PoseEditor.redo()
-	if not _is_idle() or not _board.redo():
+	if not _is_idle() or not _mover.follow(_board.redo):
 		return false
 	_outline.visible = false
 	return true

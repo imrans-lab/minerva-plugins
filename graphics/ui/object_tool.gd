@@ -202,6 +202,31 @@ func change_chosen(make: Callable) -> void:
 	choose(by)
 
 
+## Adds a connection point where one taps the edge of the chosen shape, or takes an
+## added one away. A tap elsewhere ends it: then this is false.
+func change_spots(mouse: InputEventMouse, button: InputEventMouseButton) -> bool:
+	var shape := only() as BoardShape
+	var to_layer := (shape.get_parent() as PenLayer).get_global_transform_with_canvas().affine_inverse()
+	var here := to_layer * mouse.position
+	var reach := FigureTool.SPOT_REACH * to_layer.get_scale().x
+	var spot := shape.spot_at(here, reach)
+	var edge := shape.spot_on_edge(here)
+	var is_on_edge := shape.spot_place(edge).distance_to(here) < reach
+	_marks.show_for(shape, spot)
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return true
+	var added := shape.added.duplicate()
+	if spot in added:
+		added.erase(spot)
+	elif is_on_edge and spot == BoardItem.NOWHERE:
+		added.append(edge)
+	elif not is_on_edge:
+		return false
+	change_chosen(func(item: BoardItem) -> BoardItem: return item.with({"added": added}))
+	_marks.show_for(only(), BoardItem.NOWHERE)
+	return true
+
+
 func remove_chosen() -> void:
 	if not chosen.is_empty() and not is_busy():
 		_board.begin_action()
@@ -269,6 +294,32 @@ func _press(here: Vector2, unit: float, on_screen: Vector2, adds: bool) -> void:
 			choose_one(null)
 		_kept = chosen
 		_doing = Doing.FRAMING
+
+
+## What a press here on the frame of what is chosen would do.
+func doing_at(on_screen: Vector2) -> Doing:
+	if _can_turn() and turner_place().distance_to(on_screen) < HANDLE_REACH:
+		return Doing.TURNING
+	return Doing.RESIZING if _is_on_handle(on_screen) else Doing.MOVING
+
+
+## Begins a drag of what is chosen, for the black arrow.
+func start(doing: Doing, from: Vector2) -> void:
+	_from = from
+	_moved = true
+	_remember_shape()
+	var middle := doing == Doing.TURNING
+	if only() != null:
+		var box := only().upright_box()
+		_fixed = _to_board(only()) * (box.get_center() if middle else box.position)
+	else:
+		_fixed = _around.get_center() if middle else _around.position
+	_doing = doing
+
+
+## What the drag has done so far, on the board.
+func change() -> Transform2D:
+	return _change
 
 
 func _remember_shape() -> void:

@@ -1,11 +1,13 @@
 shader_type canvas_item;
 // Moving dashes along the edge of the chosen area, equally thin at every zoom.
 void fragment() {
-	vec2 pixel = vec2(dFdx(UV.x), dFdy(UV.y));
+	// Along the screen, so that it is also right while the area is being turned.
+	vec2 across = dFdx(UV) * 1.5;
+	vec2 down = dFdy(UV) * 1.5;
 	float here = texture(TEXTURE, UV).a;
 	float least = here;
 	for (int i = 0; i < 4; i++) {
-		vec2 there = UV + pixel * (i == 0 ? vec2(1.5, 0.0) : i == 1 ? vec2(-1.5, 0.0) : i == 2 ? vec2(0.0, 1.5) : vec2(0.0, -1.5));
+		vec2 there = UV + (i == 0 ? across : i == 1 ? -across : i == 2 ? down : -down);
 		bool outside = any(lessThan(there, vec2(0.0))) || any(greaterThan(there, vec2(1.0)));
 		least = min(least, outside ? 0.0 : texture(TEXTURE, there).a);
 	}

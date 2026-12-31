@@ -6,11 +6,15 @@ extends Node2D
 const AreaTool = preload("area_tool.gd")
 const BoardArea = preload("board_area.gd")
 const BoardCamera = preload("board_camera.gd")
+const BoardArrow = preload("board_arrow.gd")
 const BoardItem = preload("board_item.gd")
 const BoardPicture = preload("board_picture.gd")
+const BoardShape = preload("board_shape.gd")
+const BoardText = preload("board_text.gd")
 const LayerOutline = preload("layer_outline.gd")
 const PenBoard = preload("board.gd")
 const PenLayer = preload("layer.gd")
+const PenStroke = preload("stroke.gd")
 
 signal area_changed
 ## What was cut out, to be moved.
@@ -32,6 +36,9 @@ var area: BoardArea = null
 var mode: BoardArea.Mode = BoardArea.Mode.REPLACE
 ## How wide the area brush is on the screen.
 var brush: float = 40.0
+
+## Where a drag of what is in the area has brought it, on the board.
+var moved: Transform2D = Transform2D.IDENTITY
 
 var _board: PenBoard = null
 var _camera: BoardCamera = null
@@ -74,9 +81,8 @@ func set_area(new_area: BoardArea) -> void:
 
 func _process(_delta: float) -> void:
 	if area != null:
-		var to_screen := _board.get_global_transform_with_canvas()
-		_shown.position = to_screen * area.box.position
-		_shown.scale = to_screen.get_scale() * area.unit()
+		_shown.transform = (_board.get_global_transform_with_canvas() * moved
+			* Transform2D(0.0, Vector2.ONE * area.unit(), 0.0, area.box.position))
 
 
 func use(way: Way, mouse: InputEventMouse, button: InputEventMouseButton) -> void:
@@ -219,11 +225,18 @@ func _new_area() -> BoardArea:
 	return BoardArea.new(to_board * get_viewport_rect(), to_board.get_scale().x)
 
 
+func take_out(keeps: bool, area: BoardArea = self.area) -> void:
+	var pieces := await separate(keeps, area)
+	if not pieces.is_empty():
+		set_area(null)
+		cut_out.emit(pieces)
+
+
 ## Takes what is in the area out of the layer in use. With `keeps` it stays there as
 ## objects of its own, which are given back to be moved.
-func take_out(keeps: bool, area: BoardArea = self.area) -> void:
+func separate(keeps: bool, area: BoardArea = self.area) -> Array[BoardItem]:
 	if area == null or is_busy():
-		return
+		return []
 	_is_working = true
 	var layer := _board.active
 	var bounds := area.bounds()
@@ -267,7 +280,7 @@ func take_out(keeps: bool, area: BoardArea = self.area) -> void:
 		outsides.append(null if is_alone else BoardPicture.make_trimmed(picture, part))
 	_is_working = false
 	if whole.is_empty() and cut.is_empty():
-		return
+		return []
 	_board.begin_action()
 	_board.swap(cut, outsides)
 	if keeps:
@@ -276,9 +289,10 @@ func take_out(keeps: bool, area: BoardArea = self.area) -> void:
 	else:
 		_board.swap(whole, [] as Array[BoardItem])
 	_board.end_action()
+	var pieces: Array[BoardItem] = []
 	if keeps:
-		set_area(null)
-		cut_out.emit(whole + insides)
+		pieces.assign(whole + insides)
+	return pieces
 
 
 ## Is nothing left on the sheet but its paper, and crumbs?
@@ -297,6 +311,23 @@ func _is_only_paper(rest: Image) -> bool:
 func fill(color: Color) -> void:
 	if area != null and not is_busy():
 		_put_color(area, color, _board.active.get_child_count())
+
+
+## The bucket colours a shape or a line that is tapped, which stays what it is, or fills
+## the place between lines.
+func pour_at(on_screen: Vector2, color: Color) -> void:
+	var item := _board.item_at(_board.get_global_transform_with_canvas().affine_inverse() * on_screen, 0.0)
+	var changes := {}
+	if item is BoardShape and (item as BoardShape).form != BoardShape.Form.UNDERLINE:
+		changes = {"filled": true, "fill": color}
+	elif item is PenStroke or item is BoardText or item is BoardArrow:
+		changes = {"color": color}
+	if changes.is_empty() or area != null:
+		pour(on_screen, color)
+		return
+	_board.begin_action()
+	_board.swap([item] as Array[BoardItem], [item.with(changes)] as Array[BoardItem])
+	_board.end_action()
 
 
 ## The bucket: fills what has the same colour here, up to the lines around it, and stays

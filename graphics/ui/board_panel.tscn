@@ -71,6 +71,10 @@ file = "extend.svg"
 script = ExtResource("icon_texture")
 file = "select.png"
 
+[sub_resource type="ImageTexture" id="i_MoveArea"]
+script = ExtResource("icon_texture")
+file = "move_area.svg"
+
 [sub_resource type="ImageTexture" id="i_Pen"]
 script = ExtResource("icon_texture")
 file = "pen.png"
@@ -620,6 +624,17 @@ popup/item_1/text = "Add"
 popup/item_1/id = 1
 popup/item_2/text = "Subtract"
 popup/item_2/id = 2
+
+[node name="MoveIt" type="Button" parent="Bar/Rows/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Move, resize or turn what the dashes are around"
+icon = SubResource("i_MoveArea")
+icon_alignment = 1
 
 [node name="CutOut" type="Button" parent="Bar/Rows/Options"]
 unique_name_in_owner = true
@@ -1198,6 +1213,18 @@ button_group = SubResource("tools")
 tooltip_text = "Select: drag to move, or drag a frame around several"
 icon = SubResource("i_Select")
 text = "Select"
+alignment = 0
+
+[node name="MoveArea" type="Button" parent="ToolList/Rows/AreaTools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("tools")
+tooltip_text = "The black arrow: drag to move what the dashes are around, its corner to resize, the round handle to turn"
+text = "Move area"
+icon = SubResource("i_MoveArea")
 alignment = 0
 
 [node name="Wand" type="Button" parent="ToolList/Rows/AreaTools"]
