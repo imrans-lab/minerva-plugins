@@ -1179,7 +1179,7 @@ func _make_picture(is_edit: bool) -> void:
 		_order.role = PicturePrompt.Role.BACKGROUND
 		%Waiting.box = crop
 		_order.changing = {"id": masked.id, "from": _area_of([masked] as Array[BoardItem]), "mask": masked.mask}
-		sent = [await _pictures.shoot_around(crop, PictureOrder.with_changes(_board, masked))]
+		sent = [await _pictures.shoot_around(crop, _shown_up_to(PictureOrder.with_changes(_board, masked)))]
 		var all := BoardArea.empty(Vector2i.ONE * 8)
 		all.fill(Color.WHITE)
 		_order.within = await _pictures.shoot_over(masked, all, crop, pixels)
@@ -1261,6 +1261,8 @@ func _extend() -> void:
 		%Notice.tell_of_hole(_board, part)
 		return
 	picture.convert(Image.FORMAT_RGB8)
+	if words == "":
+		words = PicturePrompt.for_extension(picture, plan.add)
 	_order = PictureOrder.new()
 	_order.about = source.about
 	_order.role = PicturePrompt.Role.BACKGROUND

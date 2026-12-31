@@ -291,6 +291,7 @@ func add_on_new_layer(item: BoardItem, title: String, above: PenLayer = null, ol
 	add_child(layer)
 	if above != null:
 		move_child(layer, above.get_index() + 1)
+	active = layer # Else the bin for layers would take an older one.
 	end_action()
 	layers_changed.emit()
 

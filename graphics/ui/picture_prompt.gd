@@ -92,3 +92,29 @@ static func _pose(who: String, image: String, people: int) -> String:
 
 static func _first_large(text: String) -> String:
 	return text.left(1).to_upper() + text.substr(1)
+
+
+## Beside a plain wall or sky the generator writes letters when it hears nothing. Tried on
+## 2026-12-30 with the same seeds: these words cure that, but take detail out of rich
+## scenes, which go on well without any. `add` is what comes on the left, top, right, bottom.
+static func for_extension(picture: Image, add: Array) -> String:
+	var size := picture.get_size()
+	var deep := maxi(mini(size.x, size.y) / 32, 4)
+	var strips: Array[Rect2i] = [Rect2i(0, 0, deep, size.y), Rect2i(0, 0, size.x, deep),
+		Rect2i(size.x - deep, 0, deep, size.y), Rect2i(0, size.y - deep, size.x, deep)]
+	for side: int in 4:
+		if add[side] > 0 and _is_plain(picture.get_region(strips[side])):
+			return "The same scene, seen wider. The background simply continues in the same colours and style, plain and calm, with nothing added."
+	return ""
+
+
+## Is most of it nearly one colour?
+static func _is_plain(strip: Image) -> bool:
+	strip.resize(16, 16, Image.INTERPOLATE_LANCZOS)
+	var colors: Array[Color] = []
+	for i: int in 256:
+		colors.append(strip.get_pixel(i % 16, i / 16))
+	colors.sort_custom(func(a: Color, b: Color) -> bool: return a.get_luminance() < b.get_luminance())
+	var usual := colors[128]
+	return colors.filter(func(color: Color) -> bool:
+		return Vector3(color.r - usual.r, color.g - usual.g, color.b - usual.b).length() < 0.1).size() > 205
