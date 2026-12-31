@@ -410,7 +410,9 @@ func _add_session_label(parent: Node, session: Dictionary) -> void:
 	var folder := str(session.get("folder", ""))
 	if not folder.is_empty():
 		tooltip += "\nFolder " + folder
-	_add_label(parent, " · ".join(facts)).tooltip_text = tooltip
+	var label := _add_label(parent, " · ".join(facts))
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.tooltip_text = tooltip
 
 
 func _add_label(parent: Node, message: String) -> Label:
