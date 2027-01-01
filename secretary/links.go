@@ -74,7 +74,8 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 		delete(observed, key)
 	}
 	slices.Sort(result.Unavailable)
-	used := make(map[sessionKey]bool)
+	linked := make(map[sessionKey]bool)
+	shown := make(map[sessionKey]bool)
 	for i := range rows {
 		r := &rows[i]
 		if r.Done || r.RequestOnly {
@@ -84,13 +85,16 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 		if err != nil {
 			result.ChoiceError = "Could not read your saved session links."
 		}
-		r.applySessions(picks, observed, evidence, ambiguous, used)
+		r.applySessions(picks, observed, evidence, ambiguous, linked, shown)
 	}
 	for key, session := range observed {
-		if used[key] {
+		if linked[key] {
 			continue
 		}
-		if session.primary.id != "" && observed[session.primary].ID != "" {
+		if shown[key] {
+			// A terminal link can display this session without linking it.
+			session.LinkOnly = true
+		} else if session.primary.id != "" && observed[session.primary].ID != "" {
 			if session.Source != "Minerva terminals" {
 				continue
 			}
@@ -107,10 +111,10 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 }
 
 func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionView,
-	evidence map[string]sourceRead, ambiguous, used map[sessionKey]bool) {
+	evidence map[string]sourceRead, ambiguous, linked, shown map[sessionKey]bool) {
 	r.Picks = picks
 	confirmed := make(map[sessionKey]bool)
-	displayed := make(map[sessionKey]bool)
+	displayed := make(map[sessionKey]int)
 	presentPeople := make(map[string]bool)
 	anyRunning, allAbsent := false, true
 	for _, ref := range append(slices.Clone(picks), r.SessionRefs...) {
@@ -121,7 +125,7 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		confirmed[key] = true
 		view, seen := observed[key]
 		if seen && ref.verifiable() {
-			used[key] = true
+			linked[key] = true
 			allAbsent = false
 			if ref.provesRunning() {
 				anyRunning = true
@@ -136,7 +140,7 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 					view = matched
 				}
 			}
-			used[view.displayKey()] = true
+			shown[view.displayKey()] = true
 			view.confirmedLink, view.Changed, view.Who = true, changed, ref.Who
 		} else {
 			view = sessionView{sessionRef: ref, State: "Unknown"}
@@ -147,9 +151,12 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 			allAbsent = false
 		}
 		display := view.displayKey()
-		if !displayed[display] {
-			displayed[display] = true
+		if index, exists := displayed[display]; !exists {
+			displayed[display] = len(r.Sessions)
 			r.Sessions = append(r.Sessions, view)
+		} else if view.confirmedLink && key == display {
+			// Prefer the direct link's details when both links show this agent.
+			r.Sessions[index] = view
 		}
 	}
 	for _, who := range r.Who {
