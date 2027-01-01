@@ -278,15 +278,15 @@
     {
       "id": "secretary",
       "name": "Secretary",
-      "version": "0.3.0",
-      "manifest_version": "0.3.0",
-      "release_tag": "secretary-v0.3.0",
-      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/secretary-v0.3.0/secretary/manifest.json",
+      "version": "0.4.0",
+      "manifest_version": "0.4.0",
+      "release_tag": "secretary-v0.4.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/secretary-v0.4.0/secretary/manifest.json",
       "downloads": {
-        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.3.0/secretary-0.3.0-linux-x86_64.tar.gz",
-        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.3.0/secretary-0.3.0-linux-arm64.tar.gz",
-        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.3.0/secretary-0.3.0-macos-universal.tar.gz",
-        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.3.0/secretary-0.3.0-windows-x86_64.tar.gz"
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.4.0/secretary-0.4.0-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.4.0/secretary-0.4.0-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.4.0/secretary-0.4.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.4.0/secretary-0.4.0-windows-x86_64.tar.gz"
       },
       "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Ms Water shares a limited board summary with the model selected for her chat. Requires Docket.",
       "price": {
