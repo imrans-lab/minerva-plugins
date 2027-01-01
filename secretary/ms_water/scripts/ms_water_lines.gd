@@ -29,8 +29,8 @@ static var _reply_heading := RegEx.create_from_string(r"^ {0,3}#{1,6}[ \t]+(.+?)
 static var _reply_list := RegEx.create_from_string(r"^ {0,3}(?!(?:-[ \t]*){3,}$|\*(?:[ \t]*\*){2,}[ \t]*$)(?:[-+*]|\d{1,9}[.)])[ \t]+")
 static var _reply_code := RegEx.create_from_string(r"(?<![\\\x60])(\x60+)([^\x60\r\n]+)\1(?!\x60)")
 static var _reply_link := RegEx.create_from_string(r"(?<![!\\])\[([^\[\]\r\n]+)\]\((?:[^\s()]|\([^\s()]*\))+\)")
-static var _reply_bold := RegEx.create_from_string(r"(?<![\\\w*_])(\*\*|__)(?=\S)(.+?\S|\S)\1(?![\w*_])")
-static var _reply_italic := RegEx.create_from_string(r"(?<![\\\w*_])([*_])(?![*_]|\s)(.+?\S|\S)\1(?![\w*_])")
+static var _reply_bold := RegEx.create_from_string(r"(?<![\\\w*_])(\*\*|__)(?=\S)(.*?\S)\1(?![\w*_])")
+static var _reply_italic := RegEx.create_from_string(r"(?<![\\\w*_])([*_])(?![*_]|\s)(.*?\S)\1(?![\w*_])")
 
 
 class Word:

@@ -141,8 +141,9 @@ func _draw_panel() -> String:
 	var code := char(96) + "label_2 **as written**" + char(96)
 	var literal_lines := "\n- - -\n" + char(96).repeat(3) + "\n# **literal**\n" + char(96).repeat(3)
 	var markdown := "\n".join(["## The tour ##", "- **Bring** *water* and " + code + ".",
-		"1. Read the [plant notes](https://example.com/plants)."]) + literal_lines
-	var plain := "The tour\nBring water and label_2 **as written**.\nRead the plant notes." + literal_lines
+		"1. Read the [plant notes](https://example.com/plants).",
+		"Choose **A** or **B**. Choose *A* or *B*."]) + literal_lines
+	var plain := "The tour\nBring water and label_2 **as written**.\nRead the plant notes.\nChoose A or B. Choose A or B." + literal_lines
 	panel.call("on_left_chat", {"kind": "finished", "answer": markdown, "outcome": "ok", "turn_token": 42})
 	if reply_text.text != plain or ipc.spoken != plain or ipc.speech_turn != 42:
 		return "Speech must carry its originating turn and use the same readable text as the answer bubble."
