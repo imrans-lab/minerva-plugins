@@ -13,6 +13,10 @@ autowrap_mode = 3
 visible = false
 autowrap_mode = 3
 
+[node name="EarlierReply" type="Label" parent="."]
+visible = false
+autowrap_mode = 3
+
 [node name="Reply" type="TextEdit" parent="."]
 custom_minimum_size = Vector2(0, 66)
 placeholder_text = "Write a reply"

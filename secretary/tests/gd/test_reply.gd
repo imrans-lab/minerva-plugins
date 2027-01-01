@@ -1,23 +1,21 @@
 extends SceneTree
 ## T2 drives the mounted board against real Docket and a disposable Codex app-server.
-
-const DESK_PORT := 40320
-const CODEX_PORT := 40318
-const PROVIDER_PORT := 40319
+const DESK_PORT := 24037
+const CODEX_PORT := 24038
+const PROVIDER_PORT := 24039
+const CLOSED_PORT := 24040
 const PROJECT := "secretary-t2-desk"
 const ANSWER := "  Use the left layout.\nKeep the second drawing unchanged.  "
-
 var _docket_pid := -1
 var _codex_pid := -1
 var _panel_host: VBoxContainer
 var _receiver: WebSocketPeer
 var _pending_provider := TCPServer.new()
 var _sequence := 0
-
+var _settings: Object
+var _completed := false
 func _initialize() -> void:
 	call_deferred("_run")
-
-
 func _run() -> void:
 	var problem: String = await _exercise()
 	if is_instance_valid(_panel_host):
@@ -27,16 +25,13 @@ func _run() -> void:
 	_pending_provider.stop()
 	if _docket_pid > 0:
 		OS.kill(_docket_pid)
-	if problem.is_empty():
+	if problem.is_empty() and _completed:
 		print("PASS: The exact reply was saved first, and one retry queued exactly one pointer.")
 		print("=== Results: 1 passed, 0 failed ===")
-		quit(0)
 	else:
 		print("FAIL: ", problem)
 		print("=== Results: 0 passed, 1 failed ===")
-		quit(1)
-
-
+	quit(0 if problem.is_empty() and _completed else 1)
 func _exercise() -> String:
 	var profile := OS.get_environment("SECRETARY_T1_PROFILE")
 	var docket_dir := OS.get_environment("SECRETARY_T1_DOCKET_DIR")
@@ -58,7 +53,6 @@ func _exercise() -> String:
 	if thread_id.is_empty() or not await _hold_turn(thread_id):
 		return "The receiver did not persist its fixture thread."
 	_close_receiver()
-
 	_docket_pid = OS.create_process(docket_bin, ["--headless", "--", "serve", "--port", str(DESK_PORT), "--file", desk_path])
 	if _docket_pid <= 0:
 		return "The disposable Docket executable could not start."
@@ -88,46 +82,65 @@ func _exercise() -> String:
 		return "The work and linked request could not be made."
 	var request_id := str(request["id"])
 	var board: Control = await _mount(docket_dir, candidate, desk_path)
-	if board == null:
+	if board == null or not board.has_meta("_minerva_plugin_panel_load_ok"):
 		return "Minerva could not mount the prebuilt Secretary panel."
 	var send := await _button(board, "Send")
 	if send == null:
-		var feedback: Label = board.get_node("%Feedback")
-		return "The unanswered request did not appear on its work row. " + feedback.text
+		return "The unanswered request did not appear on its work row."
 	var editor: TextEdit = send.get_parent().get_parent().get_node("Reply")
 	editor.text = ANSWER
 	editor.text_changed.emit()
 	if send.disabled:
 		return "The reply button stayed disabled."
+	var poll: Timer = board.get_node("%Poll")
+	poll.stop()
+	var refused := TCPServer.new()
+	if refused.listen(CLOSED_PORT, "127.0.0.1") != OK:
+		return "The closed-route observer could not start."
+	var endpoint := "ws://127.0.0.1:%d" % CODEX_PORT
+	var comment_args := {"action": "list", "project": PROJECT, "item_id": request_id}
+	_settings.call("set_value", "plugin:secretary", "codex_server", "ws://127.0.0.1:%d" % CLOSED_PORT)
 	send.pressed.emit()
-
-	var retry := await _button(board, "Retry")
-	var first := await _docket("docket_comment", {"action": "list", "project": PROJECT, "item_id": request_id})
-	var saved: Array = first.get("comments", [])
-	if retry == null or saved.size() != 2 or saved[0].get("text") != ANSWER or not str(saved[1].get("text")).ends_with("Saved, not woken"):
-		return "With the receiver closed, the exact reply and no-wake receipt were not present."
+	var saved: Array = []
+	var attempts := 0
+	deadline = Time.get_ticks_msec() + 26000
+	while Time.get_ticks_msec() < deadline and saved.size() < 3:
+		if refused.is_connection_available():
+			var connection := refused.take_connection()
+			var checkpoint := await _docket("docket_comment", comment_args)
+			var at_attempt: Array = checkpoint.get("comments", [])
+			connection.disconnect_from_host()
+			if at_attempt.size() < 3:
+				attempts += 1
+				if at_attempt.is_empty() or at_attempt[0].get("text") != ANSWER:
+					return "The first connection arrived before Docket held the exact saved reply."
+		var first := await _docket("docket_comment", comment_args)
+		saved = first.get("comments", [])
+		await create_timer(0.05).timeout
+	_settings.call("set_value", "plugin:secretary", "codex_server", "")
+	refused.stop()
+	if attempts != 1 or saved.size() != 3 or saved[0].get("text") != ANSWER or not str(saved[2].get("text")).ends_with("Saved, not woken"):
+		return "The first press did not save the exact reply and make one refused connection."
 	if not await _start_receiver(codex):
 		return "The same disposable receiver could not reopen."
 	var resumed := await _codex("thread/resume", {"threadId": thread_id})
 	if resumed.get("thread", {}).get("id") != thread_id or not await _hold_turn(thread_id):
 		return "The exact fixture thread could not resume."
-	retry = await _button(board, "Retry")
+	_settings.call("set_value", "plugin:secretary", "codex_server", endpoint)
+	var retry := await _button(board, "Retry")
 	if retry == null:
 		return "The saved reply was unavailable for a single retry."
 	retry.pressed.emit()
-
-	deadline = Time.get_ticks_msec() + 10000
-	var queued: Array = []
-	while Time.get_ticks_msec() < deadline and queued.is_empty():
-		var state := await _codex("thread/queue/list", {"threadId": thread_id})
-		queued = state.get("data", [])
-		await create_timer(0.1).timeout
+	deadline = Time.get_ticks_msec() + 26000
 	var replies: Array = []
-	while Time.get_ticks_msec() < deadline and replies.size() < 3:
-		var final := await _docket("docket_comment", {"action": "list", "project": PROJECT, "item_id": request_id})
+	while Time.get_ticks_msec() < deadline and replies.size() < 5:
+		var final := await _docket("docket_comment", comment_args)
 		replies = final.get("comments", [])
-	if queued.size() != 1 or replies.size() != 3 or replies[0] != saved[0] or not str(replies[2].get("text")).ends_with("Wake sent"):
-		return "Retry did not leave exactly one queued wake and the same saved reply."
+		await create_timer(0.05).timeout
+	var queue := await _codex("thread/queue/list", {"threadId": thread_id})
+	var queued: Array = queue.get("data", [])
+	if queued.size() != 1 or replies.size() != 5 or replies[0] != saved[0] or not str(replies[4].get("text")).ends_with("Wake sent"):
+		return "Expected exactly one queued wake and five comments for the original reply. Got %d queued, %d comments." % [queued.size(), replies.size()]
 	var input: Array = queued[0].get("input", [])
 	var payload := str(input[0].get("text", "")) if input.size() == 1 else ""
 	var pointer: Variant = JSON.parse_string(payload.trim_prefix("Secretary reply available in Docket. Read this request comment: "))
@@ -135,9 +148,8 @@ func _exercise() -> String:
 		return "The wake did not carry only the exact saved-reply pointer."
 	if FileAccess.get_file_as_bytes(other_path) != other_bytes or FileAccess.file_exists(other_path + ".log"):
 		return "The other project received a write."
+	_completed = true
 	return ""
-
-
 func _mount(docket_dir: String, candidate: String, desk_path: String) -> Control:
 	var host: Node = root.get_node("SingletonObject")
 	host.call("initialize_mcp")
@@ -158,25 +170,21 @@ func _mount(docket_dir: String, candidate: String, desk_path: String) -> Control
 		var loaded: Dictionary = await manager.call("start_plugin", plugin[0])
 		if not loaded.get("ok", false):
 			return null
-	var settings: Object = host.get("plugin_settings_store")
-	settings.call("set_value", "plugin:secretary", "desk_file", desk_path)
-	settings.call("set_value", "plugin:secretary", "codex_server", "ws://127.0.0.1:%d" % CODEX_PORT)
+	_settings = host.get("plugin_settings_store")
+	_settings.call("set_value", "plugin:secretary", "desk_file", desk_path)
+	_settings.call("set_value", "plugin:secretary", "codex_server", "")
 	_panel_host = VBoxContainer.new()
 	root.add_child(_panel_host)
 	var scene_host: Script = load("res://Scripts/Services/Plugins/PluginScenePanelHost.gd")
 	return scene_host.call("instantiate_into", _panel_host, "secretary", "board", null)
-
 func _button(board: Control, name: String) -> Button:
 	var deadline := Time.get_ticks_msec() + 18000
 	while Time.get_ticks_msec() < deadline:
-		var buttons := board.find_children(name, "Button", true, false)
-		for node: Node in buttons:
-			var button := node as Button
+		for button: Button in board.find_children(name, "Button", true, false):
 			if button.is_visible_in_tree() and (name == "Send" or not button.disabled):
 				return button
 		await create_timer(0.1).timeout
 	return null
-
 func _start_receiver(executable: String) -> bool:
 	_codex_pid = OS.create_process(executable, ["-c", 'model_provider="secretary_t2"', "-c", 'model="gpt-5.4"',
 		"-c", 'model_providers.secretary_t2={name="Local",base_url="http://127.0.0.1:%d/v1",wire_api="responses"}' % PROVIDER_PORT,
@@ -195,14 +203,10 @@ func _start_receiver(executable: String) -> bool:
 					return not ready.is_empty() and _receiver.send_text('{"method":"initialized"}') == OK
 				await create_timer(0.05).timeout
 	return false
-
-
 func _hold_turn(thread_id: String) -> bool:
 	var active := await _codex("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": "Fixture keep-alive"}],
 		"approvalPolicy": "never"})
 	return active.has("turn")
-
-
 func _close_receiver() -> void:
 	if _receiver != null:
 		_receiver.close()
@@ -210,8 +214,6 @@ func _close_receiver() -> void:
 	if _codex_pid > 0:
 		OS.kill(_codex_pid)
 		_codex_pid = -1
-
-
 func _codex(method: String, params: Dictionary) -> Dictionary:
 	_sequence += 1
 	if _receiver.send_text(JSON.stringify({"method": method, "params": params, "id": _sequence})) != OK:
@@ -225,8 +227,6 @@ func _codex(method: String, params: Dictionary) -> Dictionary:
 				return message.get("result", {})
 		await create_timer(0.02).timeout
 	return {}
-
-
 func _docket(tool: String, args: Dictionary = {}) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 2.0

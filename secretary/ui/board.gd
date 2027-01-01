@@ -268,41 +268,62 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 	var question: Label = card.get_node("Question")
 	var status: Label = card.get_node("Status")
 	var saved: Label = card.get_node("SavedReply")
+	var earlier: Label = card.get_node("EarlierReply")
 	var editor: TextEdit = card.get_node("Reply")
 	var send: Button = card.get_node("Actions/Send")
 	var retry: Button = card.get_node("Actions/Retry")
+	var notice: Label = card.get_node("Notice")
+	var can_wake := OS.get_name() == "Linux"
+	if not can_wake:
+		send.text = "Save reply"
+	var draft_key := str(request_row.get("draft_key", ""))
+	var binding := str(request_row.get("binding", ""))
+	var remembered: Dictionary = _reply_drafts.get(draft_key, {})
+	var draft := str(remembered.get("text", ""))
 	question.text = str(request_row.get("question", ""))
 	question.visible = not question.text.is_empty()
 	var problem := str(request_row.get("problem", ""))
 	if not problem.is_empty():
 		status.text = "Incomplete request · " + problem
-		editor.hide()
+		editor.text = draft
+		editor.visible = not draft.is_empty()
+		editor.editable = false
 		var actions: HBoxContainer = card.get_node("Actions")
-		var notice: Label = card.get_node("Notice")
 		actions.hide()
 		notice.hide()
 		return
 	var asked: Dictionary = request_row.get("asked", {})
 	status.text = "%s · %s" % [request_row.get("asked_by", ""), _age(asked)]
 	status.tooltip_text = str(asked.get("exact", ""))
-	var draft_key := str(request_row.get("draft_key", ""))
 	var reply: Dictionary = request_row.get("reply", {})
+	var prior: Dictionary = request_row.get("earlier_reply", {})
+	if not prior.is_empty():
+		earlier.text = "Answer to the earlier request\n" + str(prior.get("text", ""))
+		earlier.show()
 	var state := str(request_row.get("state", ""))
-	var draft := str(_reply_drafts.get(draft_key, ""))
 	if not reply.is_empty():
 		saved.text = str(reply.get("text", ""))
 		saved.show()
-		status.text += " · " + state
-		retry.visible = state != "Wake sent" and state != "Picked up"
+		var detail := state
+		if not can_wake and (state == "Saved" or state == "Saved, not woken"):
+			detail = "Saved. This version can wake agents only on Linux."
+		status.text += " · " + detail
+		retry.visible = can_wake and not request_row.get("wake_accepted", false) and state != "Picked up"
 		editor.visible = not draft.is_empty()
 		send.visible = editor.visible and draft != saved.text
 	editor.text = draft
 	editor.set_meta("draft_key", draft_key)
+	var request_changed: bool = not draft.is_empty() and remembered.get("binding") != binding
+	if request_changed:
+		notice.text = "The request changed. Review and edit your draft before sending. Replies carry no approval authority."
+	send.set_meta("request_changed", request_changed)
 	editor.text_changed.connect(func() -> void:
 		if editor.text.is_empty():
 			_reply_drafts.erase(draft_key)
 		else:
-			_reply_drafts[draft_key] = editor.text
+			_reply_drafts[draft_key] = {"text": editor.text, "binding": binding}
+		send.set_meta("request_changed", false)
+		notice.text = "Replies carry no approval authority."
 		send.visible = reply.is_empty() or editor.text != saved.text
 		_update_actions())
 	if not focus_key.is_empty() and focus_key == draft_key and editor.visible:
@@ -330,6 +351,7 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 			return
 		reply_id = int(number)
 	var draft := str(saved.get("text", "")) if retry else editor.text
+	var draft_key := str(request_row["draft_key"])
 	_clear_action_feedback()
 	_busy = true
 	_update_actions()
@@ -346,9 +368,9 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 		_report_action_error(str(response.get("error", "Reply not confirmed.")), generation, action)
 		_update_actions()
 		return
-	if not retry and editor.text == draft:
-		_reply_drafts.erase(request_row["draft_key"])
-		editor.text = ""
+	var current_draft: Dictionary = _reply_drafts.get(draft_key, {})
+	if not retry and current_draft.get("text") == draft and current_draft.get("binding") == request_row.get("binding"):
+		_reply_drafts.erase(draft_key)
 	if response.has("warning"):
 		_report_action_error("%s. %s" % [response.get("state", "Saved"), response["warning"]], generation, action)
 	elif action == _action_generation:
@@ -451,7 +473,8 @@ func _update_actions() -> void:
 	_session_person.disabled = _session_links.disabled
 	for button: Button in _reply_buttons:
 		var draft: TextEdit = button.get_meta("draft", null) if button.has_meta("draft") else null
-		button.disabled = _busy or _unavailable or not _read_only.is_empty() or (draft != null and draft.text.strip_edges().is_empty())
+		button.disabled = _busy or _unavailable or not _read_only.is_empty() or button.get_meta("request_changed", false) \
+			or (draft != null and draft.text.strip_edges().is_empty())
 		if draft != null:
 			draft.editable = not _unavailable and _read_only.is_empty()
 
