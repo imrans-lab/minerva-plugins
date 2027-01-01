@@ -1,0 +1,5065 @@
+<!doctype html>
+<!-- Generated panel. Edit ui/src and run node ui/build.mjs. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Music Studio</title>
+    <style>
+:root {
+  --bg: #17191e;
+  --panel: #22252c;
+  --line: #363b45;
+  --tx: #e8eaee;
+  --dim: #9aa2af;
+  --you: #1667d9;
+  --cl: #c4510c;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--tx);
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  user-select: none;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: #2d313a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: #383d48;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #6ea8ff;
+}
+button.on {
+  background: #e8eaee;
+  color: #17191e;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+#play {
+  min-width: 80px;
+  font-weight: 600;
+  background: #2c6e52;
+}
+.sep {
+  width: 1px;
+  height: 24px;
+  background: var(--line);
+}
+#tp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  padding: 6px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+#tm {
+  width: 92px;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+#timeline-controls {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+#tl {
+  flex: 1;
+  height: 48px;
+  min-width: 0;
+  background: #14161a;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.sk {
+  cursor: pointer;
+}
+.sk:hover {
+  fill: #1667d9;
+}
+#bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 12px;
+  background: #1b1d23;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+#bulk button,
+#bulk select {
+  padding: 3px 9px;
+}
+#bulk label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+#bN {
+  min-width: 270px;
+  color: var(--dim);
+}
+#bN.on {
+  color: #ffd95a;
+}
+#band {
+  display: flex;
+  gap: 6px;
+  padding: 5px 12px;
+  overflow-x: auto;
+  background: #1b1d23;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.card {
+  flex: 1 0 74px;
+  max-width: 112px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 2px 3px;
+  text-align: center;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.card svg {
+  width: 29px;
+  height: 22px;
+  display: block;
+  margin: 0 auto 1px;
+}
+.card.sel {
+  border-color: #e8eaee;
+}
+.card.lit {
+  background: #3b5f8f;
+}
+.card.off {
+  opacity: 0.45;
+}
+.card div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card.add {
+  border-style: dashed;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--tx);
+}
+svg.ic {
+  fill: none;
+  stroke: #dfe4ec;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+#side {
+  width: clamp(152px, 26vw, 232px);
+  flex: none;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  padding: 10px;
+}
+.row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.row button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.kn {
+  display: grid;
+  grid-template-columns: 64px 1fr 28px;
+  gap: 4px 6px;
+  align-items: center;
+  margin: 10px 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.kn input {
+  width: 100%;
+  padding: 0;
+  accent-color: #9db7dd;
+}
+#side label {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+  margin-top: 8px;
+}
+#side label select,
+#nm {
+  width: 100%;
+  margin-top: 2px;
+}
+#score {
+  flex: 1;
+  overflow: auto;
+  background: #fbfaf6;
+  position: relative;
+}
+#score svg {
+  display: block;
+}
+#bot {
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  padding: 7px 12px;
+}
+#song-title {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+#st {
+  color: var(--dim);
+  font-size: 12px;
+  margin-left: 12px;
+}
+.lg {
+  font-size: 12px;
+  color: var(--dim);
+}
+.lg b {
+  padding: 0 5px;
+  border-radius: 4px;
+  color: #fff;
+}
+.hd {
+  cursor: grab;
+}
+text {
+  font-family: "Noto Music", "Noto Sans", sans-serif;
+}
+.t {
+  font-family: system-ui, sans-serif;
+}
+#pick {
+  position: fixed;
+  inset: 0;
+  background: #000a;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+#pick.open {
+  display: flex;
+}
+#pick > div {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  max-width: 720px;
+  max-height: 88%;
+  overflow: auto;
+}
+#pick h3 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+#pick .g {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#score svg * {
+  pointer-events: none;
+}
+#score svg :is(.bg, .hd, .sk) {
+  pointer-events: auto;
+}
+
+.sound-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.sound-status a {
+  color: #6ea8ff;
+}
+
+.sound-status [role="status"] {
+  flex-basis: 100%;
+}
+    </style>
+  </head>
+  <body>
+    <div id="top">
+      <span id="song-title">Music Studio</span>
+      <button type="button" id="own-sounds">Open my own sounds</button>
+      <input id="soundfont-file" type="file" accept=".sf2" hidden />
+      <label
+        >Tempo
+        <input
+          id="bpm"
+          type="number"
+          min="60"
+          max="200"
+          step="0.5"
+          style="width: 72px"
+      /></label>
+      <label
+        >Meter
+        <select id="meter">
+          <option value="16">4/4</option>
+          <option value="12">3/4</option>
+        </select></label
+      >
+      <label>Key <select id="key-signature"></select></label>
+      <span class="sep"></span
+      ><button id="mSel" class="on" title="Esc">Select</button
+      ><button id="mWr" title="N">Write notes</button
+      ><span id="durs" class="row"></span
+      ><button id="del" title="Delete">Delete</button
+      ><button id="undo" title="Ctrl+Z">Undo</button
+      ><button id="redo" title="Ctrl+Shift+Z">Redo</button>
+      <span class="sep"></span><button id="keep">Keep a version</button
+      ><button id="export">Export</button
+      ><select id="ver" aria-label="Version to compare"></select
+      ><button id="ab">Hear / see it</button
+      ><button id="back">Go back to it</button>
+    </div>
+    <div id="tp">
+      <button id="home" title="Back to the start (Home key)">Start</button
+      ><button id="play" title="Space bar">Play</button
+      ><button
+        id="loop"
+        title="Repeat the selected bars, or drag across the strip (L key)"
+      >
+        Loop</button
+      ><button id="fol" class="on" title="Keep the red line in view">
+        Follow</button
+      ><label
+        title="How big the sheet is. Whole band shows every instrument at once"
+        >Sheet
+        <select id="zm">
+          <option value="0">Whole band</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+          <option value=".8">80%</option>
+          <option value=".6">60%</option>
+        </select></label
+      ><span id="tm"></span>
+      <div id="timeline-controls">
+        <svg
+          id="tl"
+          role="img"
+          aria-label="The whole song. Click to jump there, drag to loop"
+        ></svg>
+        <div class="row" role="group" aria-label="Song length">
+          <button id="add-bar" aria-label="Add bar" title="Add an empty bar at the end">+</button>
+          <button id="remove-bar" aria-label="Remove last bar" title="Remove the last bar and its notes">−</button>
+        </div>
+      </div>
+    </div>
+    <div id="band"></div>
+    <div id="main">
+      <div id="side"></div>
+      <div id="score"></div>
+    </div>
+    <div id="bulk">
+      <span id="bN"></span
+      ><button
+        data-b="all"
+        title="Every note of the instrument chosen above (Ctrl+A)"
+      >
+        Whole part</button
+      ><span class="sep"></span
+      ><button data-b="dn" title="Down arrow">Lower</button
+      ><button data-b="up" title="Up arrow">Higher</button
+      ><label
+        >by
+        <select id="bAmt">
+          <option value="1">1 step</option>
+          <option value="3" selected>1/4 octave</option>
+          <option value="6">1/2 octave</option>
+          <option value="12">1 octave</option>
+        </select></label
+      ><label
+        title="Moves to the nearest notes of the song's key, so nothing sounds out of tune"
+        ><input type="checkbox" id="bKey" checked /> Stay in key</label
+      ><span class="sep"></span><button data-b="soft">Softer</button
+      ><button data-b="loud">Louder</button><button data-b="fin">Fade in</button
+      ><button data-b="fout">Fade out</button><span class="sep"></span
+      ><button data-b="del">Delete</button
+      ><button data-b="none">Clear selection</button>
+    </div>
+    <div id="bot">
+      <div style="flex: 1">
+        <div class="lg" id="where"></div>
+        <div class="lg" style="margin-top: 4px">
+          <b style="background: var(--you)">you</b>
+          <b style="background: var(--cl)">agent</b> show who changed a note.
+          <button id="clr" style="padding: 1px 7px; font-size: 12px">
+            Clear colors</button
+          ><span id="st" role="status"></span
+          ><button id="retry" hidden>Retry edit</button>
+        </div>
+      </div>
+    </div>
+    <div id="pick"><div></div></div>
+    <script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const J = JSON.stringify;
+const cp = structuredClone;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const esc = (value) =>
+  String(value).replace(
+    /[&<>"]/g,
+    (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char],
+  );
+let song = null;
+let mode = "sel",
+  dur = 2,
+  sel = null,
+  bars = null,
+  multi = null;
+let cur = { p: 0, s: 0 },
+  peek = null,
+  cs = null;
+const parts = () => (peek === null ? song.parts : song.versions[peek].parts);
+const visibleBars = () => (peek === null ? song.bars : (song.versions[peek].bars ?? song.bars));
+/* ---------- instruments ---------- */
+const PG = ["live", "Synthesized"],
+  TE = ["techno", "Electronic"];
+const DRUM = (n, ic, m, line, hd, snd) => ({
+  n,
+  ic,
+  fam: "Drums",
+  drum: 1,
+  m,
+  line,
+  hd,
+  snd,
+  lo: m,
+  hi: m,
+  hear: m,
+});
+const INST = {
+  alarm: {
+    n: "Battle klaxon",
+    ic: "horn",
+    fam: "Strings and brass",
+    clef: "treble",
+    lo: 45,
+    hi: 76,
+    hear: 57,
+    snd: [PG],
+  },
+  kick: DRUM("Kick drum", "kick", 36, 31, "o", [PG, TE]),
+  snare: DRUM("Snare drum", "snare", 38, 35, "o", [PG, TE]),
+  hat: DRUM("Closed hi-hat", "hat", 42, 39, "x", [PG]),
+  ohat: DRUM("Open hi-hat", "hat", 46, 39, "xo", [PG]),
+  tomh: DRUM("High tom", "tom", 50, 37, "o", [PG]),
+  tomm: DRUM("Middle tom", "tom", 47, 36, "o", [PG]),
+  toml: DRUM("Floor tom", "tom", 41, 33, "o", [PG]),
+  fdrum: DRUM("Frame drum", "tom", 41, 33, "o", [PG]),
+  fmute: DRUM("Frame drum, muted", "tom", 43, 35, "x", [PG]),
+  maraca: DRUM("Maracas", "bell", 70, 41, "x", [PG]),
+  crash: DRUM("Crash cymbal", "cym", 49, 40, "x", [PG]),
+  ride: DRUM("Ride cymbal", "cym", 51, 38, "x", [PG]),
+  clap: DRUM("Clap", "clap", 39, 37, "x", [PG]),
+  klaxon: DRUM("Klaxon alarm", "horn", 70, 42, "x", [PG]),
+  metal: DRUM("Metal hit", "bell", 56, 41, "x", [PG]),
+  bassg: {
+    n: "Bass guitar",
+    ic: "bassg",
+    fam: "Guitars and bass",
+    clef: "bass",
+    wr: 12,
+    fr: [28, 33, 38, 43],
+    lo: 28,
+    hi: 64,
+    hear: 33,
+    amp: 1,
+    snd: [PG],
+  },
+  eguitar: {
+    n: "Electric guitar",
+    ic: "eg",
+    fam: "Guitars and bass",
+    clef: "treble",
+    wr: 12,
+    fr: [40, 45, 50, 55, 59, 64],
+    lo: 40,
+    hi: 86,
+    hear: 52,
+    amp: 1,
+    snd: [PG],
+  },
+  aguitar: {
+    n: "Acoustic guitar",
+    ic: "ag",
+    fam: "Guitars and bass",
+    clef: "treble",
+    wr: 12,
+    fr: [40, 45, 50, 55, 59, 64],
+    lo: 40,
+    hi: 84,
+    hear: 52,
+    snd: [PG],
+  },
+  dulcimer: {
+    n: "Hammered dulcimer",
+    ic: "piano",
+    fam: "Folk",
+    clef: "treble",
+    lo: 50,
+    hi: 91,
+    hear: 70,
+    snd: [PG],
+  },
+  chimes: {
+    n: "Hand chimes",
+    ic: "bell",
+    fam: "Folk",
+    clef: "treble",
+    lo: 55,
+    hi: 96,
+    hear: 67,
+    snd: [PG],
+  },
+  recorder: {
+    n: "Soprano recorder",
+    ic: "horn",
+    fam: "Folk",
+    clef: "treble",
+    lo: 72,
+    hi: 98,
+    hear: 79,
+    snd: [PG],
+  },
+  arecorder: {
+    n: "Alto recorder",
+    ic: "horn",
+    fam: "Folk",
+    clef: "treble",
+    lo: 65,
+    hi: 91,
+    hear: 74,
+    snd: [PG],
+  },
+  piano: {
+    n: "Piano",
+    ic: "piano",
+    fam: "Keys and synths",
+    clef: "treble",
+    lo: 36,
+    hi: 96,
+    hear: 60,
+    snd: [PG],
+  },
+  acid: {
+    n: "Lead synth",
+    ic: "synth",
+    fam: "Keys and synths",
+    clef: "treble",
+    lo: 48,
+    hi: 93,
+    hear: 60,
+    syn: 1,
+    snd: [PG],
+  },
+  pad: {
+    n: "Pad synth",
+    ic: "synth",
+    fam: "Keys and synths",
+    clef: "treble",
+    lo: 48,
+    hi: 93,
+    hear: 60,
+    syn: 1,
+    snd: [PG],
+  },
+  synthbass: {
+    n: "Bass synth",
+    ic: "synth",
+    fam: "Keys and synths",
+    clef: "bass",
+    lo: 28,
+    hi: 67,
+    hear: 36,
+    syn: 1,
+    snd: [PG],
+  },
+  synhorn: {
+    n: "Horn synth",
+    ic: "synth",
+    fam: "Keys and synths",
+    clef: "bass",
+    lo: 36,
+    hi: 79,
+    hear: 48,
+    syn: 1,
+    snd: [PG],
+  },
+  strings: {
+    n: "Strings",
+    ic: "violin",
+    fam: "Strings and brass",
+    clef: "treble",
+    lo: 43,
+    hi: 91,
+    hear: 67,
+    snd: [PG],
+  },
+  violins: {
+    n: "Violins, short bows",
+    ic: "violin",
+    fam: "Strings and brass",
+    clef: "treble",
+    lo: 55,
+    hi: 93,
+    hear: 70,
+    snd: [PG],
+  },
+  cellos: {
+    n: "Cellos, short bows",
+    ic: "violin",
+    fam: "Strings and brass",
+    clef: "bass",
+    lo: 36,
+    hi: 76,
+    hear: 55,
+    snd: [PG],
+  },
+  choir: {
+    n: "Choir",
+    ic: "horn",
+    fam: "Strings and brass",
+    clef: "treble",
+    lo: 45,
+    hi: 81,
+    hear: 62,
+    snd: [PG],
+  },
+  violin: {
+    n: "Solo violin",
+    ic: "violin",
+    fam: "Strings and brass",
+    clef: "treble",
+    lo: 55,
+    hi: 96,
+    hear: 69,
+    snd: [PG],
+  },
+  trumpet: {
+    n: "Trumpet",
+    ic: "horn",
+    fam: "Strings and brass",
+    clef: "treble",
+    lo: 55,
+    hi: 86,
+    hear: 67,
+    snd: [PG],
+  },
+  trombone: {
+    n: "Trombone",
+    ic: "horn",
+    fam: "Strings and brass",
+    clef: "bass",
+    lo: 36,
+    hi: 72,
+    hear: 57,
+    snd: [PG],
+  },
+  brass: {
+    n: "Brass section",
+    ic: "horn",
+    fam: "Strings and brass",
+    clef: "bass",
+    lo: 36,
+    hi: 77,
+    hear: 55,
+    snd: [PG],
+  },
+  fhorn: {
+    n: "French horn",
+    ic: "horn",
+    fam: "Strings and brass",
+    clef: "bass",
+    lo: 36,
+    hi: 77,
+    hear: 53,
+    snd: [PG],
+  },
+};
+const IC = {
+  kick: '<circle cx="26" cy="20" r="16"/><circle cx="26" cy="20" r="11"/><circle cx="26" cy="20" r="3"/><path d="M13 33l-4 5M39 33l4 5"/>',
+  snare:
+    '<ellipse cx="26" cy="13" rx="17" ry="6"/><path d="M9 13v12c0 3.500 8 6 17 6s17-2.500 17-6V13M15 19v10M37 19v10M20 21v2M26 22v2M32 21v2"/>',
+  tom: '<ellipse cx="26" cy="11" rx="14" ry="5"/><path d="M12 11v18c0 3 6 5 14 5s14-2 14-5V11M18 17v9M34 17v9"/>',
+  hat: '<path d="M8 13q18-7 36 0M8 17q18 7 36 0M26 4v33M19 37h14"/>',
+  cym: '<path d="M6 17Q24 2 46 9 28 20 6 17zM26 12v26M18 38h16"/>',
+  clap: '<path d="M19 34l-6-12 5-3 3 5-5-13 4-2 5 10-3-12 4-1 4 12 1-9 4 1-1 14q0 9-7 11zM40 8l4-4M42 14h5"/>',
+  bell: '<path d="M18 12h16l5 22H13zM22 12V6h8v6"/>',
+  bassg:
+    '<path d="M4 6l4-3 22 18-3 4zM27 22c4-6 9-3 8 0 5-2 12 2 9 8-3 7-11 9-15 5-3-3-1-5-3-7-2-3-1-5 1-6z"/><path d="M33 29l3 3"/>',
+  eg: '<path d="M8 5l4-2 18 17-3 3zM27 21c0-6 6-7 6-3 6-3 13 2 10 9-3 8-12 10-16 6-3-3 0-6-3-8-1-2 1-4 3-4zM34 26l4 4M31 29l4 4"/>',
+  ag: '<path d="M7 5l4-2 15 15-3 3zM24 19c3-4 8-3 9 1 6-1 11 4 9 10-2 7-10 9-15 5-4-3-2-6-5-8-3-3-1-6 2-8z"/><circle cx="31" cy="26" r="3.500"/>',
+  piano:
+    '<path d="M7 9h38v24H7zM14.600 9v24M22.200 9v24M29.800 9v24M37.400 9v24"/><path d="M14.600 9v13M22.200 9v13M37.400 9v13" stroke-width="5"/>',
+  synth:
+    '<path d="M5 11h42v22H5zM5 21h42M13 21v12M21 21v12M29 21v12M37 21v12"/><circle cx="12" cy="16" r="1.500"/><circle cx="19" cy="16" r="1.500"/><circle cx="26" cy="16" r="1.500"/>',
+  violin:
+    '<path d="M26 3v18M23 5h6M26 14c-6 0-8 4-5 8-5 3-5 14 5 14s10-11 5-14c3-4 1-8-5-8zM42 6L34 36"/>',
+  horn: '<path d="M5 17h26q8 0 14-8v22q-6-8-14-8H15q-5 0-5-3t5-3M18 17v-6M23 17v-6M28 17v-6"/>',
+};
+const icon = (i) =>
+  `<svg class="ic" viewBox="0 0 52 40">${IC[(Object.hasOwn(INST, i) ? INST[i] : INST.piano).ic]}</svg>`;
+const defK = (i) => {
+  const I = INST[i];
+  return I.drum
+    ? {
+        snd: I.snd[0][0],
+        pitch: 0,
+        bright: 50,
+        drive: 10,
+        length: 68,
+        room: i == "snare" ? 40 : 0,
+        echo: 0,
+        pan: 0,
+        vol: 80,
+        ...(i == "snare" ? { wires: 1 } : {}),
+      }
+    : I.syn
+      ? {
+          snd: "live",
+          bright: 45,
+          bite: 35,
+          drive: 25,
+          length: 60,
+          room: 0,
+          echo: 15,
+          duck: 25,
+          pan: 0,
+          vol: 65,
+        }
+      : {
+          snd: I.snd[0][0],
+          bright: 70,
+          drive: 0,
+          length: 75,
+          room: i == "bassg" ? 0 : 15,
+          echo: 0,
+          duck: 0,
+          pan: 0,
+          vol: 75,
+        };
+};
+const newPart = (i, existingParts = song.parts) => {
+  let n = INST[i].n,
+    j = 2;
+  while (existingParts.some((p) => p.name.toLowerCase() === n.toLowerCase())) n = INST[i].n + " " + j++;
+  return {
+    id: crypto.randomUUID(),
+    inst: i,
+    name: n,
+    mute: false,
+    solo: false,
+    lock: false,
+    notes: [],
+    k: defK(i),
+  };
+};
+const I = (p) => (Object.hasOwn(INST, p.inst) ? INST[p.inst] : INST.piano),
+  isD = (p) => !!I(p).drum,
+  tabOn = (p) => !!(I(p).fr && p.view == "tab");
+function staves() {
+  const P = parts(),
+    d = [],
+    o = [];
+  P.forEach((p, i) => (isD(p) ? d.push(i) : o.push({ ix: [i], name: p.name })));
+  return d.length ? [{ drum: 1, ix: d, name: "Drums" }, ...o] : o;
+}
+/* ---------- pitch ---------- */
+const SP = [
+    [0, 0],
+    [1, -1],
+    [1, 0],
+    [2, -1],
+    [2, 0],
+    [3, 0],
+    [4, -1],
+    [4, 0],
+    [5, -1],
+    [5, 0],
+    [6, -1],
+    [6, 0],
+  ],
+  LP = [0, 2, 4, 5, 7, 9, 11],
+  FL = [6, 2, 5, 1, 4, 0, 3],
+  SHARPS = [3, 0, 4, 1, 5, 2, 6];
+const accidentalCount = () => Math.abs(song.fifths);
+const keyAlt = (letter) => {
+  const order = song.fifths > 0 ? SHARPS : FL;
+  return order.indexOf(letter) < accidentalCount() ? Math.sign(song.fifths) : 0;
+};
+const accidentalGlyph = (value) => ({ "-1": "♭", 0: "♮", 1: "♯" })[value];
+function spell(midi) {
+  const pitch = midi % 12;
+  let letter = LP.findIndex((natural, index) => (natural + keyAlt(index) + 12) % 12 === pitch);
+  let alteration = letter === -1 ? 0 : keyAlt(letter);
+  if (letter === -1) {
+    [letter, alteration] = SP[pitch];
+    if (song.fifths > 0 && alteration === -1) {
+      letter -= 1;
+      alteration = 1;
+    }
+  }
+  const octave = (midi - LP[letter] - alteration) / 12 - 1;
+  return { d: octave * 7 + letter, a: alteration, l: letter, octave };
+}
+const d2m = (d) => {
+  const octave = Math.floor(d / 7);
+  const letter = d - octave * 7;
+  return (octave + 1) * 12 + LP[letter] + keyAlt(letter);
+};
+const wr = (p) => I(p).wr || 0,
+  topD = (p) => (I(p).clef == "bass" ? 26 : 38),
+  nD = (p, m) => (isD(p) ? I(p).line : spell(m + wr(p)).d),
+  rngOf = (p) => [I(p).lo, I(p).hi];
+function pname(part, midi) {
+  if (isD(part)) return part.name;
+  const name = spell(midi);
+  return "CDEFGAB"[name.l] + (name.a ? accidentalGlyph(name.a) : "") + name.octave;
+}
+function playableString(part, midi, string) {
+  const open = I(part).fr?.[string];
+  return open !== undefined && midi >= open && midi - open <= 22;
+}
+
+/* which string plays each note of a chord: the one the player chose, else the lowest fret */
+function strs(p, ns) {
+  const F = I(p).fr,
+    used = new Set(),
+    r = new Map();
+  for (const n of ns.slice().sort((a, b) => b[1] - a[1])) {
+    let b = -1;
+    if (
+      playableString(p, n[1], n[5]) &&
+      !used.has(n[5])
+    )
+      b = n[5];
+    else
+      for (let j = F.length - 1; j >= 0; j--)
+        if (
+          !used.has(j) &&
+          n[1] >= F[j] &&
+          (b < 0 || n[1] - F[j] < n[1] - F[b])
+        )
+          b = j;
+    if (b < 0) b = 0;
+    used.add(b);
+    r.set(n, b);
+  }
+  return r;
+}
+/* ---------- recorded sounds ---------- */
+const soundCatalog = Object.create(null);
+const recordedBanks = new Map();
+const pendingBanks = new Map();
+const importChunkBytes = 1 << 20;
+let fontChoices = [];
+
+// The approved Music Lab songs already use these sound IDs.
+const recordedChoices = {
+  dulcimer: "du", violins: "vs", cellos: "cs", eguitar: "g1", bassg: "b1",
+  choir: "ch", kick: "k6", snare: "s6", toml: "t3", hat: "h1", crash: "c1",
+};
+const soundChoice = (part) => part.k.snd || I(part).snd[0][0];
+const wantsRecording = (part) => soundChoice(part) === "live" || recordedChoices[part.inst] === soundChoice(part);
+
+async function soundIPC(action, args = {}, bulk = false) {
+  const response = await window.minerva.pluginIPC(
+    "music_studio_sound_" + action,
+    args,
+    { bulk },
+  );
+  if (response?.success === false) {
+    throw new Error(response.error?.message || response.error || "Sound unavailable");
+  }
+  return response?.result ?? response;
+}
+
+function sizeLabel(bytes) {
+  return bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB" :
+    Math.round(bytes / 1e3) + " KB";
+}
+
+function availableSound(part, value) {
+  return typeof value === "string" && (I(part).snd.some(([key]) => key === value) ||
+    recordedChoices[part.inst] === value || (value === "synth" && Boolean(soundCatalog[part.inst])) ||
+    fontChoices.some(({ key }) => key === value));
+}
+
+function soundEntries(part) {
+  const selected = soundChoice(part);
+  const hasRecording = Boolean(soundCatalog[part.inst]);
+  const entries = I(part).snd.map(([value, label]) =>
+    hasRecording && value === "live"
+      ? [wantsRecording(part) ? selected : value, "Recorded when available"]
+      : [value, label],
+  );
+  if (hasRecording) entries.push(["synth", "Synthesized"]);
+  if (fontChoices.length) {
+    entries.push(...fontChoices.map(({ key, name }) => [key, name]));
+  }
+  if (!entries.some(([value]) => value === selected)) {
+    const label = wantsRecording(part) ? "Recorded when available" : "SoundFont unavailable";
+    entries.push([selected, label]);
+  }
+  return entries;
+}
+
+function soundOptions(part) {
+  const selected = soundChoice(part);
+  return soundEntries(part).map(([value, title]) =>
+    `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(title)}</option>`,
+  ).join("");
+}
+
+function soundStatusText(part) {
+  const status = soundCatalog[part.inst];
+  const preset = chosenPreset(part);
+  if (preset) {
+    if (!fontChoices.some(({ key }) => key === preset)) return "SoundFont missing. Playing synthesized.";
+    if (recordingErrors.has(preset)) return "Could not prepare the SoundFont. Playing synthesized.";
+    return recordedBanks.has(preset) ? "SoundFont ready" : "SoundFont available";
+  }
+  if (!status) return "";
+  if (!wantsRecording(part)) return "Playing synthesized";
+  if (status.getting) return "Getting sounds… Playing synthesized until ready.";
+  if (status.error) return `${status.error}. Playing synthesized.`;
+  if (!status.ready) return "Playing synthesized";
+  return recordingErrors.has(part.inst) ? "Could not prepare the recording. Playing synthesized." : "Recorded sound available";
+}
+
+function soundControls(part) {
+  const item = soundCatalog[part.inst];
+  const status = soundStatusText(part);
+  const get = item && !item.ready && !item.getting
+    ? `<button type="button" data-a="get-sound">Get · ${sizeLabel(item.bytes)}</button>`
+    : "";
+  const source = item
+    ? `<span>${esc(item.source)} · <a href="${esc(item.license_url)}" target="_blank" rel="noopener noreferrer">${esc(item.license)}</a></span>`
+    : "";
+  return status || get ? `<div class="sound-status">${get}${source}
+    <span role="status">${esc(status)}</span></div>` : "";
+}
+
+function refreshSoundControls() {
+  if (!song) return;
+  const part = parts().find((item) => item.id === cs);
+  if (!part) return;
+  const status = $("recorded-sound-status");
+  if (status) status.innerHTML = soundControls(part);
+  const select = $("snd");
+  if (select && document.activeElement !== select) select.innerHTML = soundOptions(part);
+}
+
+async function refreshRecordedCatalog() {
+  try {
+    const { instruments } = await soundIPC("catalog");
+    Object.assign(soundCatalog, instruments);
+    ({ fonts: fontChoices } = await soundIPC("fonts", {}, true));
+    refreshSoundControls();
+  } catch (error) {
+    stat(`Sounds unavailable: ${error.message}`);
+  }
+}
+
+async function refreshSoundStatus(id) {
+  soundCatalog[id] = await soundIPC("status", { instrument: id });
+  refreshSoundControls();
+}
+
+async function getSound(id) {
+  const status = soundCatalog[id];
+  if (!status || status.ready || status.getting) return;
+  status.getting = true;
+  status.error = "";
+  refreshSoundControls();
+
+  const showFailure = (error) => {
+    soundCatalog[id].getting = false;
+    soundCatalog[id].error = error.message;
+    refreshSoundControls();
+  };
+  try {
+    soundCatalog[id] = await soundIPC("get", { instrument: id });
+    refreshSoundControls();
+    void (async () => {
+      while (soundCatalog[id].getting) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        await refreshSoundStatus(id);
+      }
+      await refreshRecordedCatalog();
+      prepareActiveRecordings();
+    })().catch(showFailure);
+  } catch (error) {
+    showFailure(error);
+  }
+}
+
+const recordingErrors = new Set();
+const chosenPreset = (p) => soundChoice(p).startsWith("sf2:") ? soundChoice(p) : "";
+const recordingKey = (p) => chosenPreset(p) ||
+  (wantsRecording(p) && soundCatalog[p.inst]?.ready ? p.inst : "");
+
+function recordingBank(part, rig) {
+  return rig?.recordings ? rig.recordings.get(part.id) : recordedBanks.get(recordingKey(part));
+}
+
+function decodeBase64(text) {
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+}
+
+async function audioBytes(action, args) {
+  let bytes;
+  for (let offset = 0; !bytes || offset < bytes.length;) {
+    const { data, size } = await soundIPC(action, { ...args, offset }, true);
+    bytes ??= new Uint8Array(size);
+    const chunk = decodeBase64(data);
+    if (!chunk.length || offset + chunk.length > bytes.length) throw new Error("Invalid sound chunk");
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes.buffer;
+}
+
+// The accepted bow samples use a 10 ms energy envelope for their trim.
+function bowOnset(channels, rate, sustained) {
+  const limit = Math.min(channels[0].length, Math.round(3 * rate));
+  const energy = new Float64Array(limit + 1);
+  const step = Math.max(1, Math.round(rate * 0.002));
+  const halfWindow = Math.round(rate * 0.005);
+  for (let i = 0; i < limit; i++) {
+    let sum = 0;
+    for (const channel of channels) sum += channel[i] ** 2;
+    energy[i + 1] = energy[i] + sum;
+  }
+  const levels = [];
+  for (let i = 0; i < limit; i += step) {
+    const first = Math.max(0, i - halfWindow);
+    const last = Math.min(limit, i + halfWindow + 1);
+    levels.push(Math.sqrt((energy[last] - energy[first]) / (last - first)));
+  }
+  const head = levels.slice(0, Math.ceil(2 * rate / step)).sort((a, b) => a - b);
+  const reference = sustained ? head[Math.floor(0.95 * (head.length - 1))] : Math.max(...levels);
+  const start = levels.findIndex((value) => value > reference * (sustained ? 0.12 : 0.05));
+  return Math.max(0, start * step - Math.round(rate * 0.005));
+}
+
+function preparedSample(c, buffer, spec, isFont) {
+  const rate = buffer.sampleRate;
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const sustained = spec.stroke === "long";
+  let start = 0;
+  if (spec.stroke) {
+    start = bowOnset(channels, rate, sustained);
+  } else if (!isFont) {
+    const scan = Math.min(buffer.length, Math.round(rate * 0.4));
+    let peak = 0;
+    for (let i = 0; i < scan; i++) for (const data of channels) peak = Math.max(peak, Math.abs(data[i]));
+    let onset = 0;
+    if (peak > 0) {
+      while (onset + 1 < scan && channels.every((data) => Math.abs(data[onset]) < peak * 0.07)) onset++;
+    }
+    start = Math.max(0, onset - Math.round(rate * 0.008));
+  }
+  const seconds = sustained ? 3 : spec.stroke ? 1 : 9;
+  const count = isFont ? buffer.length : Math.min(buffer.length - start, Math.round(rate * seconds));
+  const first = Math.min(count - 1, sustained ? Math.round(rate * 0.25) : 0);
+  const last = Math.min(count, Math.round(rate * (sustained ? 1.5 : 0.35)));
+  let energy = 0;
+  for (let i = first; i < last; i++) for (const data of channels) energy += data[start + i] ** 2;
+  const rms = Math.sqrt(energy / Math.max(1, (last - first) * channels.length));
+  const gain = Math.min(8, 0.15 / Math.max(rms, 0.002));
+  if (!spec.stroke && start === 0 && count === buffer.length) return { ...spec, buffer, gain };
+
+  const trimmed = c.createBuffer(channels.length, count, rate);
+  const tail = Math.max(1, Math.min(Math.floor(count / 3), Math.round(rate * (sustained ? 0.4 : spec.stroke ? 0.15 : 0.035))));
+  const head = spec.stroke ? Math.min(count, Math.round(rate * 0.002)) : 1;
+  for (let channel = 0; channel < channels.length; channel++) {
+    const input = channels[channel];
+    const dest = trimmed.getChannelData(channel);
+    for (let i = 0; i < count; i++) {
+      dest[i] = input[start + i] * Math.min(1, (i + 1) / head, (count - 1 - i) / tail);
+    }
+  }
+  return { ...spec, buffer: trimmed, gain };
+}
+
+const retroSamples = new WeakMap();
+function coarseRecording(clip, retro) {
+  if (!retro) return clip.buffer;
+  const level = Math.max(1, Math.round(retro / 10));
+  let sizes = retroSamples.get(clip);
+  if (!sizes || sizes.size > 3) {
+    sizes = new Map();
+    retroSamples.set(clip, sizes);
+  }
+  if (sizes.has(level)) return sizes.get(level);
+
+  const source = clip.buffer;
+  const result = new AudioBuffer({
+    numberOfChannels: source.numberOfChannels,
+    length: source.length,
+    sampleRate: source.sampleRate,
+  });
+  const hold = 2 ** (level * 0.36);
+  const quantize = 2 ** (7 - level * 0.4);
+  for (let channel = 0; channel < source.numberOfChannels; channel++) {
+    const input = source.getChannelData(channel);
+    const output = result.getChannelData(channel);
+    let peak = 0.01;
+    for (const value of input) peak = Math.max(peak, Math.abs(value));
+    for (let i = 0, start = 0; start < input.length; i++) {
+      const end = Math.min(input.length, Math.max(start + 1, Math.round((i + 1) * hold)));
+      let sum = 0;
+      for (let frame = start; frame < end; frame++) sum += input[frame];
+      const value = Math.round(sum / (end - start) / peak * quantize) / quantize * peak;
+      output.fill(value, start, end);
+      start = end;
+    }
+  }
+  sizes.set(level, result);
+  return result;
+}
+
+async function loadRecordedBank(c, part) {
+  const key = recordingKey(part);
+  if (!key || recordedBanks.has(key)) return;
+  if (!pendingBanks.has(key)) {
+    const operation = (async () => {
+      const scope = { instrument: part.inst, preset: chosenPreset(part) };
+      const { files, zones } = await soundIPC("assets", scope, true);
+      const specs = files ?? zones;
+      if (!specs?.length) throw new Error("No playable samples");
+      const prepared = new Array(specs.length);
+      let current = 0;
+      async function prepareNext() {
+        while (current < specs.length) {
+          const index = current++;
+          const spec = specs[index];
+          const data = files
+            ? await audioBytes("chunk", { sha256: spec.sha256 })
+            : await audioBytes("font_chunk", { ...scope, zone: spec.id });
+          const buffer = await c.decodeAudioData(data);
+          prepared[index] = preparedSample(c, buffer, spec, !files);
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(3, specs.length) }, prepareNext));
+      recordedBanks.set(key, prepared);
+      recordingErrors.delete(key);
+    })().catch(() => {
+      recordingErrors.add(key);
+    }).finally(() => pendingBanks.delete(key));
+    pendingBanks.set(key, operation);
+  }
+  await pendingBanks.get(key);
+}
+
+async function prepareBandSounds(c, band = parts()) {
+  const solo = band.some((part) => part.solo);
+  for (const part of band) {
+    if (!part.mute && (!solo || part.solo) && part.notes.length) await loadRecordedBank(c, part);
+  }
+}
+
+function prepareActiveRecordings() {
+  if (!playing || !ctx) return;
+  void prepareBandSounds(ctx).then(() => {
+    if (playing) tune(rig);
+    refreshSoundControls();
+  });
+}
+
+function closestSample(samples, midi, round, alternateRoot = false) {
+  const roots = [...new Set(samples.map((entry) => entry.root ?? midi))];
+  roots.sort((a, b) => Math.abs(a - midi) - Math.abs(b - midi));
+  const second = roots[1];
+  const rotateRoot = alternateRoot && second !== undefined && Math.abs(second - midi) <= 3 && round % 2;
+  const root = rotateRoot ? second : roots[0];
+  const near = samples.filter((entry) => (entry.root ?? midi) === root);
+  return near[(alternateRoot ? (round >> 1) : round) % near.length];
+}
+
+function chooseRecording(bank, part, midi, velocity, round, retro, stroke = "") {
+  if (bank[0].low !== undefined) {
+    const midiVelocity = Math.round(velocity * 127);
+    const fitting = bank.filter((entry) => midi >= entry.low && midi <= entry.high &&
+      midiVelocity >= entry.velocity_low && midiVelocity <= entry.velocity_high);
+    return [closestSample(fitting.length ? fitting : bank, midi, round)];
+  }
+  const strokes = stroke ? bank.filter((entry) => entry.stroke === stroke) : bank;
+  const layers = strokes.filter((entry) => (entry.layer ?? 0) === (velocity >= 0.88 ? 1 : 0));
+  const candidates = retro >= 50 || !layers.length ? strokes : layers;
+  if (candidates[0].mic) {
+    const takes = [...new Set(candidates.map((entry) => entry.take))];
+    const take = takes[(retro >= 50 ? 0 : round) % takes.length];
+    return candidates.filter((entry) => entry.take === take && entry.layer === candidates.find((sample) => sample.take === take).layer);
+  }
+  const pitch = retro >= 50 ? I(part).hear : midi;
+  return [closestSample(candidates, pitch, retro >= 50 ? 0 : round, Boolean(stroke && retro < 50))];
+}
+
+function recordingVoice(c, filter, clip, rate, retro) {
+  const node = c.createBufferSource();
+  const volume = c.createGain();
+  node.buffer = coarseRecording(clip, retro);
+  node.playbackRate.value = rate;
+  node.connect(volume);
+  volume.connect(filter);
+  return { node, gain: volume.gain };
+}
+
+function bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount, bpm) {
+  const long = length >= 3.9 * 15 / bpm;
+  const random = (i) => {
+    const value = Math.sin(round * 127.1 + midi * 311.7 + i * 74.7) * 43758.5;
+    return value - Math.floor(value);
+  };
+  const jitter = (random(3) - 0.5) * 0.012;
+  const playStroke = (stroke, level, early, end, release, offset = 0) => {
+    const [clip] = chooseRecording(bank, part, midi, velocity, round, retro, stroke);
+    const pitch = midi - clip.root + (random(1) - 0.5) * 0.1;
+    const { node, gain } = recordingVoice(c, filter, clip, 2 ** (pitch / 12), retro);
+    const start = Math.max(c.currentTime, time - early + jitter);
+    const fade = Math.max(start + 0.06, end);
+    const peak = level * velocity * clip.gain * (0.9 + random(2) * 0.2);
+    gain.setValueAtTime(0, start);
+    gain.linearRampToValueAtTime(peak, start + (offset ? 0.05 : 0.004));
+    gain.setValueAtTime(peak, fade);
+    gain.setTargetAtTime(0, fade, release);
+    node.start(start, offset);
+    node.stop(fade + release * 7);
+  };
+  // These are the measured 60%-of-full-sound times for the accepted takes.
+  const lead = part.inst === "violins" ? 0.085 : 0.059;
+  playStroke("short", 1.65 * (long ? 0.75 : 1), lead * 0.6, time + 0.2 + amount * 0.7, 0.08);
+  if (long) playStroke("long", 1.2, 0.03, time + length * (0.6 + amount * 0.4), 0.07, 0.06);
+}
+
+function recordedHit(r, part, midi, time, length, velocity, bus, k) {
+  const bank = recordingBank(part, r);
+  if (!bank) return false;
+  const c = r.c;
+  const drum = isD(part);
+  const retro = k.retro || 0;
+  const amount = k.length / 100;
+  const filter = c.createBiquadFilter();
+  filter.type = drum ? "highshelf" : "lowpass";
+  filter.frequency.value = drum ? 2500 : Math.min(20000, 500 * 2 ** (k.bright / 100 * 5.4));
+  if (drum) filter.gain.value = (k.bright / 100 - 0.5) * 30;
+  filter.connect(bus.i);
+
+  const round = (bus.recordingRound = (bus.recordingRound || 0) + 1);
+  if (bank[0].stroke && retro < 50) {
+    bowedHit(c, filter, bank, part, midi, time, length, velocity, round, retro, amount, r.arrangement?.bpm ?? song.bpm);
+    return true;
+  }
+  const clips = chooseRecording(bank, part, midi, velocity, round, retro, bank[0].stroke ? "short" : "");
+  for (const clip of clips) {
+    const wiresOff = part.inst === "snare" && k.wires === 0;
+    if (wiresOff && clip.mic === "btm") continue;
+    const rate = drum ? 2 ** (k.pitch / 12) * (wiresOff ? 1.36 : 1) :
+      2 ** ((midi - (clip.root ?? midi) + (clip.tune || 0) / 100) / 12);
+    const { node, gain } = recordingVoice(c, filter, clip, rate, retro);
+    if (!drum && clip.loop_end > clip.loop_start) {
+      node.loop = true;
+      node.loopStart = clip.loop_start;
+      node.loopEnd = clip.loop_end;
+    }
+    const start = Math.max(c.currentTime, time);
+    if (drum) {
+      const long = clip.buffer.duration > 1.5;
+      const fade = start + (long ? 0.05 + amount * 1.2 : 0.1 + amount * 0.35);
+      const release = long ? 0.25 : 0.05;
+      const mic = clip.mic === "oh" ? 0.35 : clips.length > 1 ? 0.72 : 1;
+      gain.setValueAtTime(0.8 * velocity * clip.gain * mic, start);
+      gain.setTargetAtTime(0, fade, release);
+      node.start(start);
+      node.stop(fade + release * 7);
+    } else if (part.inst === "dulcimer" && !chosenPreset(part)) {
+      const ring = 0.5 + amount * (node.loop ? 1.6 : 6);
+      gain.setValueAtTime(2.1 * velocity * clip.gain, start);
+      gain.setTargetAtTime(0, start + (node.loop ? 0.05 : ring), node.loop ? ring : 0.5);
+      node.start(start);
+      node.stop(start + (node.loop ? ring * 5 : ring + 2.5));
+    } else {
+      const sustained = part.inst === "choir";
+      const release = retro >= 50 ? 0.004 : sustained ? 0.09 : 0.05;
+      const end = Math.max(start + 0.031, time + length * (0.35 + amount * 0.62));
+      const peak = 2.1 * velocity * clip.gain;
+      gain.setValueAtTime(0, start);
+      gain.linearRampToValueAtTime(peak, start + (sustained ? 0.03 : 0.002));
+      gain.setValueAtTime(peak, end);
+      gain.setTargetAtTime(0, end, release);
+      node.start(start);
+      node.stop(end + release * 7 + 0.05);
+    }
+  }
+  return true;
+}
+
+$("own-sounds").addEventListener("click", () => $("soundfont-file").click());
+$("soundfont-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  let upload;
+  $("own-sounds").disabled = true;
+  try {
+    ({ upload } = await soundIPC("import_begin", { size: file.size }));
+    stat("Opening your SoundFont…");
+    for (let offset = 0; offset < file.size;) {
+      const buffer = new Uint8Array(await file.slice(offset, offset + importChunkBytes).arrayBuffer());
+      let data = "";
+      for (let i = 0; i < buffer.length; i += 8192) {
+        data += String.fromCharCode(...buffer.subarray(i, i + 8192));
+      }
+      ({ offset } = await soundIPC("import_write", { upload, offset, data: btoa(data) }, true));
+    }
+    ({ fonts: fontChoices } = await soundIPC("import_finish", { upload }, true));
+    upload = null;
+    refreshSoundControls();
+    stat("SoundFont added to the Sound menu.");
+  } catch (error) {
+    if (upload) void soundIPC("import_cancel", { upload }).catch(() => {});
+    stat(`Could not open SoundFont: ${error.message}`);
+  } finally {
+    $("own-sounds").disabled = false;
+  }
+});
+/* ---------- sound ---------- */
+const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+let noiseBuf = null;
+const curve = (dr) => {
+  const a = 1 + (dr / 100) * 14,
+    n = 1024,
+    cv = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    cv[i] = (Math.tanh(a * x) / Math.tanh(a)) * (1 - dr / 260);
+  }
+  return cv;
+};
+function makeRig(c, arrangement = null, unbounded = false) {
+  let seed = 173;
+  const random = arrangement ?
+    () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) : Math.random;
+  let noise = arrangement ? null : noiseBuf;
+  if (!noise || noise.sampleRate !== c.sampleRate) {
+    noise = new AudioBuffer({ length: c.sampleRate, sampleRate: c.sampleRate });
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
+    if (!arrangement) noiseBuf = noise;
+  }
+  const r = { c, arrangement, random, noise, p: Object.create(null) },
+    m = c.createGain();
+  m.gain.value = 0.62;
+  const k = c.createDynamicsCompressor();
+  k.threshold.value = -10;
+  k.ratio.value = 6;
+  k.attack.value = 0.004;
+  k.release.value = 0.12;
+  const lv = c.createGain();
+  lv.gain.value = 0.6;
+  m.connect(k);
+  k.connect(lv);
+  const ceiling = c.createWaveShaper();
+  ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+    const value = (i - 2048) / 2048;
+    const magnitude = Math.abs(value);
+    return Math.sign(value) * (magnitude <= 0.9 ? magnitude : 0.9 + (magnitude - 0.9) * 0.8);
+  });
+  if (unbounded) lv.connect(c.destination);
+  else {
+    lv.connect(ceiling);
+    ceiling.connect(c.destination);
+  }
+  const dl = c.createDelay(1),
+    fb = c.createGain(),
+    dg = c.createBiquadFilter();
+  fb.gain.value = 0.38;
+  dg.type = "lowpass";
+  dg.frequency.value = 2400;
+  dl.connect(dg);
+  dg.connect(fb);
+  fb.connect(dl);
+  dg.connect(m);
+  r.dl = dl;
+  r.master = m;
+  const sr = c.sampleRate,
+    gl = Math.floor(sr * 0.34),
+    ir = c.createBuffer(2, gl, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < gl; i++) {
+      const t = i / sr,
+        w = random() * 2 - 1;
+      lp += (w - lp) * 0.62;
+      d[i] =
+        lp *
+        Math.min(1, t / 0.006) *
+        (1 - t * 0.9) *
+        (t > 0.3 ? Math.max(0, 1 - (t - 0.3) / 0.03) : 1);
+    }
+  }
+  const rh = c.createBiquadFilter(),
+    cv = c.createConvolver(),
+    rg = c.createGain();
+  rh.type = "highpass";
+  rh.frequency.value = 170;
+  cv.buffer = ir;
+  rg.gain.value = 5.5;
+  rh.connect(cv);
+  cv.connect(rg);
+  rg.connect(m);
+  r.room = rh;
+  return r;
+}
+function chan(r, p) {
+  if (r.p[p.id]) return r.p[p.id];
+  const c = r.c,
+    G = () => c.createGain(),
+    i = G(),
+    w = c.createWaveShaper(),
+    sp = c.createBiquadFilter(),
+    du = G(),
+    pn = c.createStereoPanner(),
+    v = G(),
+    e = G(),
+    ro = G();
+  w.oversample = "2x";
+  sp.type = "lowpass";
+  sp.frequency.value = 20000;
+  i.connect(w);
+  w.connect(sp);
+  sp.connect(du);
+  du.connect(v);
+  const un = G();
+  un.gain.value = Math.SQRT2;
+  v.connect(pn);
+  pn.connect(un);
+  un.connect(r.master);
+  v.connect(e);
+  e.connect(r.dl);
+  v.connect(ro);
+  ro.connect(r.room);
+  v.gain.value = 0;
+  return (r.p[p.id] = { i, w, sp, du, pn, v, e, ro, dr: -1, nw: 1 });
+}
+function tune(r) {
+  const P = r.arrangement?.parts ?? parts(),
+    solo = P.some((p) => p.solo),
+    t = r.c.currentTime;
+  r.dl.delayTime.value = (60 / (r.arrangement?.bpm ?? song.bpm)) * 0.75;
+  for (const p of P) {
+    const b = chan(r, p),
+      k = { ...defK(p.inst), ...p.k },
+      g = p.mute || (solo && !p.solo) ? 0 : (k.vol / 100) ** 1.5 * 1.3;
+    if (b.nw) {
+      b.v.gain.value = g;
+      b.nw = 0;
+    } else b.v.gain.setTargetAtTime(g, t, 0.01);
+    b.e.gain.value = (k.echo / 100) * 0.7;
+    b.ro.gain.value = (k.room / 100) ** 1.4 * 1.5;
+    b.pn.pan.value = (k.pan || 0) / 50;
+    const rl = recordingBank(p, r) ? 0 : k.retro || 0;
+    b.sp.frequency.value =
+      (I(p).amp ? 2600 + k.bright * 45 : 22000) * 2 ** (-rl / 36);
+    const dv = k.drive + rl / 1000;
+    if (b.dr != dv) {
+      b.dr = dv;
+      b.w.curve =
+        I(p).drum || I(p).syn || k.drive || rl ? curve(k.drive) : null;
+      if (rl) {
+        const cv = b.w.curve,
+          q = 2 ** (7 - rl * 0.045);
+        b.w.curve = cv.map((v) => Math.round(v * q) / q);
+      }
+    }
+  }
+}
+function env(g, t, a, pk, d, s, end, rl) {
+  g.setValueAtTime(0, t);
+  g.linearRampToValueAtTime(pk, t + a);
+  g.setTargetAtTime(pk * s, t + a, d / 3);
+  g.setTargetAtTime(0, Math.max(end, t + a), rl / 4);
+}
+function hit(r, p, m, t, len, vel) {
+  const c = r.c,
+    b = chan(r, p),
+    k = { ...defK(p.inst), ...p.k },
+    D = isD(p),
+    out = b.i,
+    rt = k.retro || 0,
+    v = vel / 100 + ((0.9 - vel / 100) * rt) / 100,
+    br = k.bright / 100,
+    pf = D ? 2 ** (k.pitch / 12) : 1,
+    L = 0.4 + (k.length / 100) * 1.2;
+  const G = (to) => {
+      const g = c.createGain();
+      g.gain.value = 0;
+      g.connect(to || out);
+      return g;
+    },
+    O = (ty, f, to, end, det = 0) => {
+      const o = c.createOscillator();
+      o.type = ty;
+      o.frequency.setValueAtTime(f * pf, t);
+      o.detune.value = det;
+      o.connect(to);
+      o.start(t);
+      o.stop(end);
+      return o;
+    };
+  const N = (ty, f, q, pk, d, at = t) => {
+    const s = c.createBufferSource();
+    s.buffer = r.noise;
+    s.loop = true;
+    const fl = c.createBiquadFilter();
+    fl.type = ty;
+    fl.frequency.value = Math.min(20000, f * pf);
+    fl.Q.value = q;
+    const g = G();
+    s.connect(fl);
+    fl.connect(g);
+    g.gain.setValueAtTime(pk, at);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + d);
+    s.start(at, r.random() * 0.5);
+    s.stop(at + d + 0.02);
+  };
+  const n = p.inst;
+  if (n === "kick") {
+    for (const q of r.arrangement?.parts ?? parts()) {
+      if (q.k.duck) {
+        const d = chan(r, q).du.gain;
+        d.setValueAtTime(1 - q.k.duck / 100, t);
+        d.linearRampToValueAtTime(1, t + 0.21);
+      }
+    }
+  }
+  if (recordedHit(r, p, m, t, len, v, b, k)) return;
+  if (D) {
+    if (n === "kick" && k.snd !== "techno") {
+      const g = G();
+      g.gain.setValueAtTime(0.95 * v, t);
+      g.gain.setTargetAtTime(0, t + 0.03, 0.06 * L);
+      const o = O("sine", 125, g, t + 0.7);
+      o.frequency.exponentialRampToValueAtTime(58 * pf, t + 0.05);
+      N("bandpass", 2600 + 1800 * br, 1, 0.5 * v, 0.02);
+      N("lowpass", 420, 0.7, 0.35 * v, 0.06);
+    } else if (n === "snare" && k.snd !== "techno") {
+      for (const [f, a, d] of [
+        [196, 0.42, 0.13],
+        [331, 0.24, 0.08],
+      ]) {
+        const g = G();
+        g.gain.setValueAtTime(a * v, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + d * L);
+        const o = O("sine", f * 1.18, g, t + d * L + 0.05);
+        o.frequency.exponentialRampToValueAtTime(f * pf, t + 0.025);
+      }
+      N("bandpass", 2100 + 1400 * br, 0.6, 0.75 * v, 0.05);
+      N("highpass", 2600 + 2000 * br, 0.6, 0.34 * v, 0.2 * L);
+    } else if (n == "kick") {
+      const g = G();
+      g.gain.setValueAtTime(v, t);
+      g.gain.setTargetAtTime(0, t + 0.06 * L, 0.085 * L);
+      const o = O("sine", 190, g, t + 0.8);
+      o.frequency.exponentialRampToValueAtTime(47 * pf, t + 0.085);
+      N("highpass", 1800, 0.7, 0.22 * v * br * 2, 0.014);
+    } else if (n == "snare") {
+      const g = G();
+      g.gain.setValueAtTime(0.4 * v, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12 * L);
+      O("triangle", 185, g, t + 0.25 * L);
+      N("highpass", 1100 + 2200 * br, 0.7, 0.42 * v, 0.17 * L);
+    } else if (n == "clap")
+      [0, 0.011, 0.024].forEach((d, i) =>
+        N(
+          "bandpass",
+          1000 + 1000 * br,
+          1.1,
+          (0.5 + 0.2 * i) * v,
+          i < 2 ? 0.012 : 0.18 * L,
+          t + d,
+        ),
+      );
+    else if (n == "hat")
+      N("highpass", 6500 + 3500 * br, 0.8, 0.2 * v, 0.035 * L);
+    else if (n == "ohat")
+      N("highpass", 6000 + 3000 * br, 0.8, 0.2 * v, 0.21 * L);
+    else {
+      const f = c.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = (900 + 2600 * br) * pf;
+      f.Q.value = 3;
+      const g = G();
+      g.gain.setValueAtTime(0.42 * v, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24 * L);
+      f.connect(g);
+      for (const q of [311, 467, 733, 1103]) O("square", q, f, t + 0.35 * L);
+    }
+    return;
+  }
+  const f = hz(m),
+    end = t + len * (0.35 + (k.length / 100) * 0.62),
+    fl = c.createBiquadFilter(),
+    g = G(),
+    F = fl.frequency;
+  fl.type = "lowpass";
+  fl.connect(g);
+  fl.Q.value = ((k.bite || 0) / 100) * 17;
+  const lo = 70 + f * 0.6,
+    hi = Math.min(15000, lo + (200 + br * br * 7800) * (0.45 + v * 0.7));
+  if (p.inst == "synthbass") {
+    O("sawtooth", f, fl, end + 0.3);
+    O("square", f, fl, end + 0.3, -9);
+    const s = G();
+    O("sine", f, s, end + 0.3);
+    env(s.gain, t, 0.004, 0.42 * v, 0.2, 0.8, end, 0.05);
+    F.setValueAtTime(hi, t);
+    F.setTargetAtTime(lo, t + 0.005, 0.055);
+    env(g.gain, t, 0.003, 0.36 * v, 0.15, 0.65, end, 0.05);
+  } else if (p.inst == "acid") {
+    O("sawtooth", f, fl, end + 0.3);
+    O("square", f * 1.005, fl, end + 0.3, -1200);
+    F.setValueAtTime(hi, t);
+    F.setTargetAtTime(lo + hi * 0.07, t + 0.004, 0.09);
+    env(g.gain, t, 0.003, 0.27 * v, 0.18, 0.5, end, 0.07);
+  } else if (p.inst == "synhorn") {
+    for (const d of [-11, 0, 9]) O("sawtooth", f, fl, end + 0.5, d);
+    const top = lo + (hi - lo) * 0.55;
+    F.setValueAtTime(lo, t);
+    F.linearRampToValueAtTime(top, t + 0.07);
+    F.setTargetAtTime(lo + (top - lo) * 0.55, t + 0.08, 0.22);
+    env(g.gain, t, 0.035, 0.17 * v, 0.3, 0.75, end, 0.14);
+  } else if (
+    p.inst === "dulcimer" ||
+    p.inst === "chimes" ||
+    p.inst === "piano" ||
+    I(p).fr
+  ) {
+    const sustain = Math.min(end, t + 0.8),
+      plink = p.inst === "chimes" ? [1, 2.01, 3.98, 5.41] : [1, 2, 3, 4, 5];
+    for (const [index, harmonic] of plink.entries()) {
+      const partial = G(fl);
+      O(
+        index === 0 && I(p).fr ? "triangle" : "sine",
+        f * harmonic,
+        partial,
+        sustain + 0.35,
+      );
+      const gain = v * (index === 0 ? 0.36 : (0.19 + br * 0.12) / (index + 1));
+      env(
+        partial.gain,
+        t,
+        0.002,
+        gain,
+        0.08 / (index + 1),
+        0.28,
+        sustain,
+        0.07,
+      );
+    }
+    F.setValueAtTime(Math.min(12000, hi + 1800), t);
+    g.gain.value = 0.65;
+  } else if (p.inst === "recorder" || p.inst === "arecorder") {
+    O("sine", f, fl, end + 0.3);
+    O("triangle", f * 2, fl, end + 0.3);
+    F.setValueAtTime(hi * 0.65, t);
+    env(g.gain, t, 0.025, 0.13 * v, 0.13, 0.72, end, 0.06);
+  } else {
+    for (const d of [-14, -5, 6, 13]) O("sawtooth", f, fl, end + 0.7, d);
+    F.setValueAtTime(lo + (hi - lo) * 0.4, t);
+    env(g.gain, t, 0.09, 0.12 * v, 0.4, 0.85, end, 0.25);
+  }
+}
+let ctx = null,
+  rig = null,
+  playing = false,
+  playingAttempt = null,
+  playbackStart = null,
+  playbackError = null,
+  nx = 0,
+  pos = 0,
+  late = 0,
+  q = [],
+  tk = null,
+  lit = -1;
+const BS = () => song?.spb || 16;
+let at = 0,
+  lp = null,
+  lpOn = false,
+  fol = true,
+  away = false;
+const END = () => visibleBars() * BS();
+function fire(r, step, t) {
+  const st = 15 / song.bpm;
+  for (const p of parts())
+    for (const n of p.notes)
+      if (n[0] == step) hit(r, p, n[1], t, n[2] * st, n[3]);
+}
+function tick() {
+  if (!playing) return;
+  while (nx < ctx.currentTime + 0.24) {
+    if (q.length && lpOn && pos == (lp[1] + 1) * BS()) pos = lp[0] * BS();
+    if (pos >= END()) pos = 0;
+    if (nx < ctx.currentTime) {
+      late++;
+      nx = ctx.currentTime + 0.06;
+    }
+    fire(rig, pos, nx);
+    q.push([nx, pos]);
+    nx += 15 / song.bpm;
+    pos++;
+  }
+}
+async function sound() {
+  if (!ctx) {
+    ctx = new AudioContext({ latencyHint: "playback" });
+    rig = makeRig(ctx);
+  }
+  await ctx.resume();
+  tune(rig);
+}
+function play() {
+  if (!song) return;
+  if (playing || playbackStart) stop();
+  else startPlayback();
+}
+function startPlayback(deadline = Infinity) {
+  if (playbackStart) return playbackStart;
+  const attempt = { deadline, failedRecordings: new Set() };
+  playbackStart = attempt;
+  playbackError = null;
+  $("play").textContent = "Preparing…";
+  void preparePlayback(attempt).finally(() => {
+    if (playbackStart === attempt) {
+      playbackStart = null;
+      $("play").textContent = playing ? "Pause" : "Play";
+    }
+  });
+  return attempt;
+}
+function cancelPlaybackStart(attempt = playbackStart) {
+  if (!attempt || playbackStart !== attempt) return;
+  playbackStart = null;
+  $("play").textContent = "Play";
+}
+function audioClockAdvanced(since) {
+  return ctx?.state === "running" && ctx.currentTime > since;
+}
+const nextAudioClockSample = () => new Promise((resolve) => setTimeout(resolve, 16));
+async function waitForAudioClock(since, canWait) {
+  while (canWait()) {
+    if (audioClockAdvanced(since)) return true;
+    await nextAudioClockSample();
+  }
+  return false;
+}
+function playbackState() {
+  if (playing && ctx?.state === "running") return "playing";
+  return playbackStart ? "starting" : "stopped";
+}
+function playbackRecordings() {
+  const required = new Map();
+  for (const part of activeParts({ parts: parts() })) {
+    const key = recordingKey(part);
+    if (key && part.notes.length) required.set(key, part);
+  }
+  return required;
+}
+function playbackProgress() {
+  if (playbackState() !== "starting") return null;
+  const required = playbackRecordings();
+  let ready = 0;
+  for (const key of required.keys()) {
+    if (recordedBanks.has(key) || playbackStart.failedRecordings.has(key)) ready++;
+  }
+  return { ready, total: required.size };
+}
+function synthesizedFallbacks() {
+  if (!song) return [];
+  const failedRecordings = playbackStart?.failedRecordings ?? recordingErrors;
+  return activeParts({ parts: parts() }).filter((part) => {
+    const offersRecording = Object.hasOwn(soundCatalog, part.inst) || Object.hasOwn(recordedChoices, part.inst);
+    if (!part.notes.length || (!chosenPreset(part) && !(offersRecording && wantsRecording(part)))) return false;
+    const key = recordingKey(part);
+    return !key || (!recordedBanks.has(key) && failedRecordings.has(key));
+  }).map(({ id, name }) => ({ id, name }));
+}
+async function preparePlayback(attempt) {
+  const initialTime = ctx?.currentTime ?? 0;
+  const canStart = () => playbackStart === attempt && song && performance.now() < attempt.deadline;
+  try {
+    await sound();
+    if (!(await waitForAudioClock(initialTime, canStart))) return;
+    while (canStart()) {
+      const missing = [...playbackRecordings()].find(([key]) =>
+        !recordedBanks.has(key) && !attempt.failedRecordings.has(key));
+      if (!missing) break;
+      const [key, part] = missing;
+      // A canceled start leaves the shared bank load available to the next start.
+      await loadRecordedBank(ctx, part);
+      if (recordingErrors.has(key)) attempt.failedRecordings.add(key);
+    }
+    if (!canStart()) return;
+    tune(rig);
+    if (!canStart()) return;
+    beginPlayback(attempt);
+  } catch (error) {
+    if (playbackStart === attempt) {
+      attempt.error = error.message;
+      stop();
+      playbackError = `Cannot play: ${error.message}`;
+      stat(playbackError);
+    }
+  }
+}
+window.addEventListener("pagehide", () => cancelPlaybackStart());
+function beginPlayback(attempt) {
+  refreshSoundControls();
+  rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.01);
+  playing = true;
+  playingAttempt = attempt;
+  away = false;
+  late = 0;
+  q = [];
+  lit = -1;
+  pos = at;
+  nx = ctx.currentTime + 0.12;
+  $("play").textContent = "Pause";
+  stat("");
+  folBtn();
+  if (!tk) {
+    try {
+      tk = new Worker(
+        URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),35)"])),
+      );
+      tk.onmessage = tick;
+    } catch (e) {
+      tk = setInterval(tick, 35);
+    }
+  }
+  tick();
+  requestAnimationFrame(head);
+}
+function stop() {
+  cancelPlaybackStart();
+  if (!playing) return;
+  playing = false;
+  playingAttempt = null;
+  $("play").textContent = "Play";
+  away = false;
+  folBtn();
+  fresh(0.03);
+  place(at);
+  document
+    .querySelectorAll(".card.lit")
+    .forEach((c) => c.classList.remove("lit"));
+  stat(late ? late + " late notes in that play" : "Played with no late notes");
+}
+function head() {
+  if (!playing) return;
+  while (q.length > 1 && q[1][0] <= ctx.currentTime) q.shift();
+  if (q.length && q[0][0] <= ctx.currentTime) {
+    const s = q[0][1];
+    at = s;
+    place(s, clamp((ctx.currentTime - q[0][0]) / (15 / song.bpm), 0, 1));
+    if (s != lit) {
+      lit = s;
+      if (fol && !away) view(s);
+      for (const p of parts()) {
+        const c = document.querySelector(`.card[data-c="${p.id}"]`);
+        if (c)
+          c.classList.toggle(
+            "lit",
+            !p.mute &&
+              p.notes.some((n) => s >= n[0] && s < n[0] + (isD(p) ? 2 : n[2])),
+          );
+      }
+    }
+  }
+  requestAnimationFrame(head);
+}
+/* ---------- getting around while it plays ---------- */
+const clock = (s) => {
+  const t = Math.floor((s * 15) / song.bpm);
+  return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+};
+function place(s, f = 0) {
+  const h = $("ph");
+  if (h) {
+    const y = Math.floor(s / BS() / bps);
+    h.setAttribute(
+      "x",
+      barX(Math.floor(s / BS()) % bps) +
+        PAD +
+        (((s % BS()) + f) * (BW - PAD)) / BS(),
+    );
+    h.setAttribute("y", sysY(y) + 8);
+    h.setAttribute("opacity", playing ? 0.6 : 0.35);
+  }
+  const l = $("tlp");
+  if (l) l.setAttribute("x", ((s + f) / END()) * tlW());
+  const t = "Bar " + (Math.floor(s / BS()) + 1) + ", " + clock(s);
+  if ($("tm").textContent != t) $("tm").textContent = t;
+}
+function view(s, force) {
+  const sc = $("score"),
+    y = Math.floor(s / BS() / bps),
+    top = (sysY(y) - 13) * ZM,
+    bot = (sysY(y + 1) - 15) * ZM;
+  if (force || top < sc.scrollTop || bot > sc.scrollTop + sc.clientHeight)
+    sc.scrollTop = top;
+}
+function fresh(t) {
+  const o = rig;
+  o.master.gain.cancelScheduledValues(ctx.currentTime);
+  o.master.gain.setTargetAtTime(0, ctx.currentTime, t);
+  setTimeout(() => o.master.disconnect(), t * 9000);
+  rig = makeRig(ctx);
+  tune(rig);
+}
+function seek(s, show = true) {
+  if (!song) return;
+  at = clamp(s, 0, END() - 1);
+  if (playing) {
+    fresh(0.006);
+    q = [];
+    lit = -1;
+    pos = at;
+    nx = ctx.currentTime + 0.05;
+    tick();
+  }
+  place(at);
+  if (show) view(at);
+}
+function folBtn() {
+  $("fol").classList.toggle("on", fol && !away);
+}
+function wander() {
+  if (playing && fol && !away) {
+    away = true;
+    folBtn();
+    stat("Stopped following so you can look around. Press Follow to catch up");
+  }
+}
+$("fol").onclick = () => {
+  if (fol && !away) fol = false;
+  else {
+    fol = true;
+    away = false;
+    view(at);
+  }
+  folBtn();
+};
+$("score").addEventListener("wheel", wander, { passive: true });
+$("score").addEventListener("touchmove", wander, { passive: true });
+$("score").addEventListener("pointerdown", wander);
+function setLoop(a, b, go = true) {
+  lp = [Math.min(a, b), Math.max(a, b)];
+  lpOn = true;
+  strip();
+  if (go) {
+    const p = playing ? pos : at;
+    if (
+      p < lp[0] * BS() ||
+      p > (lp[1] + 1) * BS() ||
+      (!playing && p == (lp[1] + 1) * BS())
+    )
+      seek(lp[0] * BS());
+    stat(
+      lp[0] == lp[1]
+        ? "Looping bar " + (lp[0] + 1)
+        : `Looping bars ${lp[0] + 1} to ${lp[1] + 1}`,
+    );
+  }
+}
+function clearLoop() {
+  lpOn = false;
+  strip();
+  stat("Loop off");
+}
+function loopBtn() {
+  if (!song) return;
+  if (lpOn) {
+    clearLoop();
+    return;
+  }
+  if (bars) setLoop(bars.b0, bars.b1);
+  else if (lp) setLoop(...lp);
+  else {
+    const y = Math.floor(at / BS() / bps) * bps;
+    setLoop(y, Math.min(visibleBars(), y + bps) - 1);
+  }
+}
+$("loop").onclick = loopBtn;
+$("home").onclick = () => seek(0);
+const tlW = () => Math.max(1, $("tl").clientWidth);
+function strip() {
+  if (!song) return;
+  const W = tlW(),
+    N = visibleBars(),
+    w = W / N,
+    V = staves(),
+    lh = Math.min(8, 30 / Math.max(1, V.length)),
+    o = [],
+    P = parts();
+  if (lp && lp[1] >= N) {
+    lpOn = false;
+    lp = null;
+  }
+  V.forEach((v, i) => {
+    for (let b = 0; b < N; b++) {
+      let c = 0;
+      for (const j of v.ix)
+        if (!P[j].mute)
+          for (const n of P[j].notes) if (Math.floor(n[0] / BS()) == b) c++;
+      if (c)
+        o.push(
+          `<rect x="${(b * w + 1).toFixed(1)}" y="${(15 + i * lh).toFixed(1)}" width="${Math.max(1, w - 1.5).toFixed(1)}" height="${(lh - 1).toFixed(1)}" fill="${v.drum ? "#8d97a8" : "#6f9bd8"}" opacity="${Math.min(1, 0.35 + c * 0.06).toFixed(2)}"/>`,
+        );
+    }
+  });
+  const ev = [1, 2, 4, 8, 16].find((k) => k * w >= 26) || 16;
+  for (let b = 0; b < N; b += ev)
+    o.push(
+      `<text x="${(b * w + 2).toFixed(1)}" y="11" font-size="10" fill="#9aa2af" class="t">${b + 1}</text>`,
+    );
+  if (lp) {
+    const x = lp[0] * w,
+      x2 = (lp[1] + 1) * w,
+      c = lpOn ? "#ffc83d" : "#777";
+    o.push(
+      `<rect x="${x}" y="0" width="${x2 - x}" height="48" fill="${c}" opacity="${lpOn ? 0.22 : 0.1}"/>`,
+      ...[x, x2 - 4].map(
+        (q) =>
+          `<rect x="${q}" y="0" width="4" height="48" fill="${c}" style="cursor:ew-resize"/>`,
+      ),
+    );
+  }
+  $("tl").innerHTML =
+    o.join("") + '<rect id="tlp" y="0" width="2" height="48" fill="#ff4d4d"/>';
+  $("loop").classList.toggle("on", lpOn);
+  place(Math.min(at, END() - 1));
+}
+let td = null;
+const tb = (e) => {
+  const r = $("tl").getBoundingClientRect(),
+    count = visibleBars();
+  return [
+    e.clientX - r.left,
+    clamp(
+      Math.floor(((e.clientX - r.left) / r.width) * count),
+      0,
+      count - 1,
+    ),
+  ];
+};
+$("tl").addEventListener("pointerdown", (e) => {
+  if (!song) return;
+  const [x, b] = tb(e),
+    w = tlW() / visibleBars();
+  $("tl").setPointerCapture(e.pointerId);
+  td = { x, b, k: "new" };
+  if (lp) {
+    if (Math.abs(x - lp[0] * w) < 7) td = { x, b: lp[1], k: "edge" };
+    else if (Math.abs(x - (lp[1] + 1) * w) < 7) td = { x, b: lp[0], k: "edge" };
+  }
+});
+$("tl").addEventListener("pointermove", (e) => {
+  if (!td) return;
+  const [x, b] = tb(e);
+  if (!td.mv && Math.abs(x - td.x) < 6) return;
+  td.mv = true;
+  if (!lp || !lpOn || lp[0] != Math.min(td.b, b) || lp[1] != Math.max(td.b, b))
+    setLoop(td.b, b, false);
+});
+$("tl").addEventListener("pointerup", (e) => {
+  if (!td) return;
+  const t = td;
+  td = null;
+  if (t.mv) setLoop(...lp);
+  else seek(tb(e)[1] * BS());
+});
+$("tl").addEventListener("pointercancel", () => {
+  td = null;
+});
+async function blip(p, m) {
+  if (playing || !p) return;
+  await sound();
+  await loadRecordedBank(ctx, p);
+  refreshSoundControls();
+  if (playing || playbackStart) return;
+  rig.master.gain.setTargetAtTime(0.62, ctx.currentTime, 0.005);
+  hit(rig, p, m ?? I(p).hear, ctx.currentTime + 0.03, isD(p) ? 0.2 : 0.45, 90);
+}
+/* ---------- score drawing ---------- */
+const S = 8,
+  PAD = 22,
+  TS = 9.5;
+let bps = 4,
+  BW = 250,
+  headerWidth = 96,
+  out = [],
+  ZM = 1,
+  UP = [],
+  DN = [],
+  OFF = [],
+  SH = 100;
+function rows(SV, P) {
+  UP = [];
+  DN = [];
+  OFF = [];
+  let a = -22;
+  for (const V of SV) {
+    const p = P[V.ix[0]];
+    let u = V.drum ? 38 : 30,
+      d = V.drum ? 40 : 48;
+    if (!V.drum && tabOn(p)) d = 16 + ((I(p).fr.length - 1) * TS) / 2 + 25;
+    else if (!V.drum) {
+      const td = topD(p),
+        c = {};
+      for (const j of V.ix)
+        for (const n of P[j].notes)
+          (c[n[0]] ??= []).push(((td - nD(P[j], n[1])) * S) / 2);
+      for (const k in c) {
+        const q = c[k],
+          lo = Math.min(...q),
+          hi = Math.max(...q),
+          dn = q.reduce((x, y) => x + y) / q.length <= 2 * S;
+        u = Math.max(u, 8 - lo, dn ? 0 : 31 - lo);
+        d = Math.max(d, hi + 8, dn ? hi + 31 : 0);
+      }
+    }
+    a += u;
+    OFF.push(a);
+    UP.push(u);
+    DN.push(d);
+    a += d;
+  }
+  SH = a + 22;
+}
+const barX = (i) => headerWidth + i * BW,
+  sysY = (y) => 14 + y * (SH + 16),
+  stY = (y, i) => sysY(y) + 22 + OFF[i],
+  xOf = (s) =>
+    barX(Math.floor(s / BS()) % bps) +
+    PAD +
+    ((s % BS()) * (BW - PAD)) / BS() +
+    5;
+const Ln = (x1, y1, x2, y2, w = 1, c = "#333") =>
+    out.push(
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`,
+    ),
+  T = (x, y, t, s, c = "#222", e = "") =>
+    out.push(
+      `<text x="${x}" y="${y}" font-size="${s}" fill="${c}" ${e}>${t}</text>`,
+    );
+const okv = (o, v) =>
+    v == 16
+      ? o == 0
+      : v == 12
+        ? o == 0 || o == 4
+        : v == 8
+          ? o % 8 == 0 || o == 4
+          : v == 6
+            ? o % 8 == 0 || o % 8 == 2
+            : v == 4
+              ? o % 2 == 0
+              : v == 3
+                ? o % 4 < 2
+                : v == 2
+                  ? o % 4 < 3
+                  : true,
+  VAL = [16, 12, 8, 6, 4, 3, 2, 1],
+  restv = (o, v) =>
+    v == 16
+      ? o == 0
+      : v == 8
+        ? o % 8 == 0
+        : v == 4
+          ? o % 4 == 0
+          : v == 2
+            ? o % 2 == 0
+            : v == 1;
+function pieces(notes, drum) {
+  const g = new Map();
+  for (const n of notes) {
+    if (!g.has(n.n[0])) g.set(n.n[0], []);
+    g.get(n.n[0]).push(n);
+  }
+  const on = [...g.keys()].sort((a, b) => a - b),
+    end = END(),
+    r = [];
+  let t = 0;
+  const cut = (a, b, ns) => {
+    let first = true;
+    while (a < b) {
+      const o = a % BS(),
+        room = Math.min(b - a, BS() - o);
+      if (!ns && room == BS()) {
+        r.push({ s: a, v: 16, ns, first });
+        a += room;
+        continue;
+      }
+      const v = VAL.find((v) => v <= room && (ns ? okv(o, v) : restv(o, v)));
+      r.push({ s: a, v, ns, tie: ns && a + v < b, first });
+      a += v;
+      first = false;
+    }
+  };
+  on.forEach((s, i) => {
+    const nxt = on[i + 1] ?? end;
+    if (t < s) cut(t, s, null);
+    let d = drum
+      ? Math.min(nxt - s, 4 - (s % 4))
+      : Math.min(g.get(s)[0].n[2], nxt - s);
+    cut(s, s + d, g.get(s));
+    t = s + d;
+  });
+  if (t < end) cut(t, end, null);
+  return r;
+}
+const COL = ["#1c1c1c", "var(--you)", "var(--cl)"],
+  tabTop = (p, t) => t + 16 - ((I(p).fr.length - 1) * TS) / 2;
+const FLAT_POSITIONS = {
+  bass: [20, 23, 19, 22, 18, 21, 17],
+  treble: [34, 37, 33, 36, 32, 35, 31],
+};
+const SHARP_POSITIONS = {
+  bass: [24, 21, 25, 22, 19, 23, 20],
+  treble: [38, 35, 39, 36, 33, 37, 34],
+};
+// Draw the clefs and short rests directly so readers see standard notation
+// even when the host system has no music font.
+function drawClef(x, y, bass) {
+  if (bass) {
+    out.push(`<g transform="translate(${x} ${y})" fill="#222">
+      <path d="M0 4c1-8 14-10 17-2 5 11-8 18-17 20 7-4 15-12 13-19C12-2 7-3 4 1c6-2 7 6 2 7C3 9 0 7 0 4z"/>
+      <circle cx="22" cy="0" r="1.8"/><circle cx="22" cy="8" r="1.8"/>
+    </g>`);
+  } else {
+    out.push(`<path transform="translate(${x} ${y})" fill="none" stroke="#222" stroke-width="2.2"
+      stroke-linecap="round" stroke-linejoin="round"
+      d="M11 4C1 1 4-9 13-10c11-2 15 12 4 14C0 7-6-10 5-19c5-5 17-11 13-22-8 0-10 16-7 28l6 27c2 9-10 11-11 4-1-3 3-5 5-3"/>`);
+    out.push(`<circle cx="${x + 9}" cy="${y + 17}" r="2.4" fill="#222"/>`);
+  }
+}
+
+function drawShortRest(x, y, length) {
+  if (length === 4) {
+    out.push(`<path transform="translate(${x} ${y})" fill="#555"
+      d="M0-13l9 7-4 6 5 7c-4-3-8 0-4 5 1 1 2 1 4 1-7 4-11-5-7-8-7-4-2-9 0-12z"/>`);
+    return;
+  }
+  const extra =
+    length === 1
+      ? '<path d="M-2-5q2 5 10 4M7-5L0 17"/><circle cx="-2" cy="-5" r="2.4" fill="#555"/>'
+      : "";
+  out.push(`<g transform="translate(${x} ${y})" stroke="#555" stroke-width="1.6" fill="none">
+    <path d="M0-10q2 4 9 2L3 12"/><circle cx="0" cy="-10" r="2.4" fill="#555"/>
+    ${extra}
+  </g>`);
+}
+
+function draw() {
+  if (!song) return;
+  const box = $("score"),
+    SV = staves(),
+    P = parts();
+  if (drag?.k != "n") rows(SV, P);
+  const zv = +$("zm").value;
+  ZM = zv || clamp(box.clientHeight / (SH + 18), 0.05, 1);
+  const W = Math.max(300, (box.clientWidth - 2) / ZM),
+    barCount = visibleBars(),
+    meterX = Math.max(76, 52 + 8 * accidentalCount());
+  headerWidth = meterX + 20;
+  bps = W >= 1000 ? 4 : W >= 540 ? 2 : 1;
+  BW = (W - headerWidth - 14) / bps;
+  out = [];
+  const ns = Math.ceil(barCount / bps);
+  if (!SV.length) {
+    box.innerHTML =
+      '<p class="t" style="color:#444;padding:30px;font-size:16px">Your band is empty. Press <b>Add instrument</b> above to start.</p>';
+    strip();
+    where();
+    return;
+  }
+  for (let y = 0; y < ns; y++) {
+    const y0 = sysY(y),
+      yl = stY(y, SV.length - 1) + 4 * S,
+      barsInSystem = Math.min(bps, barCount - y * bps);
+    SV.forEach((V, i) => {
+      const p = P[V.ix[0]],
+        t = stY(y, i),
+        x2 = barX(barsInSystem),
+        tb = !V.drum && tabOn(p);
+      for (let b = 0; b < barsInSystem; b++) {
+        const B = y * bps + b;
+        if (peek === null && agentBars?.revision === displayedVersion &&
+            agentBars.applied.some((item) => item.bars && B + 1 >= item.bars[0] && B + 1 <= item.bars[1] &&
+              (!item.id || V.ix.some((index) => P[index].id === item.id))))
+          out.push(`<rect x="${barX(b)}" y="${t - UP[i] + 1}" width="${BW}" height="3" fill="var(--cl)"/>`);
+        if (bars && B >= bars.b0 && B <= bars.b1 && i >= bars.a && i <= bars.b)
+          out.push(
+            `<rect x="${barX(b)}" y="${t - UP[i] + 1}" width="${BW}" height="${UP[i] + DN[i] - 2}" fill="#ffd95a" opacity=".32"/>`,
+          );
+      }
+      if (tb)
+        for (let k = 0; k < I(p).fr.length; k++)
+          Ln(10, tabTop(p, t) + k * TS, x2, tabTop(p, t) + k * TS, 0.8, "#888");
+      else
+        for (let k = 0; k < 5; k++)
+          Ln(10, t + k * S, x2, t + k * S, 0.8, "#777");
+      const act = V.ix.some((j) => P[j].id == cs);
+      T(
+        12,
+        t - 20,
+        esc(V.name) + (!V.drum && p.lock ? " (locked)" : ""),
+        12,
+        act ? "#111" : "#666",
+        `class="t" font-weight="${act ? 700 : 400}"`,
+      );
+      if (V.drum)
+        out.push(
+          `<rect x="20" y="${t + S}" width="4" height="${2 * S}" fill="#222"/><rect x="28" y="${t + S}" width="4" height="${2 * S}" fill="#222"/>`,
+        );
+      else if (tb)
+        "TAB"
+          .split("")
+          .forEach((c, k) =>
+            T(18, t + 8 + k * 13, c, 14, "#222", 'class="t" font-weight="700"'),
+          );
+      else {
+        const bs = I(p).clef == "bass";
+        drawClef(15, bs ? t + S : t + 3 * S, bs);
+        if (wr(p))
+          T(
+            24,
+            t + 4 * S + (bs ? 6 : 17),
+            "8",
+            10,
+            "#222",
+            'class="t" font-style="italic"',
+          );
+        const signature = song.fifths > 0 ? SHARP_POSITIONS : FLAT_POSITIONS;
+        signature[bs ? "bass" : "treble"].slice(0, accidentalCount()).forEach((d, k) => {
+          T(44 + k * 8, t + ((topD(p) - d) * S) / 2 + 4, accidentalGlyph(Math.sign(song.fifths)), 19);
+        });
+      }
+      if (y == 0 && BS() % 4 == 0) {
+        T(
+          meterX,
+          t + 2 * S - 1,
+          BS() / 4,
+          19,
+          "#222",
+          'class="t" font-weight="800"',
+        );
+        T(meterX, t + 4 * S - 1, 4, 19, "#222", 'class="t" font-weight="800"');
+      }
+      for (let b = 0; b < barsInSystem; b++)
+        out.push(
+          `<rect class="bg" data-p="${i}" data-b="${y * bps + b}" x="${barX(b)}" y="${t - UP[i]}" width="${BW}" height="${UP[i] + DN[i]}" fill="transparent"/>`,
+        );
+    });
+    for (let b = 0; b <= barsInSystem; b++) {
+      Ln(
+        barX(b),
+        stY(y, 0),
+        barX(b),
+        yl,
+        b === barsInSystem && y === ns - 1 ? 3 : 1.1,
+      );
+      if (b < barsInSystem)
+        T(
+          barX(b) + 3,
+          y0 + 3,
+          y * bps + b + 1,
+          13,
+          "#777",
+          `class="t sk" data-sk="${y * bps + b}"`,
+        );
+    }
+    Ln(10, stY(y, 0), 10, yl, 1.6);
+  }
+  SV.forEach((V, i) => {
+    const p0 = P[V.ix[0]],
+      tb = !V.drum && tabOn(p0),
+      all = V.ix.flatMap((j) => P[j].notes.map((n) => ({ n, j }))),
+      pc = pieces(all, V.drum),
+      done = new Set(),
+      dup = {};
+    if (V.drum) {
+      const c = {};
+      for (const j of V.ix) {
+        const k = I(P[j]).line + I(P[j]).hd;
+        dup[j] = c[k] = (c[k] ?? -1) + 1;
+      }
+    }
+    let acc = {},
+      ab = -1;
+    const td = V.drum ? 38 : topD(p0),
+      Y = (s) => Math.floor(s / BS() / bps),
+      sm = new Map();
+    if (tb) {
+      const g = {};
+      for (const o of all) (g[o.n[0]] ??= []).push(o.n);
+      for (const k in g) strs(p0, g[k]).forEach((v, n) => sm.set(n, v));
+    }
+    const yN = (o, y) =>
+      tb
+        ? tabTop(p0, stY(y, i)) + (I(p0).fr.length - 1 - sm.get(o.n)) * TS
+        : stY(y, i) + ((td - nD(P[o.j], o.n[1])) * S) / 2;
+    pc.forEach((e, ix) => {
+      const y = Y(e.s),
+        x = xOf(e.s),
+        t = stY(y, i);
+      if (!e.ns) {
+        if (e.v == 16)
+          out.push(
+            `<rect x="${x + BW / 2 - 30}" y="${t + S}" width="12" height="4" fill="#444"/>`,
+          );
+        else if (e.v == 8)
+          out.push(
+            `<rect x="${x}" y="${t + 2 * S - 4}" width="12" height="4" fill="#444"/>`,
+          );
+        else if (e.v != null) drawShortRest(x, t + 2 * S, e.v);
+        return;
+      }
+      const B = Math.floor(e.s / BS());
+      if (B != ab) {
+        acc = {};
+        ab = B;
+      }
+      for (const o of e.ns) {
+        const n = o.n,
+          p = P[o.j],
+          yy = yN(o, y),
+          c = COL[n[4] || 0],
+          xx = x + (dup[o.j] || 0) * 8,
+          isS =
+            (sel && sel.p == o.j && sel.s == n[0] && sel.m == n[1]) ||
+            (multi && multi.has(o.j + ":" + n[0] + ":" + n[1]));
+        if (tb) {
+          if (e.first) {
+            const f = n[1] - I(p).fr[sm.get(n)],
+              w = f > 9 ? 15 : 9;
+            out.push(
+              `<rect x="${x - w / 2}" y="${yy - 6}" width="${w}" height="12" fill="${isS ? "#8fc0ff" : "#fbfaf6"}"/>`,
+            );
+            T(
+              x,
+              yy + 4.5,
+              f,
+              13,
+              c,
+              'class="t" text-anchor="middle" font-weight="600"',
+            );
+          }
+        } else {
+          for (let k = -1; t + k * S >= yy - 1; k--)
+            Ln(xx - 8, t + k * S, xx + 8, t + k * S, 1, "#555");
+          for (let k = 5; t + k * S <= yy + 1; k++)
+            Ln(xx - 8, t + k * S, xx + 8, t + k * S, 1, "#555");
+          if (isS)
+            out.push(
+              `<circle cx="${xx}" cy="${yy}" r="10" fill="#8fc0ff" opacity=".6"/>`,
+            );
+          if (!V.drum && e.first) {
+            const sp = spell(n[1] + wr(p)),
+              was = acc[sp.d] ?? keyAlt(sp.l);
+            if (sp.a != was) {
+              T(x - 14, yy + 4, accidentalGlyph(sp.a), 17, c);
+              acc[sp.d] = sp.a;
+            }
+          }
+          const ty = V.drum ? I(p).hd : "o";
+          if (ty == "o" && dup[o.j])
+            out.push(
+              `<path d="M${xx - 6} ${yy + 4}L${xx} ${yy - 5}L${xx + 6} ${yy + 4}z" fill="${c}"/>`,
+            );
+          else if (ty == "o")
+            out.push(
+              `<ellipse cx="${xx}" cy="${yy}" rx="5.4" ry="3.9" transform="rotate(-20 ${xx} ${yy})" fill="${e.v >= 8 ? "#fbfaf6" : c}" stroke="${c}" stroke-width="1.5"/>`,
+            );
+          else {
+            Ln(xx - 4, yy - 4, xx + 4, yy + 4, 1.8, c);
+            Ln(xx - 4, yy + 4, xx + 4, yy - 4, 1.8, c);
+            if (ty == "xo")
+              out.push(
+                `<circle cx="${xx}" cy="${yy - 11}" r="3.2" fill="none" stroke="${c}" stroke-width="1.2"/>`,
+              );
+          }
+          if ([3, 6, 12].includes(e.v))
+            out.push(
+              `<circle cx="${xx + 10}" cy="${yy - ((td - nD(p, n[1])) % 2 == 0 ? S / 2 : 0)}" r="1.7" fill="${c}"/>`,
+            );
+        }
+        if (e.tie) {
+          const nx2 = pc[ix + 1],
+            x3 = Y(nx2.s) == y ? xOf(nx2.s) : x + 22;
+          out.push(
+            `<path d="M${x + 6} ${yy + 6} Q${(x + x3) / 2} ${yy + 15} ${x3 - 6} ${yy + 6}" fill="none" stroke="${c}" stroke-width="1.4"/>`,
+          );
+        }
+        out.push(
+          `<rect class="hd" data-p="${o.j}" data-s="${n[0]}" data-m="${n[1]}" x="${xx - 9}" y="${yy - 6}" width="18" height="12" fill="transparent"><title>${esc(p.name)}${V.drum ? "" : " " + pname(p, n[1])}</title></rect>`,
+        );
+      }
+    });
+    pc.forEach((e, ix) => {
+      if (!e.ns || e.v == 16 || done.has(e)) return;
+      let gp = [e];
+      if (e.v < 4)
+        for (
+          let j = ix + 1;
+          j < pc.length &&
+          pc[j].ns &&
+          pc[j].v < 4 &&
+          Math.floor(pc[j].s / 4) == Math.floor(e.s / 4);
+          j++
+        )
+          gp.push(pc[j]);
+      gp.forEach((z) => done.add(z));
+      const y = Y(e.s),
+        t = stY(y, i),
+        ys = gp.flatMap((z) => z.ns.map((n) => yN(n, y))),
+        mid = t + 2 * S,
+        up = !tb && (V.drum || ys.reduce((a, b) => a + b) / ys.length > mid),
+        bt = tb ? tabTop(p0, t) + (I(p0).fr.length - 1) * TS + 7 : 0,
+        tip = tb ? bt + 13 : up ? Math.min(...ys) - 27 : Math.max(...ys) + 27,
+        sx = (z) => xOf(z.s) + (tb ? 0 : up ? 5 : -5),
+        bm = gp.length > 1;
+      for (const z of gp) {
+        const a = z.ns.map((n) => yN(n, y));
+        Ln(
+          sx(z),
+          tb ? bt : up ? Math.max(...a) : Math.min(...a),
+          sx(z),
+          tip,
+          1.3,
+          "#1c1c1c",
+        );
+      }
+      const D = up ? 1 : -1,
+        gap = tb ? 5 : 6;
+      if (bm) {
+        Ln(
+          sx(gp[0]) - 0.6,
+          tip,
+          sx(gp.at(-1)) + 0.6,
+          tip,
+          tb ? 3 : 4,
+          "#1c1c1c",
+        );
+        gp.forEach((z, j) => {
+          if (z.v != 1) return;
+          const n = gp[j + 1],
+            pr = gp[j - 1],
+            y2 = tip + gap * D;
+          if (n && n.v == 1)
+            Ln(sx(z) - 0.6, y2, sx(n) + 0.6, y2, tb ? 3 : 4, "#1c1c1c");
+          else if (!(pr && pr.v == 1))
+            Ln(sx(z), y2, sx(z) + (n ? 8 : -8), y2, tb ? 3 : 4, "#1c1c1c");
+        });
+      } else if (e.v < 4)
+        for (let k = 0; k < (e.v == 1 ? 2 : 1); k++) {
+          const a = tip + k * gap * D;
+          out.push(
+            tb
+              ? `<path d="M${sx(e)} ${a} l6 ${-3}" stroke="#1c1c1c" stroke-width="1.8"/>`
+              : `<path d="M${sx(e)} ${a} q1 ${6 * D} 6 ${9 * D} q3 ${4 * D} 1 ${9 * D}" fill="none" stroke="#1c1c1c" stroke-width="1.8"/>`,
+          );
+        }
+    });
+  });
+  if (mode == "wr" && peek == null) {
+    const i = SV.findIndex((V) => V.ix.includes(cur.p));
+    if (i >= 0) {
+      const y = Math.floor(cur.s / BS() / bps);
+      out.push(
+        `<rect x="${xOf(cur.s) - 8}" y="${stY(y, i) - 24}" width="16" height="${DN[i] + 20}" fill="#1667d9" opacity=".14" pointer-events="none"/>`,
+      );
+    }
+  }
+  box.innerHTML = `<svg role="img" aria-label="Sheet for ${SV.length} staves" width="${W * ZM}" height="${(sysY(ns) + 4) * ZM}" viewBox="0 0 ${W} ${sysY(ns) + 4}">${out.filter((x) => !x.includes("data-sk")).join("")}${out.filter((x) => x.includes("data-sk")).join("")}<rect id="ph" width="2.500" height="${SH}" fill="#d22" opacity="0" pointer-events="none"/></svg>`;
+  where();
+  strip();
+}
+/* ---------- editing ---------- */
+const lockd = (i) => {
+  if (peek != null) {
+    stat('You are looking at an older version. Press "Back to now" to edit.');
+    return true;
+  }
+  if (song.parts[i].lock) {
+    stat(song.parts[i].name + " is locked. Unlock it to edit.");
+    return true;
+  }
+  return false;
+};
+function put(p, s, m, d, v = 88, w = 1, str) {
+  const ns = p.notes,
+    mk = (x) => (str == null ? x : [...x, str]);
+  if (isD(p)) {
+    if (!ns.some((n) => n[0] == s)) ns.push([s, m, 1, v, w]);
+  } else {
+    const g = ns.filter((n) => n[0] == s),
+      nxt = Math.min(
+        song.bars * BS(),
+        ...ns.filter((n) => n[0] > s).map((n) => n[0]),
+      );
+    d = Math.min(d, nxt - s);
+    for (const n of ns) if (n[0] < s && n[0] + n[2] > s) n[2] = s - n[0];
+    if (g.some((n) => n[1] == m)) return;
+    for (const n of g) n[2] = d;
+    ns.push(mk([s, m, d, v, w]));
+  }
+  ns.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const drop = (p, s, m) => {
+  const i = p.notes.findIndex((n) => n[0] == s && n[1] == m);
+  return i < 0 ? null : p.notes.splice(i, 1)[0];
+};
+function repitch(i, s, m, to, str) {
+  const p = song.parts[i],
+    R = rngOf(p);
+  if (
+    (to == m && str == null) ||
+    to < R[0] ||
+    to > R[1] ||
+    (to != m && p.notes.some((n) => n[0] == s && n[1] == to))
+  )
+    return;
+  const n = drop(p, s, m);
+  put(p, s, to, n[2], n[3], 1, str ?? n[5]);
+  sel = { p: i, s, m: to };
+  changed();
+  blip(p, to);
+}
+const drumIx = () =>
+    song.parts.map((p, i) => i).filter((i) => isD(song.parts[i])),
+  nearD = (d, pref) =>
+    drumIx().reduce((a, i) => {
+      const x = Math.abs(I(song.parts[i]).line - d),
+        y = Math.abs(I(song.parts[a]).line - d);
+      return x < y || (x == y && song.parts[i].id == pref) ? i : a;
+    });
+function toDrum(from, s, to) {
+  if (from == to || lockd(from) || lockd(to)) return;
+  const a = song.parts[from],
+    b = song.parts[to];
+  if (b.notes.some((n) => n[0] == s)) return;
+  const n = drop(a, s, I(a).m);
+  put(b, s, I(b).m, 1, n[3]);
+  sel = { p: to, s, m: I(b).m };
+  pickPart(b.id);
+  changed();
+  blip(b);
+}
+function assignPitch(note, midi, author = 1) {
+  note[1] = midi;
+  note[4] = author;
+  note.length = 5;
+}
+
+function scaleNotes(notes, direction, author = 1) {
+  if (!notes.length) return;
+  const starts = notes.map(([step]) => step);
+  const first = Math.min(...starts), span = Math.max(1, Math.max(...starts) - first);
+  for (const note of notes) {
+    const progress = (note[0] - first) / span;
+    const scale = direction === "soft" ? 0.8 : direction === "loud" ? 1.25
+      : 0.12 ** (direction === "fout" ? progress : 1 - progress);
+    note[3] = clamp(Math.round(note[3] * scale), 5, 115);
+    note[4] = author;
+  }
+}
+
+function swapInstrument(part, id, stepsPerBar, author = 1) {
+  if (part.inst === id) return null;
+  const next = INST[id];
+  const differentKind = Boolean(next.drum) !== isD(part);
+  if (differentKind && part.notes.length) {
+    return { message: "Clear " + part.name + " before swapping between drums and pitched instruments." };
+  }
+  if (next.drum && new Set(part.notes.map(([step]) => step)).size !== part.notes.length) {
+    return { message: "A drum part can only have one hit in each slot." };
+  }
+  const outside = !next.drum && part.notes.find((note) => note[1] < next.lo || note[1] > next.hi);
+  if (outside) {
+    const bar = Math.floor(outside[0] / stepsPerBar) + 1;
+    const range = [noteName(next.lo), noteName(next.hi)];
+    return { bar, range, message: `Bar ${bar}: ${noteName(outside[1])} is outside ${next.n}'s range (${range.join("–")}).` };
+  }
+  const prior = part.k;
+  part.inst = id;
+  part.k = defK(id);
+  for (const key of ["vol", "pan", "room", "echo", "duck"]) {
+    if (Number.isFinite(prior[key])) part.k[key] = prior[key];
+  }
+  delete part.view;
+  for (const note of part.notes) assignPitch(note, next.drum ? next.m : note[1], author);
+  return null;
+}
+
+function where() {
+  const P = parts(),
+    SV = staves();
+  let t = "Nothing selected";
+  if (sel && P[sel.p]) {
+    const p = P[sel.p];
+    t = `Selected: ${p.name}, bar ${Math.floor(sel.s / BS()) + 1}${isD(p) ? "" : ", " + pname(p, sel.m)}`;
+  }
+  if (bars && SV[bars.b])
+    t = `Selected: ${SV[bars.a].name}${bars.a == bars.b ? "" : " to " + SV[bars.b].name}, bar${bars.b0 == bars.b1 ? " " + (bars.b0 + 1) : "s " + (bars.b0 + 1) + " to " + (bars.b1 + 1)}`;
+  if (multi) {
+    const L = picked(),
+      nm = [...new Set(L.map(([i]) => P[i].name))];
+    t = `Selected: ${L.length} notes in ${nm.join(", ")}`;
+  }
+  $("where").textContent = t;
+  const L = picked(),
+    e = $("bN");
+  e.classList.toggle("on", !!L.length);
+  e.textContent = L.length
+    ? L.length + (L.length == 1 ? " note selected" : " notes selected")
+    : "Drag across bars, or Shift+drag around notes";
+}
+/* ---------- changing many notes at once ---------- */
+const mk = (i, n) => i + ":" + n[0] + ":" + n[1];
+function picked() {
+  const P = parts(),
+    o = [];
+  if (multi)
+    P.forEach((p, i) =>
+      p.notes.forEach((n) => {
+        if (multi.has(mk(i, n))) o.push([i, n]);
+      }),
+    );
+  else if (bars)
+    for (const V of staves().slice(bars.a, bars.b + 1))
+      for (const i of V.ix)
+        for (const n of P[i].notes)
+          if (n[0] >= bars.b0 * BS() && n[0] < (bars.b1 + 1) * BS())
+            o.push([i, n]);
+  return o;
+}
+const amt = (x) =>
+  ({ 1: "1 step", 3: "1/4 octave", 6: "1/2 octave", 12: "1 octave" })[x];
+function bulk(a, by) {
+  if (a == "none") {
+    sel = bars = multi = null;
+    draw();
+    return;
+  }
+  if (a == "all") {
+    const i = parts().findIndex((p) => p.id == cs);
+    if (i < 0) return;
+    sel = bars = null;
+    multi = new Set(parts()[i].notes.map((n) => mk(i, n)));
+    draw();
+    return;
+  }
+  let L = picked();
+  if (!L.length) {
+    stat(
+      "Select some notes first: drag across bars, or hold Shift and drag around notes",
+    );
+    return;
+  }
+  for (const i of new Set(L.map((q) => q[0]))) if (lockd(i)) return;
+  const P = song.parts,
+    N = L.length;
+  let msg = "";
+  if (a == "up" || a == "dn") {
+    L = L.filter(([i]) => !isD(P[i]));
+    if (!L.length) {
+      stat("Drums have no high or low notes. Use Tuning on the left instead");
+      return;
+    }
+    const d = a == "up" ? 1 : -1,
+      x = by || +$("bAmt").value,
+      key = $("bKey").checked && x != 12;
+    let stuck = 0;
+    const now = new Set(L.map((q) => q[1])),
+      nm = new Set();
+    for (const [i, n] of L) {
+      const [lo, hi] = rngOf(P[i]),
+        m = key
+          ? d2m(spell(n[1]).d + d * { 1: 1, 3: 2, 6: 3 }[x])
+          : n[1] + d * x;
+      if (m < lo || m > hi) stuck++;
+      else assignPitch(n, m);
+    }
+    for (const i of new Set(L.map((q) => q[0]))) {
+      const seen = new Set();
+      P[i].notes = P[i].notes.filter(
+        (n) =>
+          !now.has(n) ||
+          ((k) => (seen.has(k) ? false : (seen.add(k), true)))(
+            n[0] + ":" + n[1],
+          ),
+      );
+      const mv = new Set(
+        P[i].notes.filter((n) => now.has(n)).map((n) => n[0] + ":" + n[1]),
+      );
+      P[i].notes = P[i].notes.filter(
+        (n) => now.has(n) || !mv.has(n[0] + ":" + n[1]),
+      );
+      for (const n of P[i].notes) if (now.has(n)) nm.add(mk(i, n));
+    }
+    if (multi) multi = nm;
+    msg =
+      `Moved ${L.length - stuck} notes ${d > 0 ? "up" : "down"} ${amt(x)}` +
+      (stuck
+        ? `. ${stuck} stayed, because this instrument can't play that ${d > 0 ? "high" : "low"}`
+        : "");
+    blip(P[L[0][0]], L[0][1][1]);
+  } else {
+    if (a == "del") {
+      const s = new Set(L.map((q) => q[1]));
+      for (const p of P) p.notes = p.notes.filter((n) => !s.has(n));
+      multi = null;
+      msg = `Deleted ${N} notes`;
+    } else {
+      scaleNotes(L.map(([, note]) => note), a);
+      msg =
+        { soft: "Softer", loud: "Louder", fin: "Fades in", fout: "Fades out" }[
+          a
+        ] + `: ${N} notes`;
+    }
+  }
+  changed();
+  clearTimeout(bulk.t);
+  stat(msg);
+  bulk.m = msg;
+  bulk.t = setTimeout(() => stat(msg), 900);
+}
+$("bulk").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b && song) {
+    bulk(b.dataset.b);
+    b.blur();
+  }
+});
+$("bAmt").onchange = () => $("bAmt").blur();
+$("bKey").onchange = () => $("bKey").blur();
+const stepAt = (x, b) =>
+  clamp(
+    Math.floor((x - barX(b % bps) - PAD + 4) / ((BW - PAD) / BS())),
+    0,
+    BS() - 1,
+  ) +
+  b * BS();
+let drag = null;
+const xy = (e) => {
+  const r = $("score").querySelector("svg").getBoundingClientRect();
+  return [(e.clientX - r.left) / ZM, (e.clientY - r.top) / ZM];
+};
+$("score").addEventListener("pointerdown", (e) => {
+  document.activeElement?.blur?.();
+  if (!$("score").querySelector("svg")) return;
+  const t = e.target,
+    [x, y] = xy(e);
+  if (e.shiftKey && mode == "sel") {
+    const b = new Set(picked().map(([i, n]) => mk(i, n)));
+    sel = bars = null;
+    multi = b;
+    if (t.classList.contains("hd")) {
+      const k = t.dataset.p + ":" + t.dataset.s + ":" + t.dataset.m;
+      b.has(k) ? b.delete(k) : b.add(k);
+      if (!b.size) multi = null;
+      draw();
+    } else {
+      draw();
+      const q = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      q.id = "bx";
+      q.setAttribute("fill", "#1667d9");
+      q.setAttribute("opacity", ".18");
+      $("score").querySelector("svg").append(q);
+      drag = { k: "x", x, y, q };
+    }
+    return;
+  }
+  if (t.classList.contains("hd")) {
+    const i = +t.dataset.p,
+      s = +t.dataset.s,
+      m = +t.dataset.m,
+      p = parts()[i];
+    sel = { p: i, s, m };
+    bars = multi = null;
+    cur = { p: i, s };
+    if (peek == null && !p.lock)
+      drag = { k: "n", i, s, m, x, y, a: J(song.parts), mv: false };
+    pickPart(p.id);
+    draw();
+    blip(p, m);
+    return;
+  }
+  if (t.dataset.sk != null) {
+    seek(+t.dataset.sk * BS(), false);
+    return;
+  }
+  if (!t.classList.contains("bg")) {
+    sel = bars = multi = null;
+    draw();
+    return;
+  }
+  const i = +t.dataset.p,
+    b = +t.dataset.b,
+    V = staves()[i];
+  if (mode == "wr" && peek == null) {
+    let s = stepAt(x, b),
+      ty = stY(Math.floor(b / bps), i),
+      j = V.ix[0],
+      m,
+      str;
+    const d = Math.round(38 - (y - ty) / (S / 2));
+    if (V.drum) {
+      j = nearD(d, cs);
+      m = I(song.parts[j]).m;
+    }
+    if (lockd(j)) return;
+    const p = song.parts[j];
+    if (!V.drum) {
+      s -= s % Math.min(dur, 4);
+      if (tabOn(p)) {
+        const F = I(p).fr;
+        str = clamp(
+          F.length - 1 - Math.round((y - tabTop(p, ty)) / TS),
+          0,
+          F.length - 1,
+        );
+        m = F[str];
+      } else
+        m = clamp(
+          d2m(Math.round(topD(p) - (y - ty) / (S / 2))) - wr(p),
+          ...rngOf(p),
+        );
+    }
+    put(p, s, m, dur, 88, 1, str);
+    sel = { p: j, s, m };
+    bars = multi = null;
+    cur = { p: j, s: Math.min(song.bars * BS() - 1, s + (V.drum ? 1 : dur)) };
+    pickPart(p.id);
+    changed();
+    blip(p, m);
+  } else {
+    sel = multi = null;
+    bars = { a: i, b: i, b0: b, b1: b };
+    drag = { k: "b", i, b };
+    if (!V.drum) pickPart(parts()[V.ix[0]].id);
+    if (!playing) at = b * BS();
+    draw();
+  }
+});
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const [x, y] = xy(e);
+  if (drag.k == "x") {
+    const q = drag.q,
+      A = [
+        Math.min(x, drag.x),
+        Math.min(y, drag.y),
+        Math.abs(x - drag.x),
+        Math.abs(y - drag.y),
+      ];
+    ["x", "y", "width", "height"].forEach((k, i) => q.setAttribute(k, A[i]));
+    drag.A = A;
+    return;
+  }
+  if (drag.k == "b") {
+    const el = document
+      .elementsFromPoint(e.clientX, e.clientY)
+      .find((z) => z.classList?.contains("bg"));
+    if (!el) return;
+    const i = +el.dataset.p,
+      b = +el.dataset.b,
+      n = {
+        a: Math.min(i, drag.i),
+        b: Math.max(i, drag.i),
+        b0: Math.min(b, drag.b),
+        b1: Math.max(b, drag.b),
+      };
+    if (J(n) != J(bars)) {
+      bars = n;
+      if (!playing) at = n.b0 * BS();
+      draw();
+    }
+    return;
+  }
+  const ds = Math.round((x - drag.x) / ((BW - PAD) / BS())),
+    dd = Math.round((drag.y - y) / (S / 2));
+  if (drag.last == ds + "/" + dd || (!drag.mv && !ds && !dd)) return;
+  drag.last = ds + "/" + dd;
+  drag.mv = true;
+  song.parts = JSON.parse(drag.a);
+  let j = drag.i,
+    p = song.parts[j];
+  const n = drop(p, drag.s, drag.m),
+    s = clamp(drag.s + ds, 0, song.bars * BS() - 1);
+  let m = drag.m;
+  if (isD(p)) {
+    if (dd) {
+      const k = nearD(I(p).line + dd, p.id);
+      if (!song.parts[k].lock) {
+        j = k;
+        p = song.parts[k];
+        m = I(p).m;
+      }
+    }
+    if (p.notes.some((z) => z[0] == s)) {
+      song.parts = JSON.parse(drag.a);
+      return;
+    }
+  } else if (dd)
+    m = clamp(
+      tabOn(p) ? m + dd : d2m(spell(m + wr(p)).d + dd) - wr(p),
+      ...rngOf(p),
+    );
+  put(p, s, m, n[2], n[3], 1, n[5]);
+  sel = { p: j, s, m };
+  draw();
+});
+addEventListener("pointerup", () => {
+  if (drag?.k == "x") {
+    const A = drag.A;
+    drag = null;
+    if (A)
+      for (const q of $("score").querySelectorAll(".hd")) {
+        const x = +q.getAttribute("x") + 9,
+          y = +q.getAttribute("y") + 6;
+        if (x >= A[0] && x <= A[0] + A[2] && y >= A[1] && y <= A[1] + A[3])
+          multi.add(q.dataset.p + ":" + q.dataset.s + ":" + q.dataset.m);
+      }
+    if (!multi?.size) multi = null;
+    draw();
+    renderSnapshot();
+    return;
+  }
+  if (drag?.k == "n" && drag.mv && J(song.parts) != drag.a) {
+    const p = song.parts[sel.p];
+    pickPart(p.id);
+    drag = null;
+    changed();
+    blip(p, sel.m);
+  }
+  drag = null;
+  renderSnapshot();
+});
+addEventListener("pointercancel", () => {
+  if (drag?.k === "n") song.parts = JSON.parse(drag.a);
+  drag = null;
+  draw();
+  renderSnapshot();
+});
+function setMode(m) {
+  if (!song) return;
+  mode = m;
+  $("mSel").classList.toggle("on", m == "sel");
+  $("mWr").classList.toggle("on", m == "wr");
+  $("score").style.cursor = m == "wr" ? "crosshair" : "default";
+  if (m == "wr" && !sel) {
+    const i = song.parts.findIndex((p) => p.id == cs);
+    if (i >= 0) cur.p = i;
+  }
+  draw();
+}
+function setDur(v) {
+  dur = v;
+  [...$("durs").children].forEach((b) =>
+    b.classList.toggle("on", +b.dataset.v == v),
+  );
+  if (sel && song?.parts[sel.p] && !isD(song.parts[sel.p]) && mode == "sel") {
+    if (lockd(sel.p)) return;
+    const p = song.parts[sel.p],
+      nxt = Math.min(
+        song.bars * BS(),
+        ...p.notes.filter((n) => n[0] > sel.s).map((n) => n[0]),
+      );
+    for (const n of p.notes)
+      if (n[0] == sel.s) {
+        n[2] = Math.min(v, nxt - sel.s);
+        n[4] = 1;
+      }
+    changed();
+  }
+}
+function del() {
+  if (!song) return;
+  if (multi) {
+    bulk("del");
+    return;
+  }
+  if (bars) {
+    const ix = staves()
+      .slice(bars.a, bars.b + 1)
+      .flatMap((V) => V.ix);
+    for (const i of ix) if (lockd(i)) return;
+    for (const i of ix)
+      song.parts[i].notes = song.parts[i].notes.filter(
+        (n) => n[0] < bars.b0 * BS() || n[0] >= (bars.b1 + 1) * BS(),
+      );
+    changed();
+  } else if (sel) {
+    if (lockd(sel.p)) return;
+    drop(song.parts[sel.p], sel.s, sel.m);
+    sel = null;
+    changed();
+  }
+}
+let fk = null;
+addEventListener("keydown", (e) => {
+  const ae = document.activeElement;
+  if (/INPUT|TEXTAREA|SELECT/.test(ae?.tagName) && ae.type != "range") return;
+  if (!song) return;
+  const k = e.key,
+    ct = e.ctrlKey || e.metaKey;
+  // Minerva routes history keys for the page except while an input has focus.
+  if (ae?.type === "range" && ct && !e.altKey && /^[zy]$/i.test(k)) {
+    e.preventDefault();
+    if (!e.repeat) void requestHistory(e.shiftKey || k.toLowerCase() === "y");
+    return;
+  }
+  let ok = true;
+  const sp = sel && parts()[sel.p];
+  if ($("pick").classList.contains("open")) {
+    if (k == "Escape") $("pick").classList.remove("open");
+    return;
+  }
+  if (k == " ") play();
+  else if (k == "Home") seek(0);
+  else if ((k == "l" || k == "L") && !ct) loopBtn();
+  else if (k == "Escape") {
+    if (mode == "wr") setMode("sel");
+    else {
+      sel = bars = multi = null;
+      draw();
+    }
+  } else if (ct && k.toLowerCase() == "a") bulk("all");
+  else if (ct && !/Arrow/.test(k)) ok = false;
+  else if (k == "n" || k == "N") setMode("wr");
+  else if (k == "Delete" || k == "Backspace") del();
+  else if (sp && tabOn(sp) && /^\d$/.test(k)) {
+    if (lockd(sel.p)) return;
+    const n = sp.notes.find((n) => n[0] == sel.s && n[1] == sel.m),
+      str = strs(
+        sp,
+        sp.notes.filter((z) => z[0] == sel.s),
+      ).get(n);
+    let f = +k;
+    if (fk && Date.now() - fk.t < 900 && fk.s == sel.s && fk.f * 10 + f <= 22)
+      f = fk.f * 10 + f;
+    fk = { t: Date.now(), s: sel.s, f };
+    repitch(sel.p, sel.s, sel.m, I(sp).fr[str] + f, str);
+  } else if ({ 3: 1, 4: 2, 5: 4, 6: 8, 7: 16 }[k])
+    setDur({ 3: 1, 4: 2, 5: 4, 6: 8, 7: 16 }[k]);
+  else if (/^Arrow(Up|Down)$/.test(k) && (multi || bars))
+    bulk(k == "ArrowUp" ? "up" : "dn", ct ? 12 : 0);
+  else if (/^Arrow(Up|Down)$/.test(k) && sel) {
+    if (lockd(sel.p)) return;
+    const u = k == "ArrowUp" ? 1 : -1;
+    if (isD(sp)) {
+      const o = drumIx().sort(
+        (a, b) => I(song.parts[a]).line - I(song.parts[b]).line || a - b,
+      );
+      toDrum(sel.p, sel.s, o[clamp(o.indexOf(sel.p) + u, 0, o.length - 1)]);
+    } else repitch(sel.p, sel.s, sel.m, sel.m + u * (ct ? 12 : 1));
+  } else if (/^Arrow(Left|Right)$/.test(k)) {
+    const u = k == "ArrowRight" ? 1 : -1;
+    if (mode == "wr") {
+      cur.s = clamp(cur.s + u * dur, 0, song.bars * BS() - 1);
+      draw();
+    } else if (sel) {
+      const L = sp.notes,
+        i = L.findIndex((n) => n[0] == sel.s && n[1] == sel.m),
+        n = L[clamp(i + u, 0, L.length - 1)];
+      sel = { p: sel.p, s: n[0], m: n[1] };
+      draw();
+    }
+  } else if (/^[a-gA-G]$/.test(k) && (mode == "wr" || sel)) {
+    const i = mode == "wr" ? cur.p : sel.p,
+      p = song.parts[i];
+    if (!p || isD(p) || lockd(i)) return;
+    const l = "CDEFGAB".indexOf(k.toUpperCase()),
+      w = wr(p),
+      ref =
+        mode == "wr"
+          ? (p.notes.filter((n) => n[0] < cur.s).at(-1)?.[1] ?? I(p).hear)
+          : sel.m,
+      rd = spell(ref + w).d;
+    let d = Math.floor(rd / 7) * 7 + l;
+    if (d - rd > 3) d -= 7;
+    if (rd - d > 3) d += 7;
+    const m = clamp(d2m(d) - w, ...rngOf(p));
+    if (mode == "wr") {
+      const s = cur.s;
+      p.notes = p.notes.filter((n) => n[0] != s);
+      put(p, s, m, dur);
+      sel = { p: i, s, m };
+      cur.s = Math.min(song.bars * BS() - 1, s + dur);
+      changed();
+      blip(p, m);
+    } else repitch(i, sel.s, sel.m, m);
+  } else ok = false;
+  if (ok) e.preventDefault();
+});
+/* ---------- the band ---------- */
+function band() {
+  const P = parts(),
+    o = [...P.filter(isD), ...P.filter((p) => !isD(p))];
+  $("band").innerHTML =
+    o
+      .map(
+        (p) =>
+          `<button class="card${p.id == cs ? " sel" : ""}${p.mute ? " off" : ""}" data-c="${p.id}" title="${esc(p.name)}">${icon(p.inst)}<div>${esc(p.name)}</div><div style="color:var(--dim);font-size:11px;height:13px">${[p.mute ? "muted" : "", p.solo ? "solo" : "", p.lock ? "locked" : ""].filter(Boolean).join(", ")}</div></button>`,
+      )
+      .join("") +
+    `<button class="card add" id="add"><span style="font-size:24px">+</span>Add instrument</button>`;
+}
+function pickPart(id) {
+  if (cs == id) return;
+  cs = id;
+  band();
+  side();
+}
+let swapPartId = null;
+function chooseInstrument(part = null) {
+  swapPartId = part?.id ?? null;
+  const f = {};
+  for (const i in INST) if (INST[i].fam) (f[INST[i].fam] ??= []).push(i);
+  $("pick").firstElementChild.innerHTML =
+    `<div style="display:flex;justify-content:space-between;align-items:center"><b>${part ? "Swap instrument" : "Add an instrument"}</b><button data-x>Close</button></div>` +
+    Object.entries(f)
+      .map(
+        ([n, l]) =>
+          `<h3>${n}</h3><div class="g">${l.map((i) => `<button class="card" data-i="${i}">${icon(i)}${esc(INST[i].n)}</button>`).join("")}</div>`,
+      )
+      .join("");
+  $("pick").classList.add("open");
+}
+$("band").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || !song) return;
+  if (b.id == "add") {
+    if (peek != null) {
+      stat('Press "Back to now" first.');
+      return;
+    }
+    chooseInstrument();
+    return;
+  }
+  cs = b.dataset.c;
+  band();
+  side();
+  draw();
+  blip(parts().find((p) => p.id == cs));
+  document.querySelector(`.card[data-c="${cs}"]`)?.focus();
+});
+$("pick").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (e.target == $("pick") || b?.dataset.x != null) {
+    $("pick").classList.remove("open");
+    return;
+  }
+  if (!b?.dataset.i) return;
+  $("pick").classList.remove("open");
+  if (swapPartId === null) {
+    addPart(newPart(b.dataset.i));
+    return;
+  }
+  const part = song.parts.find(({ id }) => id === swapPartId);
+  if (!part || part.lock || peek !== null) return;
+  const issue = swapInstrument(part, b.dataset.i, BS());
+  if (issue) {
+    stat(issue.message);
+    return;
+  }
+  if (playing) stop();
+  sel = bars = multi = null;
+  show();
+  changed();
+  blip(part);
+});
+function addPart(p) {
+  song.parts.push(p);
+  cs = p.id;
+  sel = bars = multi = null;
+  cur = { p: song.parts.length - 1, s: 0 };
+  if (rig) tune(rig);
+  show();
+  changed();
+  blip(p);
+  document
+    .querySelector(`.card[data-c="${p.id}"]`)
+    ?.scrollIntoView({ inline: "nearest" });
+}
+const KN = [
+  ["pitch", "Tuning", "In semitones, up or down"],
+  ["bright", "Bright", "Dull to bright"],
+  ["bite", "Bite", "Filter resonance"],
+  ["drive", "Drive", "Distortion"],
+  ["length", "Length", "Short to long"],
+  ["room", "80s room", "A big room that cuts off suddenly"],
+  ["echo", "Echo", "Repeats"],
+  ["duck", "Pump", "How far the kick pushes this part down"],
+  ["pan", "Left/right", "Where it sits between your speakers"],
+  ["vol", "Volume", "Loudness"],
+  [
+    "retro",
+    "Retro",
+    "Like a 1992 computer: low quality, coarser sound and more even hits",
+  ],
+];
+const controlLimits = (key) => key === "pitch" ? [-12, 12] : key === "pan" ? [-50, 50] : key === "wires" ? [0, 1] : [0, 100];
+function side() {
+  const p = parts().find((p) => p.id == cs);
+  if (!p) {
+    $("side").innerHTML =
+      '<span class="lg">Click an instrument above to adjust it.</span>';
+    return;
+  }
+  const T = I(p),
+    dis = p.lock || peek != null ? "disabled" : "";
+  $("side").innerHTML =
+    `<input id="nm" aria-label="Name" value="${esc(p.name)}" maxlength="24" style="font-weight:600" ${dis}><div class="row" style="margin-top:8px"><button data-a="hear">Hear</button><button data-a="mute" class="${p.mute ? "on" : ""}">Mute</button><button data-a="solo" class="${p.solo ? "on" : ""}">Solo</button><button data-a="lock" class="${p.lock ? "on" : ""}">${p.lock ? "Locked" : "Lock"}</button></div>
+ <label>Sound<select id="snd" ${dis}>${soundOptions(p)}</select></label>
+ <div id="recorded-sound-status">${soundControls(p)}</div>
+ ${p.k.wires != null ? `<label style="display:flex;gap:7px;align-items:center;color:var(--tx)"><input type="checkbox" id="wires" ${p.k.wires ? "checked" : ""} ${dis}> Snare wires on</label>` : ""}
+ ${T.fr ? `<label>Written as</label><div class="row" style="margin-top:3px"><button data-a="notes" class="${tabOn(p) ? "" : "on"}">Notes</button><button data-a="tab" class="${tabOn(p) ? "on" : ""}">Tab</button></div>` : ""}
+ <div class="kn">${KN.filter((k) => k[0] == "retro" || p.k[k[0]] != null)
+   .map(
+     (k) =>
+       `<span title="${k[2]}">${k[1]}</span><input type="range" data-k="${k[0]}" aria-label="${k[1]}" min="${controlLimits(k[0])[0]}" max="${controlLimits(k[0])[1]}" value="${p.k[k[0]] ?? 0}" ${(p.lock && k[0] != "vol" && k[0] != "pan") || peek != null ? "disabled" : ""}><span>${p.k[k[0]] ?? 0}</span>`,
+   )
+   .join("")}</div>
+ <div class="row"><button data-a="swap" ${dis}>Swap instrument</button><button data-a="dup" ${dis && peek != null ? "disabled" : ""}>Duplicate</button><button data-a="rm" ${dis}>Remove</button></div>`;
+}
+const me = () => song.parts.find((p) => p.id == cs);
+
+function copyPart(part, existingParts) {
+  const { id, name } = newPart(Object.hasOwn(INST, part.inst) ? part.inst : "piano", existingParts);
+  return { ...cp(part), id, name, lock: false };
+}
+
+function removeSongPart(current, part) {
+  current.parts = current.parts.filter((other) => other !== part);
+}
+
+function removePart(part) {
+  removeSongPart(song, part);
+  cs = song.parts[0]?.id;
+  sel = bars = multi = null;
+  cur = { p: 0, s: 0 };
+  show();
+  changed();
+  stat(part.name + " removed. Undo brings it back.");
+}
+
+function renamePart(part, name) {
+  part.name = name.trim() || I(part).n;
+}
+
+function setPartFlags(targets, flag, enabled) {
+  for (const part of targets) {
+    if (Boolean(part[flag]) !== enabled) part[flag] = enabled;
+  }
+}
+
+function togglePartFlag(part, flag) {
+  setPartFlags([part], flag, !part[flag]);
+  if (rig) tune(rig);
+  if (flag === "mute" || flag === "solo") prepareActiveRecordings();
+  band();
+  side();
+  changed();
+}
+
+$("side").addEventListener("click", (e) => {
+  const a = e.target.dataset.a;
+  if (!a) return;
+  if (a == "get-sound") {
+    const part = parts().find((p) => p.id === cs);
+    if (part) void getSound(part.inst);
+    return;
+  }
+  if (a == "hear") {
+    blip(parts().find((p) => p.id == cs));
+    return;
+  }
+  if (peek != null) {
+    stat('Press "Back to now" to change things.');
+    return;
+  }
+  const p = me();
+  if (!p) return;
+  if (a == "tab" || a == "notes") {
+    p.view = a;
+    side();
+    changed();
+    return;
+  }
+  if (a === "swap") {
+    if (!p.lock) chooseInstrument(p);
+    return;
+  }
+  if (a == "dup") {
+    addPart(copyPart(p, song.parts));
+    return;
+  }
+  if (a == "rm") {
+    removePart(p);
+    return;
+  }
+  togglePartFlag(p, a);
+});
+$("side").addEventListener("change", (e) => {
+  const t = e.target,
+    p = me();
+  if (!p || peek != null) return;
+  if (t.id == "nm") {
+    renamePart(p, t.value);
+    band();
+    changed();
+    return;
+  }
+  if (t.dataset.k) {
+    knobEditing = false;
+    changed();
+    blip(p);
+    return;
+  }
+  if (p.lock) return;
+  if (t.id == "wires") p.k.wires = t.checked ? 1 : 0;
+  else if (t.id == "snd") {
+    p.k.snd = t.value;
+    refreshSoundControls();
+    prepareActiveRecordings();
+  }
+  else return;
+  if (rig) tune(rig);
+  blip(p);
+  changed();
+});
+$("side").addEventListener("input", (e) => {
+  const t = e.target,
+    p = me();
+  if (!t.dataset.k || !p) return;
+  p.k[t.dataset.k] = +t.value;
+  t.nextElementSibling.textContent = t.value;
+  if (rig) tune(rig);
+  knobEditing = true;
+});
+/* ---------- kept versions ---------- */
+const keptVersionLimit = 5;
+
+function vers() {
+  const v = song.versions;
+  $("ver").innerHTML = v.length
+    ? v
+        .map((x, i) => `<option value="${i}">${esc(x.label)}</option>`)
+        .reverse()
+        .join("")
+    : "<option>No older version yet</option>";
+  if (peek != null) $("ver").value = peek;
+  for (const b of ["ab", "back", "ver"]) {
+    $(b).disabled = !v.length;
+    $(b).style.display = v.length ? "" : "none";
+  }
+  $("ab").textContent = peek != null ? "Back to now" : "Hear / see it";
+  $("ab").classList.toggle("on", peek != null);
+}
+function keepSongVersion(current, author) {
+  const time = new Date().toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const version = { label: `${author}, ${time}`, bars: current.bars, parts: cp(current.parts) };
+  current.versions.push(version);
+  const dropped = current.versions.length > keptVersionLimit ? current.versions.shift() : null;
+  return { version, dropped };
+}
+
+function keepVersion() {
+  if (!song || peek != null) return;
+  keepSongVersion(song, "Yours");
+  vers();
+  changed();
+  stat("Version kept");
+}
+$("keep").onclick = keepVersion;
+const look = (i) => {
+  const previousCount = visibleBars();
+  peek = i;
+  if (playing && visibleBars() !== previousCount) stop();
+  sel = bars = multi = null;
+  at = Math.min(at, END() - 1);
+  cur.s = Math.min(cur.s, END() - 1);
+  if (!parts().some((p) => p.id == cs)) cs = parts()[0]?.id;
+  if (rig) tune(rig);
+  show();
+};
+$("ver").onchange = () => {
+  if (peek != null) look(+$("ver").value);
+};
+$("ab").onclick = () => look(peek != null ? null : +$("ver").value);
+function restoreSongVersion(current, version) {
+  const restoredCount = version.bars ?? current.bars;
+  if (restoredCount !== current.bars) {
+    current.versions = versionsWithLengths(current.versions, current.bars);
+    current.bars = restoredCount;
+  }
+  current.parts = cp(version.parts);
+}
+
+function restoreVersion(version) {
+  if (playing && (version.bars ?? song.bars) !== visibleBars()) stop();
+  restoreSongVersion(song, version);
+  look(null);
+  changed();
+  stat("Went back. Undo returns to where you were.");
+}
+$("back").onclick = () => restoreVersion(song.versions[+$("ver").value]);
+$("clr").onclick = () => {
+  if (!song || peek != null) return;
+  for (const p of song.parts) for (const n of p.notes) n[4] = 0;
+  changed();
+};
+$("play").onclick = play;
+$("del").onclick = del;
+$("undo").onclick = () => requestHistory(false);
+$("redo").onclick = () => requestHistory(true);
+$("mSel").onclick = () => setMode("sel");
+$("mWr").onclick = () => setMode("wr");
+$("bpm").onchange = () => {
+  if (!song) return;
+  song.bpm = clamp(+$("bpm").value || 130, 60, 200);
+  $("bpm").value = song.bpm;
+  if (rig) tune(rig);
+  changed();
+};
+$("durs").innerHTML = [
+  [1, "1/16", "3"],
+  [2, "1/8", "4"],
+  [4, "1/4", "5"],
+  [8, "1/2", "6"],
+  [16, "Whole", "7"],
+]
+  .map((d) => `<button data-v="${d[0]}" title="Key ${d[2]}">${d[1]}</button>`)
+  .join("");
+$("durs").onclick = (e) => {
+  if (e.target.dataset.v) setDur(+e.target.dataset.v);
+};
+function stat(t) {
+  $("st").textContent = t;
+}
+// The paired Minerva buffer owns the saved song and every undo step. This
+// queue retains only edits that still need to be accepted by that buffer.
+let latestSnapshot = null;
+let displayedDraft = null;
+let displayedVersion = -1;
+let knobEditing = false;
+let writing = null;
+const pendingEdits = [];
+
+function emptySong() {
+  return {
+    v: 2,
+    bpm: 120,
+    spb: 16,
+    bars: 4,
+    fifths: 0,
+    parts: [],
+    versions: [],
+  };
+}
+
+function serializeSong(song) {
+  function record(value, includeVersions) {
+    const fields = Object.entries(value).flatMap(([key, field]) => {
+      let text = J(field);
+      if (key === "parts") text = "[\n" + field.map((part) => J(part)).join(",\n") + "\n]";
+      if (includeVersions && key === "versions") text = "[" + field.map((version) => record(version, false)).join(",\n") + "]";
+      return text === undefined ? [] : [J(key) + ":" + text];
+    });
+    return "{" + fields.join(",") + "}";
+  }
+  return record(song, true) + "\n";
+}
+
+function parseSong(text) {
+  if (!text.trim()) return emptySong();
+  const data = JSON.parse(text);
+  if (
+    !data ||
+    data.v !== 2 ||
+    ![12, 16].includes(data.spb) ||
+    !Number.isInteger(data.bars) ||
+    data.bars < 1 ||
+    !Number.isFinite(data.bpm) ||
+    data.bpm < 60 ||
+    data.bpm > 200 ||
+    !Number.isInteger(data.fifths) ||
+    data.fifths < -7 ||
+    data.fifths > 7 ||
+    !validParts(data.parts, data.bars * data.spb) ||
+    !Array.isArray(data.versions) ||
+    !data.versions.every(
+      (version) =>
+        version &&
+        typeof version.label === "string" &&
+        (version.bars === undefined || (Number.isInteger(version.bars) && version.bars > 0)) &&
+        validParts(version.parts, (version.bars ?? data.bars) * data.spb),
+    )
+  ) {
+    throw new Error("Expected a Music Studio song in 4/4 or 3/4.");
+  }
+  return data;
+}
+
+function validParts(list, totalSteps) {
+  if (!Array.isArray(list)) return false;
+  const ids = new Set();
+  return list.every((part) => {
+    if (
+      !part ||
+      typeof part.id !== "string" ||
+      !/^[\w-]+$/.test(part.id) ||
+      ids.has(part.id) ||
+      typeof part.name !== "string" ||
+      typeof part.inst !== "string" ||
+      !validSound(part.k) ||
+      !Array.isArray(part.notes)
+    ) {
+      return false;
+    }
+    ids.add(part.id);
+    const keys = new Set();
+    return part.notes.every((note) => {
+      if (
+        !Array.isArray(note) ||
+        !Number.isInteger(note[0]) ||
+        note[0] < 0 ||
+        note[0] >= totalSteps ||
+        !Number.isInteger(note[1]) ||
+        note[1] < 0 ||
+        note[1] > 127 ||
+        !Number.isInteger(note[2]) ||
+        note[2] < 1 ||
+        note[0] + note[2] > totalSteps ||
+        !Number.isFinite(note[3]) ||
+        note[3] < 0 ||
+        ![0, 1, 2, undefined].includes(note[4]) ||
+        (note[5] != null &&
+          (!Number.isInteger(note[5]) || note[5] < 0 || note[5] > 5)) ||
+        keys.has(noteKey(note))
+      ) {
+        return false;
+      }
+      keys.add(noteKey(note));
+      return true;
+    });
+  });
+}
+
+function validSound(sound) {
+  if (!sound || typeof sound !== "object" || Array.isArray(sound)) return false;
+  return (
+    ["bright", "drive", "length", "room", "echo", "vol"].every(
+      (key) =>
+        Number.isFinite(sound[key]) && sound[key] >= 0 && sound[key] <= 100,
+    ) &&
+    Object.entries(sound).every(([key, value]) =>
+      key === "snd" ? typeof value === "string" : Number.isFinite(value),
+    )
+  );
+}
+
+function same(left, right) {
+  return J(left) === J(right);
+}
+
+const noteKey = (note) => `${note[0]}:${note[1]}`;
+const partKey = (part) => part.id;
+
+function mergeFields(before, after, current) {
+  const result = { __proto__: null, ...current };
+  for (const key of Object.keys(before)) {
+    if (!Object.hasOwn(after, key)) delete result[key];
+  }
+  for (const [key, value] of Object.entries(after)) {
+    if (!same(before[key], value)) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+function mergeItems(before, after, current, keyOf, mergeChanged) {
+  const earlier = new Map(before.map((item) => [keyOf(item), item]));
+  const edited = new Map(after.map((item) => [keyOf(item), item]));
+  const result = new Map(current.map((item) => [keyOf(item), item]));
+  for (const [key, item] of earlier) {
+    if (!edited.has(key)) result.delete(key);
+    else if (result.has(key) && !same(item, edited.get(key))) {
+      result.set(key, mergeChanged(item, edited.get(key), result.get(key)));
+    }
+  }
+  for (const [key, item] of edited) {
+    if (!earlier.has(key)) result.set(key, item);
+  }
+  return [...result.values()];
+}
+
+function mergePart(before, after, current) {
+  const part = mergeFields(before, after, current);
+  part.k = mergeFields(before.k, after.k, current.k);
+  part.notes = mergeItems(
+    before.notes,
+    after.notes,
+    current.notes,
+    noteKey,
+    (prior, edited, incoming) =>
+      edited.map((value, index) =>
+        value === prior[index] ? (incoming[index] ?? value) : value,
+      ),
+  );
+  return part;
+}
+
+function reapplyEdit(before, after, current) {
+  const result = mergeFields(before, after, current);
+  result.parts = mergeItems(
+    before.parts,
+    after.parts,
+    current.parts,
+    partKey,
+    mergePart,
+  );
+  if (before.bars !== after.bars) {
+    result.versions = versionsWithLengths(current.versions, current.bars);
+    if (after.bars < before.bars) result.parts = trimParts(result.parts, result.bars * result.spb);
+  }
+  return result;
+}
+
+function versionsWithLengths(versions, count) {
+  return versions.map((version) => (version.bars === undefined ? { ...version, bars: count } : version));
+}
+
+function trimParts(parts, end) {
+  return parts.map((part) => ({
+    ...part,
+    notes: part.notes.filter((note) => note[0] < end).map((note) => {
+      if (note[0] + note[2] <= end) return note;
+      const trimmed = note.slice();
+      trimmed[2] = end - note[0];
+      return trimmed;
+    }),
+  }));
+}
+
+function resizeSong(current, count) {
+  return {
+    ...current,
+    bars: count,
+    versions: versionsWithLengths(current.versions, current.bars),
+    parts: count < current.bars ? trimParts(current.parts, count * current.spb) : current.parts,
+  };
+}
+
+function lockedPartBeyondEnd(parts, end) {
+  return parts.find((part) => part.lock && part.notes.some((note) => note[0] + note[2] > end));
+}
+
+function canChangeMeter(current) {
+  return current.versions.length === 0 && current.parts.every((part) => part.notes.length === 0);
+}
+
+function changesDimensions(edit) {
+  return edit.before.bars !== edit.after.bars || edit.before.spb !== edit.after.spb;
+}
+
+function updateSongControls() {
+  $("meter").disabled = !song || peek !== null || !canChangeMeter(song);
+  $("key-signature").disabled = !song || peek !== null;
+  $("add-bar").disabled = !song || peek !== null;
+  $("remove-bar").disabled = !song || peek !== null || song.bars === 1;
+}
+
+function show() {
+  $("bpm").value = song.bpm;
+  $("meter").value = song.spb;
+  $("key-signature").value = song.fifths;
+  updateSongControls();
+  band();
+  side();
+  vers();
+  draw();
+}
+
+function acceptSnapshot(snapshot) {
+  const changedDocument = latestSnapshot !== null && snapshot.document_id !== latestSnapshot.document_id;
+  if (changedDocument) {
+    stop();
+    playbackError = null;
+    displayedVersion = -1;
+  }
+  if (changedDocument || latestSnapshot === null || snapshot.version >= latestSnapshot.version) {
+    latestSnapshot = snapshot;
+    $("song-title").textContent =
+      snapshot.path?.split(/[\\/]/).at(-1) || "Untitled song";
+  }
+}
+
+function onlyPartMixChanged(before, after) {
+  const { parts: beforeParts, ...beforeSong } = before;
+  const { parts: afterParts, ...afterSong } = after;
+  return beforeParts.length === afterParts.length && same(beforeSong, afterSong) &&
+    beforeParts.every(({ k, mute, solo, ...part }, index) => {
+      const { k: nextSound, mute: nextMute, solo: nextSolo, ...nextPart } = afterParts[index];
+      return same(part, nextPart);
+    });
+}
+
+function refreshWhenIdle() {
+  if (
+    writing ||
+    pendingEdits.length ||
+    drag ||
+    knobEditing ||
+    !latestSnapshot ||
+    displayedVersion === latestSnapshot.version
+  )
+    return;
+  const replacement = parseSong(latestSnapshot.text);
+  displayedVersion = latestSnapshot.version;
+  if (same(song, replacement)) return;
+  const mixOnly = song !== null && onlyPartMixChanged(song, replacement);
+  const versionsOnly = song !== null && same({ ...song, versions: replacement.versions }, replacement);
+  const nextPreview = versionsOnly && peek !== null
+    ? replacement.versions.findIndex((version) => same(version, song.versions[peek])) : -1;
+  if (playing && !mixOnly) stop();
+  song = replacement;
+  displayedDraft = cp(song);
+  if (mixOnly || (versionsOnly && (peek === null || nextPreview >= 0))) {
+    if (nextPreview >= 0) peek = nextPreview;
+    // show() replaces the side controls, so keys can reach the score after focus drops.
+    if ($("side").contains(document.activeElement)) sel = bars = multi = null;
+    if (playing) {
+      tune(rig);
+      prepareActiveRecordings();
+    }
+    show();
+    return;
+  }
+  peek = sel = bars = multi = null;
+  if (!song.parts.some((part) => part.id === cs))
+    cs = song.parts[0]?.id ?? null;
+  cur = {
+    p: Math.max(
+      0,
+      song.parts.findIndex((part) => part.id === cs),
+    ),
+    s: 0,
+  };
+  at = clamp(at, 0, END() - 1);
+  show();
+}
+
+function changed(removingBar = false) {
+  draw();
+  updateSongControls();
+  const after = cp(song);
+  if (same(displayedDraft, after)) return;
+  pendingEdits.push({ before: displayedDraft, after, removingBar });
+  displayedDraft = after;
+  void writePending();
+}
+
+function writePending() {
+  if (!writing && pendingEdits.length) {
+    writing = flushEdits().finally(() => {
+      writing = null;
+      renderSnapshot();
+    });
+  }
+  return writing;
+}
+
+async function flushEdits() {
+  $("retry").hidden = true;
+  let resizeNotice = null;
+  try {
+    while (pendingEdits.length) {
+      const edit = pendingEdits[0];
+      // Later length edits may depend on a bar the rejected edit never added.
+      if (!resizeNotice || !changesDimensions(edit)) {
+        let notice;
+        try {
+          notice = await submitEdit(edit);
+        } catch (error) {
+          if (error.code !== "version_conflict") throw error;
+          acceptSnapshot(await window.minerva.document.snapshot());
+          notice = await submitEdit(edit);
+        }
+        if (notice) resizeNotice = notice;
+      }
+      pendingEdits.shift();
+    }
+    stat(resizeNotice ?? "Changes are in the editor. Use Save to write the song file.");
+  } catch (error) {
+    stat(`Edit pending: ${error.message}`);
+    $("retry").hidden = false;
+  }
+}
+
+async function submitEdit(edit) {
+  const snapshot = latestSnapshot;
+  const current = parseSong(snapshot.text);
+  const dimensionsChanged = current.bars !== edit.before.bars || current.spb !== edit.before.spb;
+  if (changesDimensions(edit) && dimensionsChanged) {
+    return "The song length or meter changed. Try that edit again.";
+  }
+  if (edit.before.spb !== edit.after.spb && !canChangeMeter(current)) {
+    return "The meter can only change before the song has notes or kept versions.";
+  }
+  if (edit.removingBar) {
+    const locked = lockedPartBeyondEnd(current.parts, edit.after.bars * current.spb);
+    if (locked) return `Unlock ${locked.name} to remove the last bar.`;
+  }
+  let next = edit.after;
+  if (!same(current, edit.before)) {
+    next = edit.removingBar
+      ? resizeSong(current, edit.after.bars)
+      : reapplyEdit(edit.before, edit.after, current);
+  }
+  if (same(next, current)) return;
+  const text = serializeSong(next);
+  try {
+    parseSong(text);
+  } catch (error) {
+    if (dimensionsChanged) return "A queued edit did not fit the updated song. Try it again.";
+    throw error;
+  }
+  const result = await window.minerva.document.replace(text, snapshot.version);
+  acceptSnapshot({ ...snapshot, text, version: result.version });
+}
+
+async function requestHistory(redo) {
+  if (!song) return;
+  await writePending();
+  if (pendingEdits.length) return;
+  try {
+    await window.minerva.pluginIPC("minerva.document.history", { redo });
+  } catch (error) {
+    stat(`History unavailable: ${error.message}`);
+  }
+}
+
+function renderSnapshot() {
+  try {
+    refreshWhenIdle();
+  } catch (error) {
+    stop();
+    song = displayedDraft = null;
+    $("score").replaceChildren();
+    $("band").replaceChildren();
+    $("side").replaceChildren();
+    updateSongControls();
+    stat(`Song unavailable: ${error.message}`);
+  }
+}
+
+$("retry").onclick = writePending;
+$("meter").onchange = () => {
+  if (!song || $("meter").disabled) return;
+  if (playing) stop();
+  song.spb = Number($("meter").value);
+  at = 0;
+  lp = null;
+  lpOn = false;
+  sel = bars = multi = null;
+  cur.s = 0;
+  changed();
+};
+const KEYS = [
+  ["C♭", "A♭"], ["G♭", "E♭"], ["D♭", "B♭"], ["A♭", "F"],
+  ["E♭", "C"], ["B♭", "G"], ["F", "D"], ["C", "A"],
+  ["G", "E"], ["D", "B"], ["A", "F♯"], ["E", "C♯"],
+  ["B", "G♯"], ["F♯", "D♯"], ["C♯", "A♯"],
+];
+KEYS.forEach(([major, minor], index) => {
+  $("key-signature").add(new Option(`${major} major / ${minor} minor`, index - 7));
+});
+$("key-signature").onchange = () => {
+  if (!song || peek !== null) return;
+  song.fifths = Number($("key-signature").value);
+  changed();
+};
+
+function changeBarCount(delta) {
+  if (!song || peek !== null || song.bars + delta < 1) return;
+  const count = song.bars + delta;
+  const end = count * BS();
+  if (delta < 0) {
+    const locked = lockedPartBeyondEnd(song.parts, end);
+    if (locked) {
+      stat(`Unlock ${locked.name} to remove the last bar.`);
+      return;
+    }
+  }
+  if (playing) stop();
+  song = resizeSong(song, count);
+  if (delta < 0) {
+    sel = bars = multi = null;
+    at = Math.min(at, end - 1);
+    cur.s = Math.min(cur.s, end - 1);
+  }
+  changed(delta < 0);
+}
+
+$("add-bar").onclick = () => changeBarCount(1);
+$("remove-bar").onclick = () => changeBarCount(-1);
+updateSongControls();
+$("zm").onchange = () => {
+  $("zm").blur();
+  if (!song) return;
+  draw();
+  view(playing ? pos : at, true);
+};
+new ResizeObserver(() => {
+  if (song && !drag) draw();
+}).observe($("score"));
+
+async function boot() {
+  try {
+    window.minerva.document.onChanged((snapshot) => {
+      acceptSnapshot(snapshot);
+      renderSnapshot();
+    });
+    acceptSnapshot(await window.minerva.document.snapshot());
+    renderSnapshot();
+    void refreshRecordedCatalog();
+  } catch (error) {
+    stat(`Song unavailable: ${error.message}`);
+  }
+}
+void boot();
+/* ---------- Music Studio panel tools ---------- */
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const VELOCITY_TEXT = String.raw`(\d+(?:\.\d+)?(?:e[+-]?\d+)?)`;
+const DRUM_TOKEN = new RegExp(`^x(?:@${VELOCITY_TEXT})?$`, "i");
+const PITCHED_TOKEN = new RegExp(String.raw`^([A-G])([#b]?)(-?\d)/(\d+)(?:@${VELOCITY_TEXT})?(?:~([1-6]))?$`);
+const noteName = (midi) => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+const barOf = (step, current) => Math.floor(step / current.spb) + 1;
+const toolBarLimit = 2000;
+let agentBars = null;
+
+function toolError(message, details = {}) {
+  throw Object.assign(new Error(message), details);
+}
+
+function instrumentId(name) {
+  const query = String(name).trim().toLowerCase();
+  const id = Object.keys(INST).find((key) => key === query || INST[key].n.toLowerCase() === query);
+  if (!id) toolError("Unknown instrument: " + name);
+  return id;
+}
+
+function matchingParts(current, name) {
+  if (typeof name !== "string") return [];
+  const byId = current.parts.find((part) => part.id === name);
+  return byId ? [byId] : current.parts.filter((part) => part.name.toLowerCase() === name.toLowerCase());
+}
+
+function findPart(current, name) {
+  const matches = matchingParts(current, name);
+  if (matches.length !== 1) {
+    toolError(matches.length ? "More than one part has that name. Use the ID from context." : "Unknown part: " + (name ?? ""));
+  }
+  return matches[0];
+}
+
+function integer(value, label, min, max) {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    toolError(`${label} must be an integer from ${min} to ${max}.`);
+  }
+  return value;
+}
+
+function barRange(current, first, last = first) {
+  return [integer(first, "First bar", 1, current.bars), integer(last, "Last bar", first, current.bars)];
+}
+
+function notesIn(part, current, first, last) {
+  return part.notes.filter(([step]) => step >= (first - 1) * current.spb && step < last * current.spb);
+}
+
+function rangeCheck(part, midi, bar) {
+  const [low, high] = rngOf(part);
+  if (midi < low || midi > high) {
+    toolError(`Bar ${bar}: ${midi < 0 || midi > 127 ? "pitch" : noteName(midi)} is out of range for ${part.name}.`,
+      { bar, range: [noteName(low), noteName(high)] });
+  }
+}
+
+function encodeBar(part, current, bar) {
+  const cells = Array.from({ length: current.spb }, () => []);
+  for (const [step, midi, length, velocity, , string] of notesIn(part, current, bar, bar)) {
+    cells[step % current.spb].push(isD(part) ? `x@${velocity}` :
+      `${noteName(midi)}/${length}@${velocity}${playableString(part, midi, string) ? "~" + (string + 1) : ""}`);
+  }
+  return cells.map((cell) => cell.join(",") || "-").join(" ");
+}
+
+function decodeBar(part, current, bar, text) {
+  if (typeof text !== "string") toolError(`Bar ${bar}: give one text line.`, { bar });
+  const cells = text.trim().split(/\s+/);
+  if (cells.length !== current.spb) {
+    const range = isD(part) ? undefined : rngOf(part).map(noteName);
+    toolError(`Bar ${bar}: expected ${current.spb} slots, got ${cells.length}.`, { bar, range });
+  }
+  const notes = [];
+  for (const [index, cell] of cells.entries()) {
+    if (cell === "-") continue;
+    const step = (bar - 1) * current.spb + index;
+    const pitches = new Set();
+    for (const token of cell.split(",")) {
+      if (isD(part)) {
+        const hit = DRUM_TOKEN.exec(token);
+        if (!hit || pitches.size || +(hit[1] ?? 88) > 127) toolError(`Bar ${bar}: invalid drum hit ${token}.`, { bar });
+        notes.push([step, I(part).m, 1, +(hit[1] ?? 88), 2]);
+        pitches.add(I(part).m);
+        continue;
+      }
+      const value = PITCHED_TOKEN.exec(token);
+      if (!value) toolError(`Bar ${bar}: invalid note ${token}.`, { bar });
+      const midi = (+value[3] + 1) * 12 + LP["CDEFGAB".indexOf(value[1])] +
+        (value[2] === "#" ? 1 : value[2] === "b" ? -1 : 0);
+      const length = +value[4], velocity = +(value[5] ?? 88);
+      rangeCheck(part, midi, bar);
+      if (pitches.has(midi) || !length || step + length > current.bars * current.spb || velocity > 127) {
+        toolError(`Bar ${bar}: duplicate pitch, invalid length or invalid velocity in ${token}.`, { bar });
+      }
+      pitches.add(midi);
+      const note = [step, midi, length, velocity, 2];
+      if (value[6]) {
+        const index = +value[6] - 1;
+        if (!playableString(part, midi, index)) {
+          toolError(`Bar ${bar}: ${token} cannot be played on that string.`, { bar });
+        }
+        note.push(index);
+      }
+      notes.push(note);
+    }
+  }
+  return notes;
+}
+
+function playingBars(part, current) {
+  const active = [...new Set(part.notes.map(([step]) => barOf(step, current)))].sort((a, b) => a - b);
+  const spans = [];
+  for (const bar of active) {
+    if (spans.at(-1)?.[1] === bar - 1) spans.at(-1)[1] = bar;
+    else spans.push([bar, bar]);
+  }
+  return spans;
+}
+
+function describePart(part, current) {
+  const [low, high] = rngOf(part);
+  return {
+    name: part.name, id: part.id, instrument: part.inst, locked: Boolean(part.lock),
+    mute: Boolean(part.mute), solo: Boolean(part.solo),
+    range: isD(part) ? null : [noteName(low), noteName(high)], bars: playingBars(part, current),
+    sound: { ...part.k, snd: soundChoice(part), retro: part.k.retro ?? 0 },
+  };
+}
+
+function selectionRange(current) {
+  if (peek !== null) return null;
+  if (bars) return { bars: [bars.b0 + 1, bars.b1 + 1],
+    parts: staves().slice(bars.a, bars.b + 1).flatMap((staff) => staff.ix.map((i) => current.parts[i].name)) };
+  const selected = multi ? picked() : sel && current.parts[sel.p] ? [[sel.p, [sel.s]]] : [];
+  if (!selected.length) return null;
+  const numbers = selected.map(([, note]) => barOf(note[0], current));
+  return { bars: [Math.min(...numbers), Math.max(...numbers)],
+    parts: [...new Set(selected.map(([index]) => current.parts[index].name))] };
+}
+
+function describeVersion(current, index) {
+  const version = current.versions[index];
+  return { number: index + 1, label: version.label, bars: version.bars ?? current.bars };
+}
+
+function visiblePlayhead() {
+  return song ? barOf(clamp(at, 0, END() - 1), song) : null;
+}
+
+function contextFor(current, revision) {
+  const selection = selectionRange(current);
+  const loop = lpOn && lp ? lp.map((bar) => bar + 1) : null;
+  const state = playbackState();
+  return {
+    document: $("song-title").textContent, title: current.title, credit: current.credit, revision,
+    tempo: current.bpm, meter: current.spb === 12 ? "3/4" : "4/4", fifths: current.fifths,
+    bars: current.bars, playhead: visiblePlayhead() ?? 1, playing: state === "playing", selection, loop,
+    playback_state: state, loading_recordings: playbackProgress(), playback_error: playbackError,
+    synthesized_fallbacks: synthesizedFallbacks(),
+    versions: current.versions.map((_, index) => describeVersion(current, index)),
+    viewing_version: song && peek !== null ? describeVersion(song, peek) : null,
+    here: selection?.bars ?? loop, focused_part: current.parts.find((part) => part.id === cs)?.name ?? null,
+    parts: current.parts.map((part) => describePart(part, current)),
+  };
+}
+
+function readBars(part, current, first, last, limit = 49000, allowEmpty = false) {
+  const result = [];
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  for (let bar = first; bar <= last; bar++) {
+    const row = { bar, notes: encodeBar(part, current, bar) };
+    bytes += encoder.encode(J(row)).length + 1;
+    if (bytes > limit) {
+      if (!result.length && !allowEmpty) toolError(`Bar ${bar} exceeds the reply size limit.`, { bar });
+      return { rows: result, next_bar: bar };
+    }
+    result.push(row);
+  }
+  return { rows: result };
+}
+
+function replaceBars(part, current, first, last, notes) {
+  const removed = new Set(notesIn(part, current, first, last));
+  part.notes = part.notes.filter((note) => !removed.has(note)).concat(notes);
+  part.notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+function copyBars(part, current, source, last, destination, repeat) {
+  barRange(current, source, last);
+  const span = last - source + 1;
+  const end = destination + span * repeat - 1;
+  barRange(current, destination, end);
+  const original = notesIn(part, current, source, last);
+  const notes = [];
+  for (let index = 0; index < repeat; index++) {
+    const offset = (destination - source + index * span) * current.spb;
+    for (const note of original) {
+      const copy = note.slice();
+      copy[0] += offset;
+      copy[4] = 2;
+      const bar = barOf(copy[0], current);
+      rangeCheck(part, copy[1], bar);
+      if (copy[0] + copy[2] > current.bars * current.spb) {
+        toolError(`Bar ${bar}: the copied note extends beyond the song.`, { bar });
+      }
+      notes.push(copy);
+    }
+  }
+  replaceBars(part, current, destination, end, notes);
+  return [destination, end];
+}
+
+function uniquePartName(current, value, renamed = null) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name || name.length > 24 || current.parts.some((part) =>
+    part !== renamed && part.name.toLowerCase() === name.toLowerCase())) {
+    toolError("Part name must be unique and contain 1–24 characters.");
+  }
+  return name;
+}
+
+function resizeFromTool(current, action, amount) {
+  const adding = action === "add_bars";
+  const count = integer(amount ?? 1, "Bar count", 1, Math.max(current.bars, toolBarLimit));
+  const end = current.bars + (adding ? count : -count);
+  if (end < 1) toolError("Keep at least one bar in the song.");
+  if (adding && end > toolBarLimit) toolError(`The edit tool can extend a song to ${toolBarLimit} bars.`);
+  const locked = adding ? null : lockedPartBeyondEnd(current.parts, end * current.spb);
+  if (locked) toolError(`Unlock ${locked.name} before removing those bars.`);
+  Object.assign(current, resizeSong(current, end));
+  return { action, bar_count: end };
+}
+
+function applyToolChange(current, change, here, submittedSong) {
+  const { action } = change;
+  if (action === "create_song") {
+    if (current.parts.length || current.versions.length) toolError("Open a New Song tab before creating a song.");
+    current.bars = integer(change.bars, "Bars", 1, toolBarLimit);
+    if (!["3/4", "4/4"].includes(change.meter)) toolError("Meter must be 3/4 or 4/4.");
+    current.spb = change.meter === "3/4" ? 12 : 16;
+    current.bpm = integer(change.tempo ?? 120, "Tempo", 60, 200);
+    current.fifths = integer(change.fifths ?? 0, "Key signature fifths", -7, 7);
+    for (const key of ["title", "credit"]) if (typeof change[key] === "string") current[key] = change[key].trim();
+    return { action, bars: [1, current.bars] };
+  }
+  if (action === "add_instrument") {
+    const part = newPart(instrumentId(change.instrument ?? ""), current.parts);
+    if (change.name != null) part.name = uniquePartName(current, change.name);
+    current.parts.push(part);
+    return { action, part: part.name, id: part.id };
+  }
+  if (action === "set_tempo") {
+    if (!Number.isFinite(change.tempo) || change.tempo < 60 || change.tempo > 200) {
+      toolError("Tempo must be from 60 to 200 BPM.");
+    }
+    current.bpm = change.tempo;
+    return { action, tempo: current.bpm };
+  }
+  if (action === "set_key") {
+    current.fifths = integer(change.fifths, "Key signature fifths", -7, 7);
+    return { action, fifths: current.fifths };
+  }
+  if (action === "add_bars" || action === "remove_bars") return resizeFromTool(current, action, change.bars);
+  if (action === "keep_version") {
+    if (current.versions.length >= keptVersionLimit && change.replace_oldest !== true) {
+      toolError(`The oldest kept version is "${current.versions[0].label}". Set replace_oldest to replace it.`);
+    }
+    const { version, dropped } = keepSongVersion(current, "Agent");
+    return { action, version: current.versions.length, label: version.label,
+      ...(dropped ? { dropped_version: dropped.label } : {}) };
+  }
+  if (action === "restore_version") {
+    if (!submittedSong.versions.length) toolError("There are no kept versions at this revision.");
+    const number = integer(change.version, "Version", 1, submittedSong.versions.length);
+    const version = submittedSong.versions[number - 1];
+    const locked = current.parts.find((part) => part.lock &&
+      !same(part, version.parts.find((saved) => saved.id === part.id)));
+    if (locked) toolError(`Unlock ${locked.name} before restoring this version.`);
+    restoreSongVersion(current, { ...version, bars: version.bars ?? submittedSong.bars });
+    return { action, version: number, label: version.label, bar_count: current.bars };
+  }
+  const part = findPart(current, change.part);
+  if (action === "duplicate_instrument") {
+    const duplicate = copyPart(part, current.parts);
+    if (change.name != null) duplicate.name = uniquePartName(current, change.name);
+    current.parts.push(duplicate);
+    return { action, part: duplicate.name, id: duplicate.id };
+  }
+  if (part.lock) toolError(part.name + " is locked. Unlock it in the editor.");
+  if (action === "remove_instrument") {
+    removeSongPart(current, part);
+    return { action, part: part.name, id: part.id };
+  }
+  if (action === "rename_instrument") {
+    renamePart(part, uniquePartName(current, change.name, part));
+    return { action, part: part.name, id: part.id };
+  }
+  if (action === "swap_instrument") {
+    const issue = swapInstrument(part, instrumentId(change.instrument ?? ""), current.spb, 2);
+    if (issue) toolError(issue.message, issue);
+    return { action, part: part.name, id: part.id, bars: [1, current.bars] };
+  }
+  if (action === "set_sound") {
+    const { control, value } = change;
+    if (control === "snd") {
+      if (!availableSound(part, value)) toolError("Choose a sound available for " + part.name + ".");
+    } else {
+      if (!(control === "wires" && Object.hasOwn(part.k, control)) &&
+          !KN.some(([key]) => key === control && (key === "retro" || Object.hasOwn(part.k, key)))) {
+        toolError("Unknown sound control for " + part.name + ": " + control);
+      }
+      integer(value, control, ...controlLimits(control));
+    }
+    part.k[control] = value;
+    return { action, part: part.name, id: part.id };
+  }
+  const first = change.from_bar ?? here?.[0], last = change.to_bar ?? (change.from_bar == null ? here?.[1] : first);
+  barRange(current, first, last);
+  const result = { action, part: part.name, id: part.id, bars: [first, last] };
+  if (action === "write_bars") {
+    if (!Array.isArray(change.rows) || change.rows.length !== last - first + 1) {
+      toolError("Give one line of notes for every bar in the range.", { bar: first });
+    }
+    const parsed = change.rows.flatMap((text, offset) => decodeBar(part, current, first + offset, text));
+    replaceBars(part, current, first, last, parsed);
+  } else if (action === "clear") {
+    replaceBars(part, current, first, last, []);
+  } else if (action === "copy_bars" || action === "repeat_bars") {
+    const repeat = action === "copy_bars" ? 1 : integer(change.times, "Repetitions", 1, current.bars);
+    result.bars = copyBars(part, current, first, last, change.destination_bar, repeat);
+  } else if (action === "transpose") {
+    if (isD(part)) toolError("Use the Tuning control to change a drum's pitch.");
+    const interval = integer(change.semitones, "Semitones", -48, 48);
+    for (const note of notesIn(part, current, first, last)) {
+      const midi = note[1] + interval;
+      rangeCheck(part, midi, barOf(note[0], current));
+      assignPitch(note, midi, 2);
+    }
+  } else if (action === "fade") {
+    if (!["in", "out"].includes(change.direction)) toolError("Fade direction must be in or out.");
+    scaleNotes(notesIn(part, current, first, last), change.direction === "in" ? "fin" : "fout", 2);
+  } else toolError("Unknown edit action: " + action);
+  return result;
+}
+
+function conflictReply(snapshot, changes, here) {
+  const current = parseSong(snapshot.text), notes = [];
+  const encoder = new TextEncoder();
+  let budget = 49000;
+  const reported = new Set();
+  for (const [index, change] of changes.entries()) {
+    const matches = matchingParts(current, change.part);
+    if (matches.length !== 1 || change.action === "set_sound") continue;
+    const part = matches[0];
+    const first = change.from_bar ?? here?.[0];
+    const last = change.to_bar ?? (change.from_bar == null ? here?.[1] : first);
+    const spans = change.action === "swap_instrument" ? [[1, current.bars]] : [[first, last]];
+    if (change.destination_bar != null) {
+      spans.push([change.destination_bar, change.destination_bar + (last - first + 1) * (change.times ?? 1) - 1]);
+    }
+    for (const [start, stop] of spans) {
+      if (!Number.isInteger(start) || start < 1 || start > current.bars || !Number.isInteger(stop) || stop < start) continue;
+      const end = Math.min(stop, current.bars);
+      const key = J([part.id, start, end]);
+      if (reported.has(key)) continue;
+      reported.add(key);
+      const rows = readBars(part, current, start, end, Math.max(0, budget - changes.length * 300), true);
+      const entry = { part: part.name, change: index + 1, from_bar: start, to_bar: end, ...rows };
+      notes.push(entry);
+      budget -= encoder.encode(J(entry)).length + 1;
+    }
+  }
+  return { ok: false, error: "stale_revision", revision: snapshot.version, notes };
+}
+
+async function editSong({ revision, changes }) {
+  await writePending();
+  if (pendingEdits.length || drag || knobEditing || peek !== null) toolError("Finish the current edit and return to the latest song.");
+  const snapshot = await window.minerva.document.snapshot();
+  const current = parseSong(snapshot.text);
+  acceptSnapshot(snapshot);
+  renderSnapshot();
+  if (drag || knobEditing || pendingEdits.length) toolError("Finish the current edit before applying changes.");
+  const here = contextFor(current, snapshot.version).here;
+  if (revision !== snapshot.version) return conflictReply(snapshot, changes, here);
+  const next = cp(current), applied = [];
+  for (const [index, change] of changes.entries()) {
+    try {
+      applied.push(applyToolChange(next, change, here, current));
+    } catch (error) {
+      return { ok: false, error: "invalid_edit", message: error.message, change: index + 1,
+        ...(error.bar != null ? { bar: error.bar } : {}), ...(error.range ? { range: error.range } : {}) };
+    }
+  }
+  if (same(current, next)) return { ok: true, revision, changes: [] };
+  const text = serializeSong(next);
+  parseSong(text);
+  const stopsPlayback = playing && !onlyPartMixChanged(current, next);
+  let saved;
+  try {
+    saved = await window.minerva.document.replace(text, snapshot.version);
+  } catch (error) {
+    if (error.code !== "version_conflict") throw error;
+    return conflictReply(await window.minerva.document.snapshot(), changes, here);
+  }
+  if (changes.some((change) => change.action === "create_song")) {
+    stop();
+    playbackError = null;
+  }
+  agentBars = { revision: saved.version, applied };
+  if (current.spb !== next.spb) {
+    lp = null;
+    lpOn = false;
+  }
+  acceptSnapshot({ ...snapshot, text, version: saved.version });
+  renderSnapshot();
+  draw();
+  const replaced = applied.filter((change) => change.dropped_version !== undefined);
+  if (replaced.length) stat(replaced.map((change) => `Replaced "${change.dropped_version}".`).join(" "));
+  const audible = applied.filter(({ action }) => !["rename_instrument", "keep_version", "set_key"].includes(action));
+  const clipping = audible.length ? compareEditLevels(current, next, audible) : { status: "done", newly_clipped_samples: 0 };
+  return { ok: true, revision: saved.version, changes: applied.map(({ id, ...change }) => change), clipping,
+    playback_stopped: stopsPlayback && !playing };
+}
+
+const playbackStartLimit = 4000;
+const playbackReplyMargin = 50;
+const clickToPlay = "Sound cannot start until the person clicks once in Music Studio.";
+
+function playbackStatus() {
+  const visibleParts = song ? parts() : [];
+  const namedParts = (flag) => visibleParts.filter((part) => part[flag]).map(({ id, name }) => ({ id, name }));
+  return {
+    state: playbackState(),
+    loading_recordings: playbackProgress(),
+    playback_error: playbackError,
+    synthesized_fallbacks: synthesizedFallbacks(),
+    playhead: visiblePlayhead(),
+    loop: lpOn && lp ? lp.map((bar) => bar + 1) : null,
+    revision: writing || pendingEdits.length ? null : latestSnapshot?.version ?? null,
+    muted: namedParts("mute"), soloed: namedParts("solo"),
+    viewing_version: song && peek !== null ? describeVersion(song, peek) : null,
+  };
+}
+
+function requireWrittenSong() {
+  if (writing || pendingEdits.length) toolError("A song edit is still pending. Try again when it has finished.");
+}
+
+async function syncPlaybackDocument() {
+  requireWrittenSong();
+  acceptSnapshot(await window.minerva.document.snapshot());
+  renderSnapshot();
+  requireWrittenSong();
+  if (!song) toolError("Open a song in Music Studio first.");
+  return latestSnapshot;
+}
+
+async function playReply(from, deadline) {
+  if (!navigator.userActivation?.hasBeenActive) toolError(clickToPlay);
+  if (performance.now() >= deadline) toolError("Playback could not start in time. Call play again.");
+  if (from != null) seek((integer(from, "Start bar", 1, visibleBars()) - 1) * BS());
+  const initialTime = ctx?.currentTime ?? 0;
+  const ownsStart = !playing && !playbackStart;
+  const attempt = playing ? null : startPlayback(deadline);
+  const canObserve = () => attempt ? playbackStart === attempt || playingAttempt === attempt : playing;
+  const replyBy = deadline - playbackReplyMargin;
+  let replied = false;
+  try {
+    while (performance.now() < deadline && canObserve()) {
+      if (audioClockAdvanced(initialTime)) {
+        requireWrittenSong();
+        const reply = { ok: true, ...playbackStatus() };
+        if (performance.now() >= deadline) break;
+        if (reply.state === "playing") {
+          replied = true;
+          return reply;
+        }
+        const progress = reply.loading_recordings;
+        if (progress && (progress.ready < progress.total || performance.now() >= replyBy)) {
+          // A timely starting reply lets this attempt continue past the tool deadline.
+          reply.message = progress.ready < progress.total
+            ? `Starting: loading sounds, ${progress.ready} of ${progress.total} ready. It will play when they are ready.`
+            : `Starting: ${progress.ready} of ${progress.total} recordings ready. Playback is still preparing.`;
+          attempt.deadline = Infinity;
+          replied = true;
+          return reply;
+        }
+      }
+      await nextAudioClockSample();
+    }
+    if (attempt?.error) toolError(`Cannot play: ${attempt.error}`);
+    if (!canObserve() && performance.now() < deadline) toolError("Playback was canceled.");
+    if (audioClockAdvanced(initialTime)) toolError("Playback could not start in time. Call play again.");
+    toolError(clickToPlay);
+  } finally {
+    if (ownsStart && !replied) {
+      if (playingAttempt === attempt) stop();
+      else cancelPlaybackStart(attempt);
+    }
+  }
+}
+
+async function changePlaybackFlags(snapshot, names, flag, enabled) {
+  if (drag || knobEditing || peek !== null) toolError("Finish the current edit and return to the latest song.");
+  if (!Array.isArray(names) || !names.length) toolError("Give at least one part by name or ID.");
+  if (typeof enabled !== "boolean") toolError("Set enabled to true or false.");
+  const next = parseSong(snapshot.text);
+  const selected = names.map((name) => findPart(next, name));
+  if (selected.every((part) => Boolean(part[flag]) === enabled)) return;
+  setPartFlags(selected, flag, enabled);
+  const text = serializeSong(next);
+  let saved;
+  try {
+    saved = await window.minerva.document.replace(text, snapshot.version);
+  } catch (error) {
+    if (error.code !== "version_conflict") throw error;
+    await syncPlaybackDocument();
+    toolError("The song changed before those parts could be updated. Call again.");
+  }
+  acceptSnapshot({ ...snapshot, text, version: saved.version });
+  renderSnapshot();
+}
+
+async function playbackTool({ action, bar, from_bar, to_bar, parts: names, enabled }) {
+  const deadline = performance.now() + playbackStartLimit;
+  try {
+    const snapshot = await syncPlaybackDocument();
+    if (action === "play") return await playReply(from_bar, deadline);
+    if (action === "go_to_bar") seek((integer(bar, "Bar", 1, visibleBars()) - 1) * BS());
+    else if (action === "stop") stop();
+    else if (action === "set_loop") {
+      const [first, last] = barRange({ bars: visibleBars() }, from_bar, to_bar);
+      setLoop(first - 1, last - 1);
+    } else if (action === "clear_loop") clearLoop();
+    else if (action === "mute" || action === "solo") await changePlaybackFlags(snapshot, names, action, enabled);
+    else toolError("Unknown playback action: " + action);
+    await syncPlaybackDocument();
+    return { ok: true, ...playbackStatus() };
+  } catch (error) {
+    return { ok: false, error: "music_studio", message: error.message, ...playbackStatus() };
+  }
+}
+
+function registerMusicTool(name, handler) {
+  window.minerva.registerPanelTool("minerva_music_studio_" + name, async (args) => {
+    try {
+      return await handler(args);
+    } catch (error) {
+      return { ok: false, error: "music_studio", message: error.message, range: error.range, bar: error.bar };
+    }
+  });
+}
+
+if (typeof window.minerva?.registerPanelTool === "function") {
+  registerMusicTool("context", async () => {
+    await writePending();
+    const snapshot = await window.minerva.document.snapshot();
+    acceptSnapshot(snapshot);
+    renderSnapshot();
+    return contextFor(parseSong(snapshot.text), snapshot.version);
+  });
+  registerMusicTool("read", async ({ part, from_bar, to_bar }) => {
+    await writePending();
+    const snapshot = await window.minerva.document.snapshot();
+    acceptSnapshot(snapshot);
+    renderSnapshot();
+    const current = parseSong(snapshot.text), context = contextFor(current, snapshot.version);
+    if (!part) return context;
+    const first = from_bar ?? context.here?.[0] ?? 1;
+    const last = to_bar ?? (from_bar == null ? context.here?.[1] ?? first : first);
+    barRange(current, first, last);
+    const selected = findPart(current, part);
+    return { revision: snapshot.version, part: selected.name, ...readBars(selected, current, first, last) };
+  });
+  registerMusicTool("edit", editSong);
+  registerMusicTool("playback", playbackTool);
+}
+/* ---------- analysis and WAV export ---------- */
+const RENDER_RATE = 48000;
+const MAX_CHECK_SECONDS = 180;
+const MAX_EXPORT_SECONDS = 600;
+const EXPORT_CHUNK_FRAMES = 128 * 1024;
+// Allow the longest recorded release and its decaying echoes to finish.
+const EXPORT_TAIL_SECONDS = 18;
+const mixJobs = new Map();
+let mixQueue = Promise.resolve();
+
+function startMixJob(work, wait = false, excludedParts) {
+  for (const [id, job] of mixJobs) {
+    if (mixJobs.size < 8) break;
+    if (job.status === "done" || job.status === "failed") mixJobs.delete(id);
+  }
+  if (mixJobs.size >= 8) toolError("Wait for a pending mix check or export before starting another.");
+  const job = { status: "queued", ...(excludedParts ? { excluded_parts: excludedParts } : {}) };
+  const id = crypto.randomUUID();
+  mixJobs.set(id, job);
+  mixQueue = mixQueue.then(async () => {
+    job.status = "running";
+    try {
+      job.result = await work();
+      job.status = "done";
+    } catch (error) {
+      job.message = error.message;
+      job.status = "failed";
+    }
+  });
+  return wait ? mixQueue.then(() => job) : { job: id, ...job };
+}
+
+function mixJob(id) {
+  const found = mixJobs.get(id);
+  if (!found) toolError("That mix job is not available in this tab.");
+  return { job: id, ...found };
+}
+
+function renderWindow(current, first, last, exporting = false) {
+  barRange(current, first, last);
+  const step = 15 / current.bpm, onset = (first - 1) * current.spb;
+  const end = last * current.spb;
+  let start = Math.max(0, onset - 2 * current.spb);
+  for (const part of activeParts(current)) {
+    for (const [attack, , duration] of part.notes) if (attack < start && attack + duration > onset) start = attack;
+  }
+  const frames = Math.round((end - onset) * step * RENDER_RATE);
+  const crop = Math.round((0.12 + (onset - start) * step) * RENDER_RATE);
+  if (exporting && frames > MAX_EXPORT_SECONDS * RENDER_RATE) toolError("Choose fewer bars. An export can cover up to 10 minutes.");
+  if (!exporting && crop + frames > MAX_CHECK_SECONDS * RENDER_RATE) toolError("Choose fewer bars. A mix check can render up to 180 seconds.");
+  return { step, onset, start, end, crop, frames };
+}
+
+function activeParts(current) {
+  const solo = current.parts.some((part) => part.solo);
+  return current.parts.filter((part) => !part.mute && (!solo || part.solo));
+}
+
+async function renderSection(current, window) {
+  const context = new OfflineAudioContext(2, window.frames + window.crop, RENDER_RATE);
+  const rig = makeRig(context, current, true);
+  rig.recordings = new Map(current.parts.map((part) => [part.id, recordingBank(part)]));
+  tune(rig);
+  // Schedule the notes by attack so the kick's sidechain follows the player.
+  const attacks = new Map();
+  for (const part of activeParts(current)) {
+    for (const note of part.notes) {
+      if (note[0] < window.start || note[0] >= window.end) continue;
+      if (!attacks.has(note[0])) attacks.set(note[0], []);
+      attacks.get(note[0]).push([part, note]);
+    }
+  }
+  const positions = [...attacks.keys()].sort((a, b) => a - b);
+  let next = 0;
+  function scheduleUntil(endTime) {
+    while (next < positions.length) {
+      const position = positions[next];
+      const time = 0.12 + (position - window.start) * window.step;
+      if (time >= endTime) break;
+      for (const [part, [, pitch, length, velocity]] of attacks.get(position)) {
+        hit(rig, part, pitch, time, length * window.step, velocity);
+      }
+      next++;
+    }
+  }
+  scheduleUntil(2);
+  if (next === positions.length) return context.startRendering();
+
+  async function scheduleRemaining() {
+    let second = 1;
+    let paused = context.suspend(second);
+    while (next < positions.length) {
+      await paused;
+      try {
+        scheduleUntil(second + 2);
+        // Register the next pause before playback of this block can progress.
+        if (next < positions.length) paused = context.suspend(++second);
+      } finally {
+        await context.resume();
+      }
+    }
+  }
+  const remaining = scheduleRemaining();
+  const [rendered] = await Promise.all([context.startRendering(), remaining]);
+  return rendered;
+}
+
+function measureAudio(buffer, start, end) {
+  let square = 0, peak = 0, clipped = 0;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    for (let frame = start; frame < end; frame++) {
+      const value = Math.abs(samples[frame]);
+      peak = Math.max(peak, value);
+      square += value * value;
+      if (value >= 1) clipped++;
+    }
+  }
+  const rms = Math.sqrt(square / Math.max(1, (end - start) * buffer.numberOfChannels));
+  return { rms_dbfs: rms === 0 ? null : Math.round(200 * Math.log10(rms)) / 10, peak, clipped_samples: clipped };
+}
+
+async function checkMix(current, first, last) {
+  const window = renderWindow(current, first, last);
+  await prepareBandSounds(new OfflineAudioContext(2, 1, RENDER_RATE), current.parts);
+  const mixed = await renderSection(current, window);
+  const measure = (buffer) => measureAudio(buffer, window.crop, window.crop + window.frames);
+  const mix = measure(mixed), sections = [], instruments = [];
+  for (let bar = first; bar <= last; bar += 4) {
+    const end = Math.min(last, bar + 3);
+    const frame = (boundary) => window.crop + Math.round(boundary * current.spb * window.step * RENDER_RATE);
+    sections.push({ bars: [bar, end], ...measureAudio(mixed, frame(bar - first), frame(end - first + 1)) });
+  }
+  for (const part of activeParts(current)) {
+    const notes = part.notes.filter(([step, , length]) => step < window.end && step + length > window.onset);
+    if (!notes.length) continue;
+    const stem = await renderSection({ ...current, parts: [part] }, window);
+    const result = measure(stem);
+    const endStep = Math.max(...notes.map(([step, , length]) => step + length));
+    const end = Math.round((endStep - window.start) * window.step * RENDER_RATE + 0.12 * RENDER_RATE);
+    const halfBeat = Math.round(2 * window.step * RENDER_RATE);
+    const sudden = !isD(part) && end >= window.crop && end + halfBeat <= window.crop + window.frames && measureAudio(stem, Math.max(0, end - halfBeat), end).peak > 0.03 &&
+      measureAudio(stem, end, end + halfBeat).peak < 0.003;
+    instruments.push({ part: part.name, ...result, last_note_end_bar: barOf(endStep - 1, current),
+      quiet_in_mix: mix.rms_dbfs != null && (result.rms_dbfs == null || result.rms_dbfs < mix.rms_dbfs - 18),
+      sudden_stop: sudden });
+  }
+  return { mix, sections, instruments };
+}
+
+function compareEditLevels(before, after, changes) {
+  if (![before, after].some((arrangement) => activeParts(arrangement).some((part) => part.notes.length))) {
+    return { status: "done", newly_clipped_samples: 0 };
+  }
+  const touched = changes.some((change) => !change.bars) ? [] : changes;
+  const first = touched.length ? Math.max(1, Math.min(...touched.map((change) => change.bars[0])) - 2) : 1;
+  const last = touched.length ? Math.min(after.bars, Math.max(...touched.map((change) => change.bars[1])) + 2) : after.bars;
+  try {
+    return startMixJob(async () => {
+      const load = new OfflineAudioContext(2, 1, RENDER_RATE);
+      await prepareBandSounds(load, before.parts);
+      await prepareBandSounds(load, after.parts);
+      const samples = async (arrangement) => {
+        if (first > arrangement.bars || !arrangement.parts.length) return [];
+        const range = renderWindow(arrangement, first, Math.min(last, arrangement.bars));
+        const audio = await renderSection(arrangement, range);
+        return [0, 1].map((channel) => audio.getChannelData(channel).subarray(range.crop));
+      };
+      const previous = await samples(before), current = await samples(after);
+      let newly = 0, old = 0, now = 0;
+      for (const channel of [0, 1]) {
+        const earlier = previous[channel] ?? [];
+        const later = current[channel] ?? [];
+        for (let i = 0; i < Math.max(earlier.length, later.length); i++) {
+          const clippedBefore = Math.abs(earlier[i] ?? 0) >= 1;
+          const clippedAfter = Math.abs(later[i] ?? 0) >= 1;
+          old += Number(clippedBefore);
+          now += Number(clippedAfter);
+          newly += Number(clippedAfter && !clippedBefore);
+        }
+      }
+      return { bars: [first, last], previous_clipped_samples: old, clipped_samples: now, newly_clipped_samples: newly };
+    });
+  } catch (error) {
+    return { status: "unavailable", message: error.message };
+  }
+}
+
+function exportHeader(frames) {
+  const array = new Uint8Array(44), view = new DataView(array.buffer);
+  for (const [offset, tag] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]]) {
+    array.set(new TextEncoder().encode(tag), offset);
+  }
+  for (const [offset, value] of [[4, 36 + frames * 4], [16, 16], [24, RENDER_RATE], [28, RENDER_RATE * 4], [40, frames * 4]]) {
+    view.setUint32(offset, value, true);
+  }
+  for (const [offset, value] of [[20, 1], [22, 2], [32, 4], [34, 16]]) view.setUint16(offset, value, true);
+  return array;
+}
+
+function exportPCM(channels, gain, start, end) {
+  const array = new Uint8Array((end - start) * 4), view = new DataView(array.buffer);
+  for (const channel of [0, 1]) {
+    for (let frame = start; frame < end; frame++) {
+      view.setInt16((frame - start) * 4 + channel * 2, Math.round(channels[channel][frame] * gain * 32767), true);
+    }
+  }
+  return array;
+}
+
+function exportWindow(current, first, last, loop) {
+  const window = renderWindow(current, first, last, true);
+  if (loop) {
+    window.start = window.onset;
+    window.crop = Math.round(0.12 * RENDER_RATE);
+  }
+  const bodyFrames = window.frames;
+  let lastEnd = window.end;
+  for (const part of activeParts(current)) {
+    for (const [step, , duration] of part.notes) {
+      if (step >= window.start && step < window.end) lastEnd = Math.max(lastEnd, step + duration);
+    }
+  }
+  window.frames += Math.round(((lastEnd - window.end) * window.step + EXPORT_TAIL_SECONDS) * RENDER_RATE);
+  if (window.crop + window.frames > (MAX_EXPORT_SECONDS + EXPORT_TAIL_SECONDS + 0.12) * RENDER_RATE) {
+    toolError("This export's ringing notes exceed the render limit.");
+  }
+  return { window, bodyFrames };
+}
+
+function songExportFrames(channels, bodyFrames, gain) {
+  const frames = channels[0].length;
+  // Below half a PCM step, the exported sample rounds to silence.
+  const silence = 0.5 / (gain * 32767);
+  for (let frame = frames - 1; frame >= bodyFrames; frame--) {
+    if (Math.max(Math.abs(channels[0][frame]), Math.abs(channels[1][frame])) >= silence) {
+      return Math.min(frames, frame + 1 + RENDER_RATE / 10);
+    }
+  }
+  return bodyFrames;
+}
+
+async function saveMix(current, first, last, loop, documentName) {
+  const { window, bodyFrames } = exportWindow(current, first, last, loop);
+  await prepareBandSounds(new OfflineAudioContext(2, 1, RENDER_RATE), current.parts);
+  const rendered = await renderSection(current, window);
+  const channels = [0, 1].map((channel) => {
+    const audio = rendered.getChannelData(channel);
+    if (!loop) return audio.subarray(window.crop);
+    const bodyEnd = window.crop + bodyFrames;
+    const folded = audio.slice(window.crop, bodyEnd);
+    // Wrap early attacks into the end and ringing after the last bar into the start.
+    for (let index = 0; index < window.crop; index++) folded[bodyFrames - window.crop + index] += audio[index];
+    for (let index = bodyEnd; index < audio.length; index++) folded[(index - bodyEnd) % bodyFrames] += audio[index];
+    return folded;
+  });
+  let peak = 0;
+  for (const channel of channels) for (const value of channel) peak = Math.max(peak, Math.abs(value));
+  if (!Number.isFinite(peak)) toolError("The export contains an invalid audio sample.");
+  const gain = peak >= 32766.5 / 32767 ? 0.98 / peak : 1;
+  const frames = loop ? bodyFrames : songExportFrames(channels, bodyFrames, gain);
+  const { upload } = await soundIPC("export_begin", {
+    size: 44 + frames * 4, name: current.title?.trim() || documentName, first_bar: first, last_bar: last,
+  });
+  const write = (chunk, offset) => {
+    let text = "";
+    for (let i = 0; i < chunk.length; i += 8192) text += String.fromCharCode(...chunk.subarray(i, i + 8192));
+    return soundIPC("export_write", { upload, offset, data: btoa(text) }, true);
+  };
+  try {
+    await write(exportHeader(frames), 0);
+    for (let frame = 0; frame < frames; frame += EXPORT_CHUNK_FRAMES) {
+      await write(exportPCM(channels, gain, frame, Math.min(frame + EXPORT_CHUNK_FRAMES, frames)), 44 + frame * 4);
+    }
+    return { ...await soundIPC("export_finish", { upload }), mode: loop ? "loop" : "song",
+      bars: [first, last], frames, seconds: frames / RENDER_RATE,
+      sample_rate: RENDER_RATE, gain_db: Math.round(200 * Math.log10(gain)) / 10, peak: peak * gain };
+  } catch (error) {
+    try { await soundIPC("export_cancel", { upload }); } catch { /* The host removes unfinished transfers on exit. */ }
+    throw error;
+  }
+}
+
+async function mixRequest(args, exporting = false, wait = false) {
+  if (args.job) return mixJob(args.job);
+  await writePending();
+  if (exporting && pendingEdits.length) toolError("An edit is still pending. Retry the edit before exporting.");
+  const snapshot = await window.minerva.document.snapshot();
+  const current = parseSong(snapshot.text);
+  const loop = exporting ? (args.mode ?? (lpOn && lp ? "loop" : "song")) === "loop" : lpOn;
+  const selected = loop && lpOn ? lp : null;
+  const first = args.from_bar ?? (selected ? selected[0] + 1 : 1);
+  const last = args.to_bar ?? (args.from_bar == null && selected ? selected[1] + 1 : current.bars);
+  renderWindow(current, first, last, exporting);
+  const name = snapshot.path?.split(/[\\/]/).at(-1)?.replace(/\.minsong$/i, "") || "Untitled song";
+  const active = new Set(activeParts(current));
+  const excluded = current.parts.filter((part) => !active.has(part))
+    .map((part) => ({ id: part.id, part: part.name, reason: part.mute ? "muted" : "solo" }));
+  const request = startMixJob(() =>
+    exporting ? saveMix(current, first, last, loop, name) : checkMix(current, first, last), wait, excluded);
+  return { revision: snapshot.version, ...await request };
+}
+
+$("export").onclick = async () => {
+  if (!song) return;
+  if (peek != null) {
+    stat("Return to the current version before exporting.");
+    return;
+  }
+  const button = $("export");
+  button.disabled = true;
+  stat("Exporting WAV…");
+  try {
+    const { status, result, message } = await mixRequest({}, true, true);
+    stat(status === "done" ? `Exported ${result.path}` : `Export failed: ${message}`);
+  } catch (error) {
+    stat(`Export failed: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+};
+
+if (typeof window.minerva?.registerPanelTool === "function") {
+  registerMusicTool("instruments", async ({ query = "", get, user_agreed }) => {
+    if (!Object.keys(soundCatalog).length) await refreshRecordedCatalog();
+    const ids = get ? [instrumentId(get)] : Object.keys(INST).filter((id) =>
+      `${id} ${INST[id].n} ${INST[id].fam}`.toLowerCase().includes(query.toLowerCase()));
+    if (get && soundCatalog[ids[0]]) {
+      await refreshSoundStatus(ids[0]);
+      if (user_agreed === true) await getSound(ids[0]);
+    }
+    const defaults = Object.fromEntries(Object.keys(INST).map((id) => [id, { ...defK(id), retro: 0 }]));
+    const controls = [...KN, ["wires", "Snare wires"]].map(([key, label]) => {
+      const [min, max] = controlLimits(key);
+      return { key, label, min, max };
+    });
+    const shared = controls.filter(({ key }) => Object.values(defaults).every((part) => Object.hasOwn(part, key)))
+      .map((control) => ({ ...control, default: defaults.piano[control.key] }));
+    const extra = controls.filter(({ key }) => !shared.some((control) => control.key === key));
+    return {
+      shared_controls: shared,
+      instruments: ids.map((id) => {
+        const item = INST[id], status = soundCatalog[id] ?? null, initial = defaults[id];
+        const overrides = shared.filter(({ key, default: value }) => initial[key] !== value)
+          .map(({ key }) => [key, initial[key]]);
+        return { id, name: item.n, family: item.fam, drum: Boolean(item.drum), range: item.drum ? null : [noteName(item.lo), noteName(item.hi)],
+          controls: extra.filter(({ key }) => Object.hasOwn(initial, key)).map((control) => ({ ...control, default: initial[control.key] })),
+          control_defaults: Object.fromEntries(overrides), default_sound: initial.snd, choices: soundEntries({ inst: id, k: initial }),
+          recording: status, ...(get && status && !status.ready && !status.getting && user_agreed !== true
+            ? { next: "After the person agrees to the download, call again with get and user_agreed: true. They can also press Get in Music Studio." } : {}) };
+      }),
+    };
+  });
+  registerMusicTool("check", (args) => mixRequest(args));
+  registerMusicTool("export", (args) => mixRequest(args, true));
+}
+    </script>
+  </body>
+</html>

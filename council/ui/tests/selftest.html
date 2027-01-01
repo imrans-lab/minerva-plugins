@@ -169,10 +169,6 @@
                 .join(' ').toLowerCase().indexOf('invite') < 0;
             }));
 
-        check('the absent keep-as-a-note control is explained where it would be',
-          q(w, '#reading').textContent.indexOf('cannot create a note itself yet') > 0
-            && !q(w, '#reading [data-retain]'));
-
         // Back must restore the pane, the scroll position and the control used.
         var trigger = q(w, '#reading [data-open-source]');
         trigger.focus();
@@ -628,15 +624,6 @@
         check('the comparison says whether they cite anything in common',
           q(w, '#detail .superseded').textContent.indexOf('cite') > 0,
           q(w, '#detail .superseded').textContent);
-      })
-
-      // ---------------------------------------------------- an empty project
-      .then(function () { return open('case=inventory'); })
-
-      .then(function () {
-        check('an unasked council says where a consultation starts, and offers no fake control',
-          q(w, '#reading').textContent.indexOf('choose Council as its provider') > 0
-            && !q(w, '#reading [data-ask]'));
       })
 
       // ------------------------------------------ onboarding, from nothing

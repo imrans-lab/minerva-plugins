@@ -524,7 +524,21 @@ func _mount_page() -> void:
 	# exactly this.
 	if not resized.is_connected(_schedule_oversampling):
 		resized.connect(_schedule_oversampling)
-	cef.set("url", "file://" + ProjectSettings.globalize_path(_page_path))
+	cef.set("url", _local_file_url(ProjectSettings.globalize_path(_page_path)))
+
+
+static func _local_file_url(path: String) -> String:
+	var normalized := path.replace("\\", "/")
+	var parts := normalized.split("/", false)
+	var encoded := PackedStringArray()
+	for index in range(parts.size()):
+		var part := parts[index]
+		if index == 0 and part.length() == 2 and part.ends_with(":"):
+			encoded.append(part.left(1).uri_encode() + ":")
+		else:
+			encoded.append(part.uri_encode())
+	var prefix := "file://" if normalized.begins_with("//") else "file:///"
+	return prefix + "/".join(encoded)
 
 
 ## Coalesce a burst of `resized` into ONE density change.
@@ -705,12 +719,13 @@ func _on_page_message(raw: String) -> void:
 ## Send one request to the engine and persist whatever comes back. This is the
 ## only path by which the held record changes, and content_changed is emitted
 ## only when it actually did.
-func _relay_to_engine(message: Dictionary, read_current_only := false) -> Dictionary:
+func _relay_to_engine(message: Dictionary, read_current_only := false, use_latest_revision := false) -> Dictionary:
 	if _backend == null:
 		return _err(str(message.get("request_id", "")), _record.revision(), "internal",
 			"This panel is not mounted, so it cannot reach the Council backend.", false)
 	var epoch := _document_epoch
-	var outcome: Dictionary = await _backend.relay(message, _record.snapshot(), _record_for_epoch.bind(epoch), read_current_only)
+	var outcome: Dictionary = await _backend.relay(message, _record.snapshot(),
+		_record_for_epoch.bind(epoch), read_current_only, use_latest_revision)
 	if epoch != _document_epoch:
 		# A load or a note restore replaced the document while this was in
 		# flight. Its snapshot is the OLD document's, and adopting it would undo
@@ -804,6 +819,10 @@ func _wrapper_command(command: String, message: Dictionary, request_id: String,
 			return _ok(request_id, revision, {"view": view})
 		"wrapper.chat_handoff":
 			return await _chat_handoff(payload, request_id, revision)
+		"wrapper.ask_council":
+			return await _ask_council(payload, request_id, revision)
+		"wrapper.keep_conclusion":
+			return await _keep_conclusion(payload, request_id, revision)
 		"wrapper.get_preferences":
 			return _ok(request_id, revision, _read_preferences())
 		"wrapper.set_preference":
@@ -812,6 +831,64 @@ func _wrapper_command(command: String, message: Dictionary, request_id: String,
 			return await _models(request_id, revision)
 	return _err(request_id, revision, "internal",
 		"'%s' is not an operation this panel performs." % command, false)
+
+
+func _ask_council(payload: Dictionary, request_id: String, revision: int) -> Dictionary:
+	var question := str(payload.get("question", "")).strip_edges()
+	var definition_id := str(payload.get("definition_id", ""))
+	if _backend == null or _record.is_unreadable() or question.is_empty() \
+			or question.length() > 8000 or question.begins_with("/") or definition_id.is_empty():
+		return _err(request_id, revision, "internal", "Council could not start a consultation from this question.", false)
+	var definition_name := ""
+	for definition: Dictionary in _record.snapshot().get("definitions", []):
+		if definition.get("definition_id") == definition_id:
+			definition_name = str(definition.get("name", definition_id))
+			break
+	if definition_name.is_empty():
+		return _err(request_id, revision, "internal", "This council is no longer available.", false)
+	var answer: Dictionary = await _backend.ask_council(definition_id, question, _record_for_epoch.bind(_document_epoch))
+	if not bool(answer.get("ok", false)):
+		return _err(request_id, _record.revision(), "internal", "%s. %s" % [definition_name, answer.get("message", "")], false)
+	return _ok(request_id, _record.revision(), answer)
+
+
+func _keep_conclusion(payload: Dictionary, request_id: String, revision: int) -> Dictionary:
+	if _backend == null or _record.is_unreadable():
+		return _err(request_id, revision, "internal", "Council could not reach the notes in this project.", false)
+	var epoch := _document_epoch
+	var session_id := str(payload.get("session_id", ""))
+	var run_id := str(payload.get("run_id", ""))
+	var contribution_id := str(payload.get("contribution_id", ""))
+	var session: Dictionary = _record.find_session(session_id)
+	var text := ""
+	for run: Dictionary in session.get("runs", []):
+		if run.get("run_id") != run_id:
+			continue
+		var synthesis: Variant = run.get("synthesis")
+		if synthesis is Dictionary and synthesis.get("contribution_id") == contribution_id \
+				and synthesis.get("status") == "complete":
+			text = str(synthesis.get("text", ""))
+		break
+	if text.strip_edges().is_empty():
+		return _err(request_id, revision, "internal", "This conclusion is no longer available.", false)
+	for outcome: Dictionary in session.get("outcomes", []):
+		if outcome.get("run_id") == run_id and outcome.get("contribution_id") == contribution_id:
+			return _err(request_id, revision, "internal", "This conclusion already has a note in Kept.", false)
+	var title := "Council conclusion · " + str(session.get("question", "")).replace("\n", " ").replace("\r", " ").left(65)
+	var created: Dictionary = await _backend.create_note(title, text)
+	if not bool(created.get("ok", false)):
+		return _err(request_id, _record.revision(), "internal", str(created.get("message", "")), false)
+	var note: Dictionary = created.get("body", {})
+	var note_id := str(note.get("note_id", ""))
+	var linked := false
+	if not note_id.is_empty() and epoch == _document_epoch:
+		var result := await _relay_to_engine({
+			"request_id": request_id, "command": "outcome.retain",
+			"payload": {"session_id": session_id, "run_id": run_id, "contribution_id": contribution_id,
+				"note_ref": note_id, "note_label": title},
+		}, false, true)
+		linked = bool(result.get("ok", false))
+	return _ok(request_id, _record.revision(), {"linked": linked, "note_name": title})
 
 
 ## Hand the selected contributions to the chat this session is bound to.
@@ -882,7 +959,7 @@ func _write_preferences(payload: Dictionary) -> Dictionary:
 		return {"stored": false, "reason": "Council could not write its preferences file."}
 	file.store_string(JSON.stringify(_preferences))
 	file.close()
-	return {"stored": true, "text_scale": scale}
+	return {"stored": true, "text_scale": wanted_scale}
 
 
 ## The models Minerva has enabled, for the page's model controls.

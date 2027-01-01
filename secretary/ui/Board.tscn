@@ -1,0 +1,93 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="board.gd" id="1_board"]
+
+[node name="Board" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_top = 8
+script = ExtResource("1_board")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+
+[node name="Actions" type="HFlowContainer" parent="Layout"]
+
+[node name="Refresh" type="Button" parent="Layout/Actions"]
+unique_name_in_owner = true
+text = "Refresh"
+
+[node name="ShowDone" type="CheckButton" parent="Layout/Actions"]
+unique_name_in_owner = true
+text = "Show done"
+
+[node name="Done" type="Button" parent="Layout/Actions"]
+unique_name_in_owner = true
+disabled = true
+text = "Done"
+
+[node name="OpenItem" type="Button" parent="Layout/Actions"]
+unique_name_in_owner = true
+disabled = true
+text = "Open tracker item"
+
+[node name="SessionPerson" type="OptionButton" parent="Layout/Actions"]
+unique_name_in_owner = true
+visible = false
+
+[node name="SessionLinks" type="OptionButton" parent="Layout/Actions"]
+unique_name_in_owner = true
+disabled = true
+fit_to_longest_item = false
+
+[node name="Feedback" type="Label" parent="Layout"]
+unique_name_in_owner = true
+mouse_filter = 1
+autowrap_mode = 3
+text = "Reading the desk…"
+
+[node name="SessionStatus" type="Label" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+autowrap_mode = 3
+
+[node name="DeskSetup" type="Button" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 0
+
+[node name="ActionFeedback" type="RichTextLabel" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+fit_content = true
+scroll_active = false
+selection_enabled = true
+
+[node name="Scroll" type="ScrollContainer" parent="Layout"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Work" type="VBoxContainer" parent="Layout/Scroll"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Details" type="RichTextLabel" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 110)
+selection_enabled = true
+
+[node name="Poll" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 15.0
+
+[node name="SessionExpiry" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 45.0
+one_shot = true

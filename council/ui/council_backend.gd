@@ -41,6 +41,9 @@ const MODELS_CHANNEL := "minerva_council_models"
 ## whole reason Council can use it: there is no path here that could pick a
 ## destination from whichever tab happens to be focused.
 const SEND_MESSAGE_CHANNEL := "capability:mcp.proxy:minerva_send_message"
+const CREATE_CHAT_CHANNEL := "capability:mcp.proxy:minerva_create_chat"
+const CHOOSE_COUNCIL_CHANNEL := "minerva_council_chat_generate"
+const CREATE_NOTE_CHANNEL := "capability:mcp.proxy:minerva_create_note"
 
 ## How long the panel waits for one hop. The broker gives the backend 1800 s;
 ## these calls are local engine work and a wait this long already means the
@@ -126,7 +129,8 @@ func adoptable_document_id() -> String:
 	return str(lease.get("document_id", ""))
 
 
-func relay(request: Dictionary, record: Dictionary, current_record := Callable(), read_current_only := false) -> Dictionary:
+func relay(request: Dictionary, record: Dictionary, current_record := Callable(),
+		read_current_only := false, use_latest_revision := false) -> Dictionary:
 	var request_id := str(request.get("request_id", ""))
 	await _acquire()
 	# A queued exchange must read the durable record after acquiring the store.
@@ -162,6 +166,18 @@ func relay(request: Dictionary, record: Dictionary, current_record := Callable()
 	if not expected.is_empty():
 		request["expected_project_id"] = expected
 	var generation := _seed_generation
+	if use_latest_revision:
+		# The note exists. Read the engine after acquiring the lease so an
+		# earlier round can finish before we stamp the request that links it.
+		var refreshed := await _send(COMMAND_CHANNEL, {"request_id": request_id + "-revision",
+			"command": "snapshot.get", "expected_project_id": expected, "payload": {}})
+		var latest: Dictionary = refreshed.get("body", {})
+		if generation != _seed_generation or not bool(latest.get("ok", false)):
+			_release()
+			return {"reply": _failure(request_id, revision, "stale_revision",
+				"Council could not read the current consultation before linking its note.", true), "snapshot": carried}
+		revision = int(latest.get("snapshot_revision", revision))
+		request["base_revision"] = revision
 	var sent := await _send(COMMAND_CHANNEL, request)
 	if generation != _seed_generation:
 		_release()
@@ -221,6 +237,58 @@ func relay(request: Dictionary, record: Dictionary, current_record := Callable()
 ## host, which is what makes it the answer after a user enables a model.
 func models() -> Dictionary:
 	return await _send(MODELS_CHANNEL, {})
+
+
+func ask_council(definition_id: String, question: String, current_record: Callable) -> Dictionary:
+	var base_name := "Council · " + question.replace("\n", " ").replace("\r", " ").left(65)
+	var created: Dictionary
+	var name := base_name
+	for i in range(1, 101):
+		name = base_name if i == 1 else "%s (%d)" % [base_name, i]
+		created = await _send(CREATE_CHAT_CHANNEL, {
+			"name": name, "provider": "plugin:council:council", "show": true,
+		})
+		if not bool(created.get("ok", false)):
+			match str(created.get("code", "")):
+				"permission_denied":
+					created["message"] = "In Plugin Manager, allow minerva_create_chat for Council, then try again."
+				"plugin_not_running", "model_not_available":
+					created["message"] = "Council’s chat entry is unavailable. Start the Council plugin and try again."
+			return created
+		if not bool(created.body.get("already_existed", false)):
+			break
+	var chat: Dictionary = created.get("body", {})
+	var chat_id := str(chat.get("chat_id", ""))
+	if chat_id.is_empty() or bool(chat.get("already_existed", false)):
+		return {"ok": false, "message": "Council could not reserve a new chat. Try a different question title."}
+
+	await _acquire()
+	var record: Dictionary = current_record.call()
+	var choice: Dictionary = {}
+	if not record.is_empty():
+		var seeded := await _ensure_seeded(record)
+		choice = seeded if not bool(seeded.get("ok", false)) else await _send(CHOOSE_COUNCIL_CHANNEL, {
+			"chat_id": chat_id, "entry_id": "council", "text": "/council " + definition_id,
+		})
+	_release()
+	var answer: Dictionary = choice.get("body", {})
+	if choice.get("code") == "plugin_not_running":
+		return {"ok": false, "message": "Chat “%s” was created. Start the Council plugin and try again." % name}
+	if answer.get("kind") != "answer" or current_record.call().is_empty():
+		return {"ok": false, "message": "Council did not accept the selection for chat “%s”. Nothing was asked." % name}
+	if not bool(chat.get("shown", false)):
+		return {"ok": true, "chat_id": chat_id, "name": name, "sent": false}
+	var sent := await _send(SEND_MESSAGE_CHANNEL, {"chat_id": chat_id, "message": question})
+	if not bool(sent.get("ok", false)):
+		return {"ok": false, "message": "The question may not have reached Council. Check chat “%s”. %s" % [name, sent.get("message", "")]}
+	return {"ok": true, "chat_id": chat_id, "name": name, "sent": true}
+
+
+func create_note(title: String, text: String) -> Dictionary:
+	var result := await _send(CREATE_NOTE_CHANNEL, {"title": title, "content": text})
+	if result.get("code") == "permission_denied":
+		result["message"] = "In Plugin Manager, allow minerva_create_note for Council, then try again."
+	return result
 
 
 ## Hand `text` to the chat `chat_id` names. The caller resolves the id from the
@@ -460,7 +528,7 @@ func _send(channel: String, payload: Dictionary) -> Dictionary:
 	if not bool(result.get("success", false)):
 		var code: String = str(result.get("error_code", ""))
 		return {"ok": false, "retryable": code != "permission_denied",
-			"code": code if code in ["timeout", "payload_too_large"] else "internal",
+			"code": code if code in ["timeout", "payload_too_large", "permission_denied", "plugin_not_running", "model_not_available"] else "internal",
 			"message": _explain_transport_failure(code, str(result.get("error_message", "")))}
 
 	var body: Variant = result.get("result", {})

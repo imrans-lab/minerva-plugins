@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Generated panel. Edit ui/src and run node ui/build.mjs. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pathfinder</title>
+  <style>
+  /* @include panel.css */
+  </style>
+</head>
+<body>
+  <main>
+    <header class="page-head">
+      <h1>Pathfinder</h1>
+      <button type="button" id="undo" hidden>Undo</button>
+    </header>
+    <p id="status" role="status"></p>
+    <form id="analysis" hidden>
+      <section>
+        <label>Background<textarea id="background" maxlength="10000" rows="5" required></textarea></label>
+        <label>Goals<textarea id="goals" maxlength="3000" rows="3" required></textarea></label>
+        <p class="muted">Your background and goals are sent to the chat named below and the model chosen there, and are saved in this scenario file.</p>
+        <label class="web-search"><input id="web-search" type="checkbox"> Also search the web with Claude Code. This gives the chat the use of a Minerva terminal to start Claude Code.</label>
+        <button type="submit" id="analyze" disabled>Start analysis</button>
+        <p id="chat-name" class="muted" hidden></p>
+        <p id="chat-status" role="status" hidden></p>
+      </section>
+    </form>
+    <div class="scenario" id="picture" hidden>
+      <div class="column">
+        <section class="cloth" aria-label="Possible paths">
+          <h2>Possible paths</h2>
+          <svg id="threads" viewBox="0 0 440 288" role="img" aria-label="Path strengths. Thicker lines show higher ratings. Dashed lines are not rated yet.">
+            <defs><pattern id="weft" width="8" height="8" patternUnits="userSpaceOnUse">
+              <path d="M0 2h4M4 6h4" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/>
+            </pattern></defs>
+            <rect width="440" height="288" fill="url(#weft)"/>
+            <g id="thread-lines"></g>
+            <g id="milestones"></g>
+            <circle cx="220" cy="20" r="5" fill="#fbeef4"/>
+            <text x="232" y="25">Now</text>
+          </svg>
+          <div class="paths" id="paths"></div>
+        </section>
+        <section>
+          <h2>Your priorities</h2>
+          <div id="priorities"></div>
+        </section>
+        <section id="questions-card" hidden>
+          <h2>Questions</h2>
+          <div id="questions"></div>
+        </section>
+      </div>
+      <div class="column">
+        <section aria-labelledby="selected-name" id="selected">
+          <h2 id="selected-name" tabindex="-1"></h2>
+          <p id="path-reason" class="muted"></p>
+          <ol id="stages" class="stages"></ol>
+          <div id="wages"></div>
+          <div id="ratings"></div>
+          <div id="experiment"></div>
+        </section>
+        <section id="sources-card" hidden>
+          <h2>Research sources</h2>
+          <ul id="sources"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+  /* @include model.mjs */
+  /* @include panel.mjs */
+  /* @include chat.mjs */
+  </script>
+</body>
+</html>

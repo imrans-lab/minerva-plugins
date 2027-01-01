@@ -1,0 +1,196 @@
+{
+  "id": "music_studio",
+  "name": "Music Studio",
+  "version": "0.1.2",
+  "description": "Compose and edit songs with a person and an agent in standard notation and tablature. Play the whole band, loop a passage, and export a stereo WAV.",
+  "price": {"amount_minor": 0, "currency": "USD"},
+  "host_api_version": "2",
+  "release_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "macos-universal",
+    "windows-x86_64"
+  ],
+  "backend": {
+    "transport": "stdio",
+    "entrypoint": "./music-studio-plugin"
+  },
+  "setup": {
+    "requires": [{ "tool": "go", "min": "1.22" }],
+    "steps": [
+      { "type": "go_build", "package": "./", "output": "music-studio-plugin" }
+    ]
+  },
+  "permissions": { "network": { "mode": "unrestricted" } },
+  "ui": {
+    "ipc_messages": [
+      "music_studio_sound_catalog",
+      "music_studio_sound_status",
+      "music_studio_sound_get",
+      "music_studio_sound_assets",
+      "music_studio_sound_chunk",
+      "music_studio_sound_font_chunk",
+      "music_studio_sound_fonts",
+      "music_studio_sound_import_begin",
+      "music_studio_sound_import_write",
+      "music_studio_sound_import_finish",
+      "music_studio_sound_import_cancel",
+      "music_studio_sound_export_begin",
+      "music_studio_sound_export_write",
+      "music_studio_sound_export_finish",
+      "music_studio_sound_export_cancel"
+    ],
+    "panels": [
+      {
+        "name": "Music Studio",
+        "kind": "html",
+        "entry": "ui/MusicStudio.html",
+        "render_mode": "paired_dsl",
+        "file_extensions": [".minsong"],
+        "file_actions": ["open", "create"]
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "minerva_music_studio_context",
+      "description": "Read the song revision, signature, transport, mute and solo, and numbered versions. Playhead follows viewing_version while parts describes the editable song. Here means the selected bars or the active loop.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_read",
+      "description": "Outline the song without a part, or read notes in a 1-based bar range for a part name or ID. Each row has 12 or 16 sixteenth slots. Use - for no attack, C4/4@88 for pitch, duration in slots and velocity, commas for chords, ~1 for a string number, and x@88 for a drum hit. A complete 3/4 pitched bar is C4/4@88 - - - E4/4@88 - - - - - - -. A drum bar is x@88 - - - x@75 - - - x@88 - - -. Follow next_bar if present.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string", "description": "Use the Music Studio panel view from minerva_list_editors."},
+          "part": {"type": "string"},
+          "from_bar": {"type": "integer", "minimum": 1},
+          "to_bar": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_edit",
+      "description": "Apply ordered changes as one Undo step at the current revision. Stale replies include current notes. Use part names or IDs and 1-based bars. create_song takes bars, meter, tempo and fifths. set_key changes the signature and leaves pitches unchanged. add_bars and remove_bars count from the end. write_bars uses read notation. set_sound uses controls from instruments. keep_version can replace the oldest. restore_version uses the submitted revision's number and restores parts and bar count. Tempo and key stay current. Poll clipping jobs with check.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string", "description": "Use the Music Studio panel view from minerva_list_editors."},
+          "revision": {"type": "integer", "minimum": 0},
+          "changes": {
+            "type": "array", "minItems": 1, "maxItems": 64,
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {"type": "string", "enum": [
+                  "create_song", "set_tempo", "set_key", "add_bars", "remove_bars",
+                  "add_instrument", "swap_instrument", "remove_instrument", "duplicate_instrument", "rename_instrument",
+                  "write_bars", "copy_bars", "repeat_bars", "transpose", "fade", "clear", "set_sound",
+                  "keep_version", "restore_version"
+                ]},
+                "part": {"type": "string"},
+                "from_bar": {"type": "integer", "minimum": 1},
+                "to_bar": {"type": "integer", "minimum": 1},
+                "bars": {"type": "integer", "minimum": 1, "description": "Song length for create_song or count to add or remove at the end."},
+                "meter": {"type": "string", "enum": ["3/4", "4/4"]},
+                "tempo": {"type": "number", "minimum": 60, "maximum": 200, "description": "BPM. Use a whole number for create_song."},
+                "fifths": {"type": "integer", "minimum": -7, "maximum": 7, "description": "Key signature. Negative values are flats."},
+                "title": {"type": "string", "maxLength": 160},
+                "credit": {"type": "string", "maxLength": 160},
+                "instrument": {"type": "string"},
+                "name": {"type": "string", "description": "Name for add, duplicate or rename."},
+                "rows": {"type": "array", "items": {"type": "string"}},
+                "destination_bar": {"type": "integer", "minimum": 1},
+                "times": {"type": "integer", "minimum": 1},
+                "semitones": {"type": "integer"},
+                "direction": {"type": "string", "enum": ["in", "out"]},
+                "control": {"type": "string"},
+                "value": {"type": ["string", "number"]},
+                "version": {"type": "integer", "minimum": 1, "description": "Version number from context at the submitted revision."},
+                "replace_oldest": {"type": "boolean", "description": "Allow dropping the oldest version when five are kept."}
+              },
+              "required": ["action"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["revision", "changes"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_playback",
+      "description": "Move the playhead, play, stop, loop bars, mute or solo. Bars are 1-based and inclusive. Play may report starting while recordings load. Mute or solo all named parts in one Undo step.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "editor_name": {"type": "string"},
+          "view_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["go_to_bar", "play", "stop", "set_loop", "clear_loop", "mute", "solo"]},
+          "bar": {"type": "integer", "minimum": 1, "description": "Destination for go_to_bar."},
+          "from_bar": {"type": "integer", "minimum": 1, "description": "First bar for set_loop, or optional starting bar for play."},
+          "to_bar": {"type": "integer", "minimum": 1, "description": "Last bar for set_loop. Defaults to the first bar."},
+          "parts": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Part names or IDs for mute and solo."},
+          "enabled": {"type": "boolean", "description": "Turn mute or solo on or off for all selected parts."}
+        },
+        "required": ["action"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_instruments",
+      "description": "Search playable instruments, sound choices, control limits and defaults, source, license and readiness. shared_controls apply to every instrument. Each instrument lists its extra controls. control_defaults overrides the shared defaults. Set get to an instrument ID to see its recording size, source, license and status. After the person agrees to that download, send get with user_agreed set to true to start it. An omitted, empty or false user_agreed only checks status. Poll with get alone to see getting, ready or an error. Recorded when available uses a local recording if ready and falls back to synthesized sound otherwise. Use Volume and Left/right to balance the band. Check for quiet parts and clipping before raising levels.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "query": {"type": "string"}, "get": {"type": "string"},
+          "user_agreed": {"type": ["boolean", "string", "null"], "enum": [true, false, "", null],
+            "description": "True only after the person agreed to download the recording named by get."}},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_check",
+      "description": "Check mix and part loudness, clipping, omissions and early stops. Defaults to the loop or whole song. Start without job, then poll by job ID. An edit's clipping job reports newly clipped samples.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "from_bar": {"type": "integer", "minimum": 1}, "to_bar": {"type": "integer", "minimum": 1}, "job": {"type": "string"}},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_music_studio_export",
+      "description": "Export a stereo 48 kHz WAV and name omitted parts. Loop folds the tail into the start, song keeps the tail. Defaults to the active loop or whole song. Use mode loop with from_bar and to_bar to export another loop. Poll by job ID for the path, length and gain adjustment.",
+      "executor": "panel",
+      "input_schema": {
+        "type": "object",
+        "properties": {"editor_name": {"type": "string"}, "view_id": {"type": "string"}, "from_bar": {"type": "integer", "minimum": 1}, "to_bar": {"type": "integer", "minimum": 1}, "job": {"type": "string"}, "mode": {"type": "string", "enum": ["loop", "song"]}},
+        "additionalProperties": false
+      }
+    }
+  ],
+  "editor_items": [
+    {
+      "id": "new_music_studio_song",
+      "name": "New Song",
+      "panel": "Music Studio",
+      "default_filename": "untitled.minsong"
+    }
+  ]
+}

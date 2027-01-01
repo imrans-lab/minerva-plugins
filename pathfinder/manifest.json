@@ -1,0 +1,222 @@
+{
+  "id": "pathfinder",
+  "name": "Pathfinder",
+  "version": "0.2.0",
+  "description": "Explore a first career, career change, or study options from your background and goals. Compare paths against your priorities, consult public career sources, and plan a small first experiment in Minerva.",
+  "price": {
+    "amount_minor": 0,
+    "currency": "USD"
+  },
+  "host_api_version": "2",
+  "release_targets": [
+    "linux-x86_64",
+    "linux-arm64",
+    "macos-universal",
+    "windows-x86_64"
+  ],
+  "backend": {
+    "transport": "stdio",
+    "entrypoint": "./pathfinder-plugin"
+  },
+  "setup": {
+    "requires": [
+      {
+        "tool": "go",
+        "min": "1.25"
+      }
+    ],
+    "steps": [
+      {
+        "type": "go_build",
+        "package": "./",
+        "output": "pathfinder-plugin"
+      }
+    ]
+  },
+  "permissions": {
+    "host_events": ["chat.turn_completed"],
+    "network": {
+      "mode": "unrestricted"
+    },
+    "host_capabilities": [
+      "mcp.proxy:minerva_create_focused_chat",
+      "mcp.proxy:minerva_send_message",
+      "mcp.proxy:minerva_list_chats"
+    ]
+  },
+  "ui": {
+    "panels": [
+      {
+        "name": "Pathfinder",
+        "kind": "html",
+        "entry": "ui/Pathfinder.html",
+        "render_mode": "paired_dsl",
+        "file_extensions": [
+          ".minpath"
+        ],
+        "file_actions": [
+          "open",
+          "create"
+        ]
+      }
+    ]
+  },
+  "editor_items": [
+    {
+      "id": "new_pathfinder_scenario",
+      "name": "New Pathfinder Scenario",
+      "panel": "Pathfinder",
+      "default_filename": "untitled.minpath"
+    }
+  ],
+  "events": [
+    {"name": "pathfinder.turn_finished", "description": "Reports the chat ID and outcome when a chat answer finishes."}
+  ],
+  "tools": [
+    {
+      "name": "minerva_pathfinder_context",
+      "executor": "panel",
+      "description": "Read the current Pathfinder picture and revision. Supply the active scenario code. Use path_id for one full path. Add document_id only when Minerva asks you to choose a panel.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scenario_code": {"type": "string", "pattern": "^[a-z0-9]{6}$"},
+          "path_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"}
+        },
+        "required": ["scenario_code"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "minerva_pathfinder_write_turn",
+      "executor": "panel",
+      "description": "Apply one Pathfinder write at the given revision and return its revision. Supply only the parts you mean to change. Paths, priorities and questions replace their lists using stable IDs. Ratings update individual path/priority pairs. Experiments update individual paths. Each changed item needs a reason. One successful write is one Undo step.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scenario_code": {"type": "string", "pattern": "^[a-z0-9]{6}$"},
+          "revision": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "name": {"type": "string", "maxLength": 40},
+                "stages": {
+                  "type": "array",
+                  "items": {"type": "string", "maxLength": 40},
+                  "minItems": 1,
+                  "maxItems": 5
+                },
+                "occupationCode": {
+                  "type": "string",
+                  "maxLength": 7,
+                  "description": "Official occupation code NN-NNNN, if verified"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "url": {"type": "string", "maxLength": 300, "description": "HTTPS source address"},
+                      "date": {"type": "string", "maxLength": 10, "description": "Date in YYYY-MM-DD form"}
+                    },
+                    "required": ["url", "date"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 5
+                },
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["id", "name", "stages", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 3,
+            "maxItems": 5
+          },
+          "priorities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "name": {"type": "string", "maxLength": 40},
+                "weight": {"type": "integer", "minimum": 1, "maximum": 5},
+                "changeReason": {"type": "string", "maxLength": 240},
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["id", "name", "weight", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "maxItems": 6
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "priority": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "value": {"type": "integer", "minimum": 1, "maximum": 5},
+                "basis": {"enum": ["judgment", "source"]},
+                "changeReason": {"type": "string", "maxLength": 240},
+                "why": {"type": "string", "maxLength": 240},
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "url": {"type": "string", "maxLength": 300, "description": "HTTPS source address"},
+                    "date": {"type": "string", "maxLength": 10, "description": "Date in YYYY-MM-DD form"}
+                  },
+                  "required": ["url", "date"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["path", "priority", "value", "basis", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 30
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "text": {"type": "string", "maxLength": 160},
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["id", "text", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 3
+          },
+          "experiments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,23}$"},
+                "activity": {"type": "string", "maxLength": 240},
+                "cost": {"type": "string", "maxLength": 240},
+                "learn": {"type": "string", "maxLength": 240},
+                "why": {"type": "string", "maxLength": 240}
+              },
+              "required": ["path", "activity", "cost", "learn", "why"],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 5
+          },
+          "age": {"type": ["integer", "null"], "minimum": 0, "maximum": 125}
+        },
+        "required": ["scenario_code", "revision"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

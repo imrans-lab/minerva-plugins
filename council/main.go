@@ -13,6 +13,7 @@ package main
 
 import (
 	"bufio"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -31,9 +32,6 @@ const (
 	protocolVersion = "2024-11-05"
 	serverName      = "council"
 
-	// serverVersion must equal the version in manifest.json; a test pins it.
-	serverVersion = "0.1.2"
-
 	// maxLine bounds one protocol line. It is generous next to the engine's own
 	// transport budget so an oversized request is refused by the protocol with
 	// a readable error rather than truncated by the reader. A line above it is
@@ -44,6 +42,24 @@ const (
 	// assembled across reads, up to maxLine.
 	readBuffer = 64 << 10
 )
+
+//go:embed manifest.json
+var manifestBytes []byte
+
+var serverVersion = readManifestVersion()
+
+func readManifestVersion() string {
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+		panic(fmt.Errorf("read embedded Council manifest: %w", err))
+	}
+	if manifest.Version == "" {
+		panic("embedded Council manifest is missing its version")
+	}
+	return manifest.Version
+}
 
 // ---------------------------------------------------------------------------
 // JSON-RPC 2.0 envelopes
@@ -253,17 +269,13 @@ func serve(in io.Reader, out io.Writer, reg *registry, chat *stdioChatHost, prov
 			if !isNotification {
 				send(handleInitialize(msg.ID))
 			}
-			// Council introduces itself to the host only once the host has
-			// introduced itself here: registering a chat provider means asking
-			// the host a question, and the answer arrives on the very stream
-			// this handshake just established. It runs on its own goroutine so
-			// the reply above is not held behind two host round trips.
-			if provider != nil && !announced {
+		case "notifications/initialized":
+			// Minerva accepts capability requests once it has validated our
+			// initialize result and sent this notification.
+			if isNotification && provider != nil && !announced {
 				announced = true
 				go provider.announce()
 			}
-		case "notifications/initialized":
-			// No-op: the host sends it after our initialize result.
 		case "tools/list":
 			if !isNotification {
 				send(handleToolsList(msg.ID, reg))
@@ -271,6 +283,9 @@ func serve(in io.Reader, out io.Writer, reg *registry, chat *stdioChatHost, prov
 		case "tools/call":
 			if isNotification {
 				break
+			}
+			if provider != nil {
+				provider.prepareChatCall(msg.Params)
 			}
 			// On its own goroutine: a Council round is a tools/call that can
 			// last minutes, and the reads, waits and cancels that make it

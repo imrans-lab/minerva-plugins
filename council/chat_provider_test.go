@@ -512,6 +512,61 @@ func TestCouncilChatCancelStopsTheRound(t *testing.T) {
 	}
 }
 
+func TestCouncilChatResumesOneRoundAfterItFinishes(t *testing.T) {
+	store, err := session.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetClock(func() string { return "2026-01-01T00:00:00Z" })
+	host := newProviderHost(t, store)
+	host.holdChat()
+	defer host.openChat()
+	host.rpc(1, "initialize", map[string]any{})
+	registration := host.awaitCapability("host.chat_providers.register")
+	metadata, _ := registration.Args["metadata"].(map[string]any)
+	if metadata["resumable"] != true || metadata["interrupt_in_place"] != true || registration.Args["cancel_tool"] != chatCancelTool {
+		t.Fatalf("Council must register a resumable, interruptible turn: %v", registration.Args)
+	}
+	seedWorkshopCouncil(t, host, store, 2)
+
+	const chatID, token = "chat-slow-council", "minerva:turn:1"
+	args := map[string]any{
+		"chat_id": chatID, "entry_id": chatEntryID, "text": "Should the workshop accept the trial order?",
+		"operation_token": token, "wait_budget_ms": 1000,
+	}
+	first := host.tool(3, chatGenerateTool, args)
+	if str(first["kind"]) != session.ChatPending || first["operation_token"] != token {
+		t.Fatalf("the initial wait must report pending with the host token: %v", first)
+	}
+	args["text"], args["resume"] = "", true
+	second := host.tool(4, chatGenerateTool, args)
+	if str(second["kind"]) != session.ChatPending || second["operation_token"] != token {
+		t.Fatalf("the first resume must still report pending with the same token: %v", second)
+	}
+
+	sessionID := sessionBoundTo(t, store, chatID)
+	runs, _ := sessionRecord(t, store, sessionID)["runs"].([]any)
+	if len(runs) != 1 {
+		t.Fatalf("the first resume must keep exactly one recorded round, got %d", len(runs))
+	}
+	run, _ := runs[0].(map[string]any)
+	host.openChat()
+	settled := payloadOf(t, host.tool(5, "minerva_council_command", map[string]any{
+		"request_id": "req-observe-finished-round", "command": "run.await", "wait_seconds": 10,
+		"payload": map[string]any{"session_id": sessionID, "run_id": run["run_id"]},
+	}))
+	if str(settled["status"]) != "complete" {
+		t.Fatalf("the round must be complete before the last resume: %v", settled)
+	}
+	final := host.tool(6, chatGenerateTool, args)
+	if str(final["kind"]) != session.ChatAnswer || !strings.Contains(str(final["text"]), "The bench answered.") {
+		t.Fatalf("resuming a settled round must return the chair's answer: %v", final)
+	}
+	if count := runCount(t, store, sessionID); count != 1 {
+		t.Fatalf("the last resume must still have exactly one recorded round, got %d", count)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // readers over the engine's own exported record
 // ---------------------------------------------------------------------------

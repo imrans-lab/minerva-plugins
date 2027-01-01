@@ -45,6 +45,8 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from pack_release import archive_name as release_archive_name, entrypoint_name
+
 
 class Failure(Exception):
     pass
@@ -78,7 +80,7 @@ def archive_name(raw: str) -> str:
     entirely. Strip the prefix once, then reject anything that is absolute or
     walks upward, judged on the path's own components rather than on substrings.
     """
-    if raw.startswith("/"):
+    if raw.startswith("/") or "\\" in raw or ":" in raw:
         raise Failure(f"{raw!r} would extract outside the plugin directory")
     name = raw[2:] if raw.startswith("./") else raw
     name = name.rstrip("/")
@@ -90,10 +92,10 @@ def archive_name(raw: str) -> str:
     return str(PurePosixPath(name))
 
 
-def extract(archive: Path, into: Path) -> list:
+def extract(archive: Path, into: Path) -> dict[str, int]:
     """Extract under vetted names, refusing any member that escapes `into`."""
-    names = []
-    wanted = []
+    names: dict[str, int] = {}
+    wanted: list[tarfile.TarInfo] = []
     with tarfile.open(archive, "r:gz") as tar:
         for member in tar.getmembers():
             name = archive_name(member.name)
@@ -106,7 +108,7 @@ def extract(archive: Path, into: Path) -> list:
             member.name = name
             wanted.append(member)
             if member.isfile():
-                names.append(name)
+                names[name] = member.mode
         # Members were checked above, so the permissive filter is deliberate:
         # the "data" filter clamps modes and would strip the entrypoint's
         # executable bit, which is one of the things being verified.
@@ -119,22 +121,22 @@ def extract(archive: Path, into: Path) -> list:
     return names
 
 
-def declared_paths(manifest: dict) -> list:
+def declared_paths(manifest: dict, target: str) -> list[str]:
     """The files the manifest itself names, which the host resolves at mount."""
-    paths = [manifest["backend"]["entrypoint"].lstrip("./")]
+    paths = [entrypoint_name(manifest, target)]
     for panel in manifest.get("ui", {}).get("panels", []):
         paths.append(panel["entry_scene"])
         paths.extend(panel.get("scripts", []))
     return paths
 
 
-def check_layout(root: Path, names: list, repo_manifest: dict) -> None:
+def check_layout(root: Path, names: dict[str, int], repo_manifest: dict, target: str) -> None:
     present = set(names)
 
     packed_path = root / "manifest.json"
     if not packed_path.exists():
         raise Failure("the archive has no manifest.json at its root")
-    packed = json.loads(packed_path.read_text())
+    packed = json.loads(packed_path.read_text(encoding="utf-8"))
     if "setup" in packed:
         raise Failure("the packed manifest still carries the source-lane `setup` stanza")
     expected = {k: v for k, v in repo_manifest.items() if k != "setup"}
@@ -144,13 +146,13 @@ def check_layout(root: Path, names: list, repo_manifest: dict) -> None:
         )
         raise Failure(f"the packed manifest differs from the repository manifest in {differing}")
 
-    for path in declared_paths(packed):
+    for path in declared_paths(packed, target):
         if path not in present:
             raise Failure(f"the manifest declares {path}, which the archive does not carry")
 
-    entrypoint = root / packed["backend"]["entrypoint"].lstrip("./")
-    if not os.access(entrypoint, os.X_OK):
-        raise Failure(f"{entrypoint.name} is not executable; the host would fail to start it")
+    entrypoint = entrypoint_name(packed, target)
+    if not names[entrypoint] & 0o111:
+        raise Failure(f"{entrypoint} is not executable in the archive")
 
     for path in ("ui/panel.html", "README.md", "LICENSE.md"):
         if path not in present:
@@ -183,7 +185,7 @@ def read_sums(root: Path) -> dict:
     return sums
 
 
-def check_sums(root: Path, names: list) -> list:
+def check_sums(root: Path, names: dict[str, int]) -> list[str]:
     """Return the files whose digest disagrees with SHA256SUMS, or are absent."""
     if SUMS not in names:
         raise Failure(f"the archive has no {SUMS}")
@@ -202,7 +204,7 @@ def check_sums(root: Path, names: list) -> list:
     return bad
 
 
-def check_falsifiers(root: Path, names: list) -> None:
+def check_falsifiers(root: Path, names: dict[str, int]) -> None:
     """Prove the checksum step can fail, on the two ways an asset goes wrong."""
     victim = root / sorted(n for n in names if n != SUMS)[0]
     original = victim.read_bytes()
@@ -250,15 +252,20 @@ def check_escape_is_refused() -> None:
             raise Failure(f"a member named {name!r} was extracted instead of refused")
 
 
-def check_smoke(root: Path, manifest: dict, smoke: Path) -> None:
+def check_smoke(root: Path, manifest: dict, target: str, smoke: Path) -> None:
     """Start the packed binary where a marketplace user would: an extracted
     archive, nothing else in the directory, and no Go or Node on PATH."""
-    entrypoint = root / manifest["backend"]["entrypoint"].lstrip("./")
+    entrypoint = root / entrypoint_name(manifest, target)
     env = {
-        "PATH": "/usr/bin:/bin",
-        "HOME": os.environ.get("HOME", str(root)),
+        "PATH": os.pathsep.join(("/usr/bin", "/bin")),
+        "HOME": str(root),
+        "PYTHONUTF8": "1",
         "PLUGIN_SMOKE_TIMEOUT_SECONDS": os.environ.get("PLUGIN_SMOKE_TIMEOUT_SECONDS", "30"),
     }
+    if os.name == "nt":
+        system_root = os.environ["SystemRoot"]
+        env["SystemRoot"] = system_root
+        env["PATH"] = os.pathsep.join((str(Path(system_root) / "System32"), system_root))
     # A toolchain on the base system PATH weakens this check but does not
     # invalidate it — what the marketplace claim rests on is that the binary
     # needs no checkout and calls no compiler, and it is still being started
@@ -275,7 +282,7 @@ def check_smoke(root: Path, manifest: dict, smoke: Path) -> None:
     # Independence is carried by cwd and the reduced PATH, not by the spelling.
     result = subprocess.run(
         [sys.executable, str(smoke.resolve()), str(entrypoint.resolve())],
-        cwd=root, env=env, capture_output=True, text=True,
+        cwd=root, env=env, capture_output=True, text=True, encoding="utf-8",
     )
     sys.stdout.write(result.stdout)
     if result.returncode != 0:
@@ -289,20 +296,25 @@ def main(argv) -> int:
     parser.add_argument("--smoke", type=Path, help="path to scripts/smoke/mcp_smoke.py")
     args = parser.parse_args(argv[1:])
 
-    repo_manifest = json.loads(Path("manifest.json").read_text())
+    repo_manifest = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+    targets = {release_archive_name(repo_manifest, target): target
+               for target in repo_manifest["release_targets"]}
     try:
+        target = targets.get(args.archive.name)
+        if target is None:
+            raise Failure(f"{args.archive.name} is not the archive for a declared target")
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "plugin"
             root.mkdir()
             names = extract(args.archive.resolve(), root)
-            check_layout(root, names, repo_manifest)
+            check_layout(root, names, repo_manifest, target)
             bad = check_sums(root, names)
             if bad:
                 raise Failure(f"checksum mismatch: {bad}")
             check_falsifiers(root, names)
             check_escape_is_refused()
             if args.smoke:
-                check_smoke(root, repo_manifest, args.smoke)
+                check_smoke(root, repo_manifest, target, args.smoke)
     except Failure as failure:
         print(f"ARCHIVE FAIL: {failure}", file=sys.stderr)
         return 1

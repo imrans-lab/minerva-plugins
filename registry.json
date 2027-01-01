@@ -40,14 +40,16 @@
     {
       "id": "council",
       "name": "Council",
-      "version": "0.1.2",
-      "manifest_version": "0.1.2",
-      "release_tag": "council-v0.1.2",
-      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/council-v0.1.2/council/manifest.json",
+      "version": "0.2.0",
+      "manifest_version": "0.2.0",
+      "release_tag": "council-v0.2.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/council-v0.2.0/council/manifest.json",
       "downloads": {
-        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.1.2/council-0.1.2-linux-x86_64.tar.gz"
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.2.0/council-0.2.0-linux-x86_64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.2.0/council-0.2.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/council-v0.2.0/council-0.2.0-windows-x86_64.tar.gz"
       },
-      "description": "Ask a question from an ordinary Minerva chat and get an answer from a small council: a chair plus a few advisors, some of them grounded in your own notes. The chat shows the chair's summary, and the Council editor shows each member's full argument with its sources. You need at least one AI model provider set up in Minerva. This version runs on Linux x86_64 only.",
+      "description": "Ask a question from an ordinary Minerva chat and get an answer from a small council: a chair plus a few advisors, some of them grounded in your own notes. The chat shows the chair's summary, and the Council editor shows each member's full argument with its sources. You need at least one AI model provider set up in Minerva.",
       "price": {
         "amount_minor": 0,
         "currency": "USD"
@@ -90,6 +92,25 @@
       }
     },
     {
+      "id": "graphics",
+      "name": "Graphics",
+      "version": "0.2.2",
+      "manifest_version": "0.2.2",
+      "release_tag": "graphics-v0.2.2",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/graphics-v0.2.2/graphics/manifest.json",
+      "downloads": {
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.2/graphics-0.2.2-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.2/graphics-0.2.2-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.2/graphics-0.2.2-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/graphics-v0.2.2/graphics-0.2.2-windows-x86_64.tar.gz"
+      },
+      "description": "An endless board for drawings, diagrams, mind maps, comics and pictures: draw with a pen, type anywhere, work in layers, pose people, and create, change or extend pictures with AI through your Minerva account. This version does not open tabs made with Graphics 0.1.0 or older, and its chat tools do not work yet. Needs a Minerva release from 2026-12-25 or later.",
+      "price": {
+        "amount_minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
       "id": "movie_gen",
       "name": "Movie Generator",
       "version": "0.0.5",
@@ -125,6 +146,25 @@
       }
     },
     {
+      "id": "music_studio",
+      "name": "Music Studio",
+      "version": "0.1.1",
+      "manifest_version": "0.1.1",
+      "release_tag": "music_studio-v0.1.1",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/music_studio-v0.1.1/music-studio/manifest.json",
+      "downloads": {
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/music_studio-v0.1.1/music_studio-0.1.1-windows-x86_64.tar.gz"
+      },
+      "description": "Compose and edit songs with a person and an agent in standard notation and tablature. Play the whole band, loop a passage, and export a stereo WAV.",
+      "price": {
+        "amount_minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
       "id": "oscilloscope",
       "name": "Oscilloscope",
       "version": "0.2.1",
@@ -136,6 +176,25 @@
         "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/oscilloscope-v0.2.1/oscilloscope-0.2.1-linux-x86_64.tar.gz"
       },
       "description": "See and measure two-channel waveforms from a Hantek 6022BE USB oscilloscope inside Minerva. People and AI agents share capture controls, probe settings, measurements and saved data. Requires the scope and USB access; firmware and native dependencies are included.",
+      "price": {
+        "amount_minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "pathfinder",
+      "name": "Pathfinder",
+      "version": "0.1.0",
+      "manifest_version": "0.1.0",
+      "release_tag": "pathfinder-v0.1.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/pathfinder-v0.1.0/pathfinder/manifest.json",
+      "downloads": {
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/pathfinder-v0.1.0/pathfinder-0.1.0-windows-x86_64.tar.gz"
+      },
+      "description": "Explore a first career, a career change, or study options in Minerva. Compare paths, try what-if changes, and plan a small experiment with help from your chosen chat model and public career sources.",
       "price": {
         "amount_minor": 0,
         "currency": "USD"
@@ -211,6 +270,25 @@
         "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/scansort-v0.0.5/scansort-0.0.5-windows-x86_64.tar.gz"
       },
       "description": "Sort scanned documents into encrypted, password-protected vaults. Scansort extracts each document's text, uses an AI model and rules you write to decide where it belongs, and files it, so you can search and pull documents back out later. You need at least one AI model provider set up in Minerva for classification.",
+      "price": {
+        "amount_minor": 0,
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "secretary",
+      "name": "Secretary",
+      "version": "0.2.0",
+      "manifest_version": "0.2.0",
+      "release_tag": "secretary-v0.2.0",
+      "manifest_url": "https://raw.githubusercontent.com/imrans-lab/minerva-plugins/secretary-v0.2.0/secretary/manifest.json",
+      "downloads": {
+        "linux-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.2.0/secretary-0.2.0-linux-x86_64.tar.gz",
+        "linux-arm64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.2.0/secretary-0.2.0-linux-arm64.tar.gz",
+        "macos-universal": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.2.0/secretary-0.2.0-macos-universal.tar.gz",
+        "windows-x86_64": "https://github.com/imrans-lab/minerva-plugins/releases/download/secretary-v0.2.0/secretary-0.2.0-windows-x86_64.tar.gz"
+      },
+      "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Secretary requires Docket and keeps your desk private on this computer.",
       "price": {
         "amount_minor": 0,
         "currency": "USD"

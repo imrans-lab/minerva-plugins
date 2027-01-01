@@ -280,8 +280,6 @@ func context_text(session_id: String, selection: PackedStringArray) -> String:
 	if session.is_empty():
 		return ""
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("Council session: %s" % str(session.get("question", "")))
-	lines.append("Status: %s" % str(session.get("status", "unknown")))
 	for run_v in session.get("runs", []):
 		var run: Dictionary = run_v if run_v is Dictionary else {}
 		var parts: Array = (run.get("contributions", []) as Array).duplicate()
@@ -300,7 +298,11 @@ func context_text(session_id: String, selection: PackedStringArray) -> String:
 			lines.append("")
 			lines.append("[%s / %s] %s" % [
 				str(c.get("seat_id", "?")), str(c.get("member_id", "?")), text])
-	return "\n".join(lines)
+	if lines.is_empty():
+		return ""
+	var heading := "Council session: %s\nStatus: %s" % [
+		str(session.get("question", "")), str(session.get("status", "unknown"))]
+	return heading + "\n" + "\n".join(lines)
 
 
 ## The session `session_id` names, or the selected/last one when it is empty.

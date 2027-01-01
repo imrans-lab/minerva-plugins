@@ -30,7 +30,7 @@ looks.
 
 | Archive path | Where it comes from | Why it ships |
 |---|---|---|
-| `council-plugin` | the target's `go build` output | `backend.entrypoint`, verbatim. The host starts exactly this path. |
+| `council-plugin` or `council-plugin.exe` | the target's build output | Minerva resolves the Windows `.exe` suffix from the shared `backend.entrypoint`. |
 | `manifest.json` | the repository manifest, minus `setup` | what the host mounts the plugin from |
 | `ui/CouncilPanel.tscn` | `ui.panels[0].entry_scene` | the scene the panel instantiates |
 | `ui/council_panel.gd`, `council_record.gd`, `council_backend.gd`, `council_bridge.gd` | `ui.panels[0].scripts` | the host audits the scene against this list; an undeclared script makes the panel refuse to instantiate |
@@ -43,17 +43,14 @@ looks.
 
 The tarball is **reproducible** — the same tree packs to the same bytes on any
 machine at any time, so two builds of one commit can be compared rather than
-trusted. Every flag closes one channel by which the build machine leaks in:
+trusted. The packer fixes the metadata that would otherwise vary by runner.
 
 | | |
 |---|---|
-| `LC_ALL=C` on the `find`/`sort`/`xargs` pipeline **and** on `tar` | both `sort` and `--sort=name` collate by locale, so `en_US.UTF-8` and `C` produce different `SHA256SUMS` line orders and different member orders — and `SHA256SUMS` is itself hashed into the archive |
-| `--sort=name` | fixes member order against readdir order |
-| `--mtime=@0` | erases the staging tree's timestamps |
-| `--owner=0 --group=0 --numeric-owner` | erases the building user |
-| `--mode=u+rwX,go+rX,go-w` | erases the checkout's umask — a file copied out of a working tree is 664 under `umask 002` and 644 under `022`, and tar records the mode. `X` keeps the entrypoint executable. |
-| `gzip -n` rather than `tar -z` | `-z` writes the filename and the current time into the gzip header, which on its own makes every archive unique |
-| `go build -trimpath` | keeps the builder's absolute module path out of the binary, so the payload is comparable too |
+| Sorted files and fixed tar metadata | The Python packer uses name order, zero timestamps and owner IDs, and modes of 0644 for assets and 0755 for the entrypoint. |
+| UTF-8 text with LF endings | The packer normalizes checkout line endings before writing checksums and archive entries. |
+| Fixed gzip header | The gzip header omits the filename and records a zero timestamp. |
+| `go build -trimpath` | Keeps the builder's absolute module path out of the binary. |
 
 **Not** in the archive: `ui/src/` and `ui/tests/` (the panel's build sources and
 its screenshot harness — roughly 3 MB the panel never reads), any `.go` file,
@@ -93,7 +90,7 @@ python3 scripts/verify-archive.py \
 suite-registry preflight against a pinned Minerva — it executes nothing) and
 `release`, which needs all three.
 
-The parity tests run in `test` and not only in `registry-check`, because
+The release workflow runs the parity tests directly for workflow dispatch. The separate `registry-check` job remains useful because
 `registry-check`'s path filters cover `registry.json`, `*/manifest.json` and
 `scripts/*registry*.py` — so an edit to this workflow's matrix or to
 `pack-release.sh`, the two things those tests exist to hold, would never trigger
@@ -101,36 +98,31 @@ the job that runs them.
 
 ## 4. Targets
 
-`release_targets` in `manifest.json` declares **linux-x86_64 only**, and
-`.github/workflows/council.yml`'s matrix builds exactly that.
-`scripts/test_registry.py` holds the two to each other in both directions: the
-registry advertises one download URL per declared target, so a target declared
-and not built is a 404 at install time, and a target built and not declared is
-an asset nothing points at.
+`release_targets` in `manifest.json` and the workflow matrix declare
+`linux-x86_64`, `macos-universal`, and `windows-x86_64`. The macOS job
+joins Intel and Apple silicon builds into one universal binary. The Windows
+archive carries `council-plugin.exe`, which Minerva resolves from the shared
+manifest entrypoint. Each target runs its archive smoke on its own platform.
 
-Adding a target is not an edit to either list. Council's panel is a CEF surface
-and its binary has been exercised on Linux alone; a second target needs the
-archive verified and the panel opened on that platform first.
+The registry advertises one download URL per declared target.
+`scripts/test_registry.py` checks that the matrix matches the manifest.
 
 ## 5. The tag → release → registry sequence
 
 `registry.json` is generated **from tags**, so it can only ever describe a
 release that already exists. The order is fixed:
 
-1. **Merge to `main`.** The `council` workflow runs `test` and `package` on the
-   push. Nothing is tagged yet.
-2. **CI computes the tag** in the `release` job. While
-   `COUNCIL_STABLE_RELEASE` is `false`, every push (including `main`) produces
-   `council-v<version>-branch-<branch>` with `prerelease: true`. Artifacts and
-   staging installs remain available; the public registry skips these tags.
-   Enable the checked-in gate only after T13 and real-model/desktop acceptance
-   are recorded. Then `main` publishes `council-v<manifest.version>`; other
-   branches remain prereleases. `scripts/release-publish-guard.sh` refuses to move an existing
-   stable tag — a re-run of the same commit keeps the release it already
-   published, and a new release means bumping `version` in the manifest.
-3. **CI publishes the GitHub Release** and uploads
-   `council-<version>-linux-x86_64.tar.gz` to it. This is the point at which the
-   tag exists.
+1. **Merge to `main`.** The push builds installable artifacts. Publication
+   requires a separate workflow dispatch.
+2. **Dispatch the `council` workflow with `publish` enabled** after the package
+   and desktop acceptance checks. With `COUNCIL_STABLE_RELEASE` enabled on
+   `main`, the release job selects `council-v<manifest.version>`. Dispatches
+   on other branches or with the stable-release setting off use
+   `council-v<version>-branch-<branch>`, which the public registry skips.
+   The publish guard keeps existing stable tags fixed. Bump the manifest
+   version for each new stable release.
+3. **CI publishes the GitHub Release** with the package for each declared
+   target. The tag exists once the release is published.
 4. **Regenerate the registry, locally, afterwards:**
 
    ```bash

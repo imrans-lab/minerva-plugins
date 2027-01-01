@@ -6,11 +6,14 @@ use (
 	./docket
 	./council
 	./multimeter
+	./music-studio
 	./nametag-maker
 	./orchview
 	./oscilloscope
+	./pathfinder
 	./pcb
 	./presentation
+	./secretary
 	./shared
 	./sheets
 )

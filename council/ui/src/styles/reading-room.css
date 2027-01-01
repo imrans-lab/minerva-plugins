@@ -93,6 +93,7 @@ body {
   container: panel / inline-size;
   height: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   max-width: 1400px;
   margin: 0 auto;
@@ -129,6 +130,7 @@ body {
 
 .question-meta {
   margin: 9px 0 0;
+  overflow-wrap: anywhere;
   font: 400 0.78rem/1.5 var(--sans);
   color: var(--muted);
   display: flex;

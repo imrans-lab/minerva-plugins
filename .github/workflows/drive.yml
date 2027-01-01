@@ -45,19 +45,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: linux-x86_64
-            runs-on: ubuntu-22.04
-            rust-targets: ""
-            ext: ""
-          - target: macos-universal
-            runs-on: macos-15
-            rust-targets: "x86_64-apple-darwin,aarch64-apple-darwin"
-            ext: ""
-          - target: windows-x86_64
-            runs-on: windows-2022
-            rust-targets: ""
-            ext: ".exe"
+        # Avoid queuing a hosted macOS runner for routine checks.
+        include: >-
+          ${{ fromJSON(format('[{0}{1},{2}]',
+            '{"target":"linux-x86_64","runs-on":"ubuntu-22.04","rust-targets":"","ext":""}',
+            (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
+              && ',{"target":"macos-universal","runs-on":"macos-15","rust-targets":"x86_64-apple-darwin,aarch64-apple-darwin","ext":""}'
+              || '',
+            '{"target":"windows-x86_64","runs-on":"windows-2022","rust-targets":"","ext":".exe"}')) }}
     runs-on: ${{ matrix.runs-on }}
     defaults:
       run:

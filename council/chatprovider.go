@@ -45,11 +45,9 @@ const (
 	// "Council" overrides this, which is theirs to do.
 	chatEntryTimeoutSeconds = 120
 
-	// chatTurnWait is how long a turn may hold its reply. The margin below the
-	// declared timeout is deliberate: a reply that arrives as the host stops
-	// waiting is a reply nobody receives, so a round that is going to outrun
-	// the budget says so with time to spare rather than being cut off.
-	chatTurnWait = 90 * time.Second
+	// The engine bounds each wait independently. A resumable host can wait
+	// again with the same token without starting another round.
+	chatTurnWait = time.Duration(session.MaxWaitSeconds) * time.Second
 
 	// chatDiscoveryTimeout bounds a catalogue read. It is 1 + N host round trips
 	// — one provider listing plus one model listing per provider — so it is the
@@ -67,6 +65,29 @@ const (
 type chatProvider struct {
 	host  *stdioChatHost
 	store *session.Store
+}
+
+type chatGenerateArgs struct {
+	ChatID         string `json:"chat_id"`
+	Text           string `json:"text"`
+	EntryID        string `json:"entry_id"`
+	OperationToken string `json:"operation_token"`
+	Resume         bool   `json:"resume"`
+	WaitBudgetMS   int64  `json:"wait_budget_ms"`
+}
+
+func (p *chatProvider) prepareChatCall(params json.RawMessage) {
+	var call struct {
+		Name string          `json:"name"`
+		Args json.RawMessage `json:"arguments"`
+	}
+	if json.Unmarshal(params, &call) != nil || call.Name != chatGenerateTool {
+		return
+	}
+	var turn chatGenerateArgs
+	if json.Unmarshal(call.Args, &turn) == nil && !turn.Resume {
+		p.store.ReserveChatTurn(turn.ChatID, turn.OperationToken)
+	}
 }
 
 // announce registers the chat entry and reads the host's model catalogue.
@@ -108,7 +129,11 @@ func (p *chatProvider) register() {
 		// unversioned copy of the conversation that no citation could point at.
 		"history_mode": "newest_only",
 		"timeout_sec":  chatEntryTimeoutSeconds,
-		"metadata":     map[string]any{"plugin_version": serverVersion},
+		"metadata": map[string]any{
+			"plugin_version":     serverVersion,
+			"resumable":          true,
+			"interrupt_in_place": true,
+		},
 	}); err != nil {
 		log.Printf("could not register the Council chat provider: %v", err)
 		return
@@ -157,34 +182,39 @@ func registerChatTools(r *registry, store *session.Store) {
 	r.register(toolSpec{
 		Name: chatGenerateTool,
 		Description: "Answer one turn of a native chat that has Council selected as its provider. The host calls this; it is not a tool to call by hand. " +
-			"Arguments are {chat_id, text, entry_id}. The chat_id is the binding: it names the session this chat is consulting, and Council never infers a destination from whichever tab is focused. " +
+			"The chat_id is the session binding; Council uses no focused-tab state. " +
 			"A chat with no session opens one against the project's council (asking which, when the project holds more than one); a chat that already has one asks its question as a follow-up round. " +
 			"Returns the chair's answer as {kind:\"answer\", text, prompt_tokens, completion_tokens}; a choice as {kind:\"question\", text, options}; a visible failure as {kind:\"error\", text}. " +
-			"A round still deliberating when the reply is due answers rather than timing out, and says where to watch it.",
+			"When a turn carries an operation_token and its round is still running, returns {kind:\"pending\", operation_token}. Resume with the same token and empty text to retrieve that round. Each call waits within wait_budget_ms and the engine's 25-second ceiling. Without a token, an unfinished round reports its progress in the Council editor.",
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {
 				"chat_id": {"type": "string", "description": "The host chat this turn belongs to. It is the session binding."},
 				"text": {"type": "string", "description": "The newest user message."},
-				"entry_id": {"type": "string", "description": "Which registered Council entry the host dispatched to."}
+				"entry_id": {"type": "string", "description": "Which registered Council entry the host dispatched to."},
+				"operation_token": {"type": "string", "description": "Host identity for this turn. Repeat it when resuming or stopping the turn."},
+				"resume": {"type": "boolean", "description": "Read the round for the supplied operation token without asking a new question."},
+				"wait_budget_ms": {"type": "integer", "minimum": 1000, "description": "Maximum wait for this call in milliseconds."}
 			},
 			"required": ["chat_id", "text"]
 		}`),
 	}, func(args json.RawMessage) ([]byte, error) {
-		var turn struct {
-			ChatID  string `json:"chat_id"`
-			Text    string `json:"text"`
-			EntryID string `json:"entry_id"`
-		}
+		var turn chatGenerateArgs
 		if err := json.Unmarshal(args, &turn); err != nil {
 			return json.Marshal(session.ChatReply{Kind: session.ChatError,
 				Text: "Council could not read that turn: " + err.Error()})
 		}
+		wait := chatTurnWait
+		if turn.WaitBudgetMS != 0 && turn.WaitBudgetMS < 1000 {
+			return json.Marshal(session.ChatReply{Kind: session.ChatError, Text: "Council needs a wait budget of at least one second."})
+		}
+		if turn.WaitBudgetMS > 0 && turn.WaitBudgetMS < wait.Milliseconds() {
+			wait = time.Duration(turn.WaitBudgetMS) * time.Millisecond
+		}
 		result := store.ChatTurnFor(session.ChatTurn{
-			ChatID:  turn.ChatID,
-			EntryID: turn.EntryID,
-			Text:    turn.Text,
-		}, chatTurnWait)
+			ChatID: turn.ChatID, EntryID: turn.EntryID, Text: turn.Text,
+			OperationToken: turn.OperationToken, Resume: turn.Resume,
+		}, wait)
 		if result.RunID != "" {
 			log.Printf("chat %s ran %s/%s", turn.ChatID, result.SessionID, result.RunID)
 		}
@@ -193,23 +223,25 @@ func registerChatTools(r *registry, store *session.Store) {
 
 	r.register(toolSpec{
 		Name: chatCancelTool,
-		Description: "Abandon the round the named chat last started. The host calls this when the user stops a turn; it carries only {chat_id} and is not awaited. " +
-			"A cancel for a chat with nothing running, or for a round that has already stopped, is a success that changes nothing.",
+		Description: "Stop the turn identified by chat_id and operation_token. Without a token, stop the named chat's active round. " +
+			"An unknown token or a round that is already stopped is a success that changes nothing.",
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {
-				"chat_id": {"type": "string", "description": "The host chat whose round should stop."}
+				"chat_id": {"type": "string", "description": "The host chat whose round should stop."},
+				"operation_token": {"type": "string", "description": "Stop only the operation carrying this host token."}
 			},
 			"required": ["chat_id"]
 		}`),
 	}, func(args json.RawMessage) ([]byte, error) {
 		var call struct {
-			ChatID string `json:"chat_id"`
+			ChatID         string `json:"chat_id"`
+			OperationToken string `json:"operation_token"`
 		}
 		if err := json.Unmarshal(args, &call); err != nil {
 			return json.Marshal(session.ChatReply{Kind: session.ChatError,
 				Text: "Council could not read that cancellation: " + err.Error()})
 		}
-		return json.Marshal(store.ChatCancelFor(call.ChatID))
+		return json.Marshal(store.ChatCancelFor(call.ChatID, call.OperationToken))
 	})
 }

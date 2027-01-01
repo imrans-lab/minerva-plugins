@@ -14,11 +14,6 @@
   var P = global.CouncilParts;
   var el = D.el;
 
-  // How a consultation starts in v0.1: from a chat. A session is bound to a chat
-  // at creation and the binding is what routes every later turn, so there is no
-  // honest way for this panel to open one — it cannot create a chat and must
-  // never invent an id that names none. The pane therefore says where the door
-  // is instead of offering a button that would fail.
   function noSession(snapshot) {
     var hasCouncil = R.list(snapshot && snapshot.definitions).length > 0;
     if (!hasCouncil) {
@@ -34,7 +29,7 @@
           el('h3', { text: 'From nothing to an answer' }),
           el('ol', { class: 'steps' }, [
             el('li', { text: 'Assemble a council in Members, or start from one Council ships with.' }),
-            el('li', { text: 'Open a Minerva chat, choose Council as its provider, and ask your question there.' }),
+            el('li', { text: 'Enter your question above. Ask opens a new chat for the council’s answer.' }),
             el('li', { text: 'Read what each member argued here, follow one up, and keep what is worth keeping as a note.' })
           ])
         ]),
@@ -54,17 +49,7 @@
         ])
       ]);
     }
-    return D.frag([
-      el('p', { class: 'empty', text: 'This council has not been asked anything yet.' }),
-      el('div', { class: 'notice calm' }, [
-        el('h3', { text: 'How a consultation starts' }),
-        'Open a chat, choose Council as its provider, and ask your question there. '
-          + 'The chat is what a session is bound to, so the answer, every follow-up '
-          + 'and every retry stay attached to it. The round appears here as it runs. '
-          + 'From that chat, "/ask <member> <question>" questions one member alone and '
-          + '"/bench" lists who answered, on what model and with what support.'
-      ])
-    ]);
+    return el('p', { class: 'empty', text: 'This council has not been asked anything yet.' });
   }
 
   function runFailureNotice(run) {
@@ -80,22 +65,6 @@
         text: 'Retry the round'
       })
     ]);
-  }
-
-  // Why there is no "Keep as a note" button.
-  //
-  // `outcome.retain` records a link from a conclusion to the note that holds it,
-  // and it needs the ref of a note that already exists. Creating that note is a
-  // host action, and this panel holds no grant that performs one — so a keep
-  // control here would be a button that could only ever fail. The retained
-  // outcomes an agent has made are shown; making one is not yet the panel's.
-  function keepingNote() {
-    return el('p', {
-      class: 'superseded group',
-      text: 'Conclusions are kept as notes by asking Council through its tools. The panel '
-        + 'cannot create a note itself yet, so it offers no button for it; what has been '
-        + 'kept appears under Kept.'
-    });
   }
 
   function outcomes(session) {
@@ -159,6 +128,7 @@
             data: { compare: head.synthesis.contribution_id },
             text: 'Compare'
           }),
+          view.keepButton(head.run),
           el('label', { class: 'action quiet' }, [
             el('input', {
               type: 'checkbox',
@@ -203,19 +173,14 @@
         // "revised after the follow-up" can be checked against what it revised.
         // The newest one is not repeated here: it is already at the top of the
         // pane, where a reader looks for the conclusion.
-        run.synthesis && (!head || head.run !== run) && P.contributionBlock(definition, run.synthesis, {
-          picked: !!picked[run.synthesis.contribution_id]
-        })
+        run.synthesis && (!head || head.run !== run) && D.frag([
+          P.contributionBlock(definition, run.synthesis, { picked: !!picked[run.synthesis.contribution_id] }),
+          el('div', { class: 'row' }, [view.keepButton(run)])
+        ])
       ]));
     });
 
     blocks.push(outcomes(session));
-    // Said once, at the foot of the session, whether or not anything is kept —
-    // the absence of the control is what needs explaining, and it is most
-    // conspicuous when the list is empty.
-    if (R.completedContributions(session).length || R.list(session.outcomes).length) {
-      blocks.push(keepingNote());
-    }
     return D.frag(blocks);
   }
 

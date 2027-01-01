@@ -36,7 +36,10 @@
     models: [],
     modelsKnown: false,
     unreadable: '',
-    refusal: null
+    refusal: null,
+    ask: { question: '', inFlight: false, chatId: '' },
+    keep: Object.create(null),
+    keeping: false
   };
 
   var ui = {};
@@ -174,7 +177,156 @@
     if (state.pane === 'sources') {
       return global.CouncilSourcesPane.sourcesPane(state.snapshot, session);
     }
-    return global.CouncilSessionPane.sessionPane(state.snapshot, session, { picked: state.picked });
+    return D.frag([
+      askBox(R.editableDefinition(state.snapshot, session)),
+      consultationPicker(session),
+      global.CouncilSessionPane.sessionPane(state.snapshot, session, {
+        picked: state.picked,
+        keepButton: function (run) { return keepButton(session, run); }
+      })
+    ]);
+  }
+
+  function consultationPicker(session) {
+    var sessions = R.sessionsOf(state.snapshot);
+    if (sessions.length < 2) { return null; }
+    var titles = sessions.map(function (candidate) { return R.text(candidate.question).slice(0, 90); });
+    return el('div', { class: 'composer row group' }, [
+      el('label', { for: 'council-consultation', text: 'Consultation' }),
+      el('select', { id: 'council-consultation', onchange: function (event) {
+        if (detailHasDraft()) {
+          event.target.value = session.session_id;
+          say('Finish or close the detail form before switching consultations.');
+          return;
+        }
+        state.ask.chatId = '';
+        state.picked = {};
+        state.snapshot.view = Object.assign({}, state.snapshot.view, {
+          selected_session_id: event.target.value
+        });
+        goPane('session');
+      } }, sessions.map(function (candidate, index) {
+        var title = titles[index] || 'Consultation';
+        if (titles.indexOf(titles[index]) !== titles.lastIndexOf(titles[index])) {
+          title += ' (' + (titles.slice(0, index + 1).filter(function (other) { return other === titles[index]; }).length) + ')';
+        }
+        return el('option', { value: candidate.session_id, text: title,
+          selected: session && candidate.session_id === session.session_id });
+      }))
+    ]);
+  }
+
+  function askBox(definition) {
+    return el('form', { class: 'composer group', data: { anchor: 'ask' }, onsubmit: function (event) {
+      event.preventDefault();
+      askCouncil(definition);
+    } }, [
+      el('label', { for: 'council-ask', text: definition ? 'Ask ' + definition.name : 'Ask the council' }),
+      el('textarea', { id: 'council-ask', rows: '2', readonly: state.ask.inFlight, oninput: function (event) {
+        state.ask.question = event.target.value;
+      } }, [state.ask.question]),
+      el('button', { class: 'action primary', type: 'submit', data: { ask: '1' },
+        disabled: state.ask.inFlight, text: state.ask.inFlight ? 'Opening chat…' : 'Ask' })
+    ]);
+  }
+
+  async function askCouncil(definition) {
+    if (state.ask.inFlight) { return; }
+    var question = state.ask.question.trim();
+    if (!question) { refuse({ message: 'Enter a question for Council.' }); return; }
+    if (Array.from(question).length > 8000) { refuse({ message: 'Use 8,000 characters or fewer.' }); return; }
+    if (question.startsWith('/')) { refuse({ message: 'Start with a question. Use slash commands in chat.' }); return; }
+    if (!definition) { refuse({ message: 'Assemble a council in Members first.' }); return; }
+    state.ask.inFlight = true;
+    say('');
+    render();
+    try {
+      var reply = await bridge.send('wrapper.ask_council', { definition_id: definition.definition_id, question: question });
+      if (!reply || !reply.ok) { return; }
+      var chat = reply.payload;
+      if (!chat.sent) {
+        say('Chat “' + chat.name + '” is ready for ' + definition.name + '. Open it and enter the question there.');
+        return;
+      }
+      state.ask.question = '';
+      state.ask.chatId = chat.chat_id;
+      say('Question sent to “' + chat.name + '”.');
+      await bridge.read();
+    } catch (error) {
+      refuse({ message: 'Council could not confirm delivery. Check Minerva’s chats before trying again.' });
+    } finally {
+      state.ask.inFlight = false;
+      render();
+    }
+  }
+
+  function selectAskedSession() {
+    if (!state.ask.chatId || detailHasDraft()) { return; }
+    var session = R.sessionsOf(state.snapshot).find(function (item) {
+      return item.chat_binding && item.chat_binding.chat_id === state.ask.chatId;
+    });
+    if (!session) { return; }
+    state.ask.chatId = '';
+    state.pane = 'session';
+    state.picked = {};
+    state.detail = null;
+    state.returnTo = null;
+    var view = Object.assign({}, state.snapshot.view, {
+      pane: 'session', selected_session_id: session.session_id,
+      selected_definition_id: session.definition_snapshot.definition_id
+    });
+    state.snapshot.view = view;
+    bridge.send('wrapper.set_view', { view: view });
+  }
+
+  function detailHasDraft() {
+    if (!state.detail) { return false; }
+    return Array.from(ui.detail.querySelectorAll('textarea, input[type="text"], input:not([type])')).some(function (field) {
+      return field.value.trim() && field.value !== field.defaultValue;
+    });
+  }
+
+  function keepButton(session, run) {
+    var synthesis = run.synthesis;
+    if (synthesis.status !== 'complete' || !R.text(synthesis.text).trim()) { return null; }
+    var key = [state.snapshot.project_id, session.session_id, run.run_id, synthesis.contribution_id].join('/');
+    var status = state.keep[key];
+    var retained = R.list(session.outcomes).some(function (outcome) {
+      return outcome.run_id === run.run_id && outcome.contribution_id === synthesis.contribution_id;
+    });
+    return D.frag([
+      el('button', { class: 'action quiet', type: 'button',
+        disabled: state.keeping || retained || (status && status.created),
+        text: retained ? 'Kept as note' : 'Keep as note', onclick: function () {
+          keepConclusion(key, session.session_id, run.run_id, synthesis.contribution_id);
+        } }),
+      status && el('span', { role: 'status', text: status.message })
+    ]);
+  }
+
+  async function keepConclusion(key, sessionId, runId, contributionId) {
+    if (state.keeping) { return; }
+    state.keeping = true;
+    state.keep[key] = { message: 'Keeping conclusion…' };
+    render();
+    try {
+      var reply = await bridge.send('wrapper.keep_conclusion', {
+        session_id: sessionId, run_id: runId, contribution_id: contributionId
+      });
+      if (reply && reply.ok) {
+        var note = reply.payload;
+        state.keep[key] = { created: true, message: note.linked ? 'Saved as “' + note.note_name + '”.'
+          : 'The note “' + note.note_name + '” exists. Council could not add its link to Kept.' };
+        await bridge.read();
+      } else {
+        state.keep[key] = { message: reply && reply.error ? reply.error.message : 'Council could not confirm the note.' };
+      }
+    } catch (error) {
+      state.keep[key] = { message: 'Council could not confirm the note. Check project notes before trying again.' };
+    } finally {
+      state.keeping = false;
+      render();
+    }
   }
 
   function detailContent(session) {
@@ -289,6 +441,8 @@
   }, 1000);
 
   function render() {
+    selectAskedSession();
+    ui.handoff.disabled = Object.keys(state.picked).length === 0;
     var session = currentSession();
     var definition = R.definitionOf(session, state.snapshot);
     renderMasthead(session, definition);
@@ -302,7 +456,9 @@
     });
 
     var anchor = captureAnchor(ui.reading);
+    var draft = document.activeElement && document.activeElement.id === 'council-ask' ? captureDraft(ui.reading) : null;
     D.replace(ui.reading, readingContent(session));
+    if (draft) { draft.values = {}; restoreDraft(ui.reading, draft); }
     restoreAnchor(ui.reading, anchor);
     renderDetail(session);
     renderFootrail();
@@ -667,6 +823,7 @@
     var session = currentSession();
     if (!session) { say('There is no session to send.'); return; }
     var ids = Object.keys(state.picked);
+    if (!ids.length) { return; }
     bridge.send('wrapper.chat_handoff', {
       session_id: session.session_id,
       contribution_ids: ids
@@ -852,7 +1009,14 @@
     bridge = new global.CouncilBridgeClient.Bridge(global.council);
     textSize = new global.CouncilPrefs.TextSize(bridge);
     bridge.onRefusal = refuse;
-    bridge.onSnapshot = function (snapshot) { state.snapshot = snapshot || {}; };
+    bridge.onSnapshot = function (snapshot) {
+      var previous = detailHasDraft() && currentSession();
+      var sameProject = snapshot && snapshot.project_id === state.snapshot.project_id;
+      state.snapshot = snapshot || {};
+      if (previous && sameProject) {
+        state.snapshot.view = Object.assign({}, state.snapshot.view, { selected_session_id: previous.session_id });
+      }
+    };
 
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);

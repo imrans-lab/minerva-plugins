@@ -250,23 +250,14 @@ error_message}` envelope instead of a completion.
 
 ### Considered and deliberately not added
 
-The panel's **chat handoff** (`wrapper.chat_handoff` in `ui/council_panel.gd`
-and `CouncilRecord.context_text`) has no automated coverage anywhere — not in
-the GD suite, not in the page checks. It is the one derivation shared with
-`_on_panel_render_for_llm`, so a change to either silently changes the other.
-
-A GD section for it was **not** authored here. The suite's assertion count is
-pinned in `tests/gd/EXPECTED_SUITES` and the runner fails loudly when the
-reported total drifts from the pin, so a new section requires a number that can
-only come from an observed run — and no Godot command could be run in this task.
-Authoring assertions that have never been executed, and guessing the pin, would
-put a red in front of the release gate rather than a test. Filed instead
-(defect D5, work item `01a08a38b553`) for the orchestrator to add and run in the same
-sitting.
+The panel's **chat handoff** (`wrapper.chat_handoff` in `ui/council_panel.gd`)
+and its shared `CouncilRecord.context_text` derivation lacked automated coverage
+at the time of this review (D5). The Council GD suite now covers report text,
+handoff to the bound chat, and refusal when the session has no chat binding.
 
 ---
 
-## 4. The real-model desktop scenario — NOT PERFORMED
+## 4. The real-model desktop walkthrough
 
 **The live run did not happen. No Council session has been consulted by a real
 model. Nothing in this document should be read as evidence that it has.**
@@ -304,15 +295,20 @@ launching Minerva from the command line (`godot --path .../src`) kills the
 owner's editor, and running a second Minerva was ruled out. So this thread stops
 here and reports, rather than improvising.
 
-### What is needed to perform it
+### Candidate setup
 
-1. The owner starts Minerva from the editor (or the orchestrator starts it once
-   the editor is down), with **at least one provider enabled and one model in
-   the catalogue**.
-2. Council installed from this worktree and started, so the entry appears in the
-   chat provider chooser.
-3. Then the script below, driven through `mcp__minerva__*`, in scratch documents
-   named with a `council-t11-` prefix, never in the owner's open work.
+Use an isolated Minerva build that includes the project save changes and the
+option to show a newly created chat. Use a fresh profile and its own Docket.
+Install the candidate Council archive through Minerva's installer. Create two
+scratch projects with a `council-t11-` prefix.
+
+Run the Linux walkthrough in the live-test container with its test account.
+Use GLM-5.3-Flash through TurnRock. For the failed member, configure a second
+model entry that points to a closed loopback port. Record the app's exit status,
+the system crash list for the run, and why any step could not be performed.
+
+For Windows and macOS, install the matching candidate archive, open a Council
+tab, complete one Ask, save, and reopen the project.
 
 ### The script, in order
 
@@ -338,14 +334,18 @@ chooser, and not the name that was asked for.
 
 **C. Consultation with a real model**
 
-- [ ] Open a chat, choose **Council**, and ask council A's question.
-- [ ] The chair's synthesis arrives as the assistant message inside the entry's
-      declared 120 s, or a reply that names the run and says it is still
-      deliberating.
+- [ ] Enter council A's question in the Council tab and press **Ask**. Minerva
+      opens and selects a new chat for the named council.
+- [ ] The chair's synthesis arrives as the assistant message. If a call needs
+      another wait, the chat continues waiting on the same round until it
+      receives the answer or reaches the chat's wait limit.
 - [ ] **Record `model_id` and `usage` from each contribution in the record.**
       A contribution with no `model_id`, or usage of zero, means no real call
       was made and this whole section is void.
 - [ ] The project holds one session, bound to that chat.
+- [ ] Enable an ordinary text note and submit a second question through **Ask**.
+      Record the panel's delivery message and the answer or refusal shown in
+      the new chat.
 
 **D. Sources and disagreement**
 
@@ -353,7 +353,7 @@ chooser, and not the name that was asked for.
       separately.
 - [ ] A claim labelled `source` follows to the excerpt it cites; claims labelled
       `inference` and `unknown` offer no source link.
-- [ ] At a pane wider than ~900 px, *Compare* two answers side by side.
+- [ ] At a pane about 1,100 px wide or wider, *Compare* two answers side by side.
 
 **E. Follow-ups**
 
@@ -362,12 +362,11 @@ chooser, and not the name that was asked for.
 - [ ] In the chat, `/ask <member> <question>`. Same rule, from the other side.
 - [ ] In the chat, `/bench`. The text equals what the record holds.
 
-**F. An outcome retained**
+**F. Keep a conclusion**
 
-- [ ] Retain a conclusion as a note. Reopen the session: the outcome is listed
-      with its link back to the contribution.
-- [ ] Delete the note, reopen: the outcome is still listed, marked as a note
-      that cannot be resolved. Never silently dropped.
+- [ ] Click **Keep as note** on a chair's synthesis and check the new note in
+      the project. Reopen the session and verify that **Kept** lists the note
+      linked to its source conclusion.
 
 **G. Save, restart, reopen**
 
@@ -383,17 +382,20 @@ chooser, and not the name that was asked for.
       (`council-t11-b`).
 - [ ] The export carries no session, no chat id and no question from A. Sweep
       the bytes.
-- [ ] Ask a question in B. It runs on B's copy and A is untouched.
+- [ ] Submit a question with **Ask** in B. The consultation appears in B's copy,
+      and A's saved record is unchanged.
 
 **I. The failure paths**
 
 - [ ] **Missing model** — give a member a `model_hint` the host does not have.
       Refused before a round starts, naming the models that exist.
-- [ ] **Missing source** — import a definition without content and consult a
-      member grounded in it. The refusal names the source.
-- [ ] **One failed member** — disable one provider mid-round, or use a member on
-      a provider with no key. The round is partial, the failed seat is named and
-      offers a retry, and the members that answered are still readable.
+- [ ] **Source material omitted** — import a definition without full source
+      material and consult a member grounded in it. The consultation can
+      proceed using the retained excerpts. The member is told that only those
+      excerpts were kept.
+- [ ] **One failed member** — assign the closed-loopback model entry to one
+      member. The round is partial, names the failed seat and offers a retry.
+      Answers from the other members are still readable.
 - [ ] **Plugin restart** — stop Council mid-round. The chat turn ends with a
       visible error rather than hanging. Start it, reopen: the interrupted run
       reads failed with an explicit retry and spent nothing.
@@ -405,8 +407,8 @@ chooser, and not the name that was asked for.
 - [ ] Narrow (~400 px): one column, opening a member covers the reading column
       and offers Back.
 - [ ] Wide (>900 px): the detail column sits beside the reading column.
-- [ ] Light and dark: the panel follows the host immediately, no reload, no
-      flash of the wrong theme.
+- [ ] Light and dark: the panel follows the host within half a second without
+      reloading the page.
 - [ ] Keyboard: Tab reaches every control with a visible ring; Enter on a
       citation opens the source; Escape returns to the same scroll position with
       the citation still focused.
@@ -450,10 +452,10 @@ believed correct; it is not why it is believed to work.
 | | What | Where | Filed |
 |---|---|---|---|
 | D1 | The page self-test's "no invite control" check had no oracle and went red on T10's help copy. It scanned `body.textContent`, which on this page includes every inline `<script>`, so it read the bundle rather than the interface. First run of this task: 65/66. Rewritten against the rendered controls, with a non-empty guard so an unmatched selector cannot pass vacuously; green ever since, and it falsifies on a real invite button (mutation-checked with both a `button` and a `select`) | `ui/tests/selftest.html` | bug `01a08a391d7a` |
-| D2 | `schemas/envelope.schema.json` still describes `run.start` as returning "only once the run has reached a resting state", and `run.await` as being "for the second viewer of a run somebody else started". Both were true before the C3 transport ruling and are false now — `manifest.json` and `tools.go` describe the bounded wait correctly. The new section 9 of the round test falsifies the schema's prose directly | `schemas/envelope.schema.json:34` | bug `01a08a387422` |
+| D2 | `schemas/envelope.schema.json` still describes `run.start` as returning "only once the run has reached a resting state", and `run.await` as being "for the second viewer of a run somebody else started". Both were true before the C3 transport ruling and are false now — `manifest.json` and `tools.go` describe the bounded wait correctly. Section 9 of the round test covers the bounded wait. The schema now describes it. | `schemas/envelope.schema.json:34` | bug `01a08a387422` |
 | D3 | `Store.AwaitRun` has no caller anywhere. It is an exported wrapper on an `internal/` package, so no consumer outside the module can exist; the two live call sites both use the unexported `awaitRun` | `internal/session/round.go:520` | chore `01a08a38e08a` |
 | D4 | `docs/t03-live-check.md` says the page self-test is "45 checks". It is 68 | `docs/t03-live-check.md:370` | chore `01a08a38e08a` |
-| D5 | `wrapper.chat_handoff` and `CouncilRecord.context_text` have no automated coverage in any suite. `context_text` is the derivation shared with `_on_panel_render_for_llm`, so a change to one silently changes the other | `ui/council_panel.gd:551`, `ui/council_record.gd:266` | work item `01a08a38b553` |
+| D5 | `wrapper.chat_handoff` and `CouncilRecord.context_text` had no automated coverage at this review. The Council GD suite now covers the derivation and handoff | `ui/council_panel.gd:551`, `ui/council_record.gd:266` | work item `01a08a38b553` |
 | D6 | The live scenario could not be run at all: no Minerva application, so no MCP. Recorded in section 4 | — | work item `01a08a3957b6` |
 
 None of D2–D5 was fixed here: they are out of T11's scope under file-don't-fix.

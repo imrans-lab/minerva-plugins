@@ -1,0 +1,59 @@
+{
+  "id": "secretary",
+  "name": "Secretary",
+  "version": "0.2.0",
+  "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Secretary requires Docket and keeps your desk private on this computer.",
+  "release_targets": ["linux-x86_64", "linux-arm64", "macos-universal", "windows-x86_64"],
+  "host_api_version": "2",
+  "price": {"amount_minor": 0, "currency": "USD"},
+  "backend": {"transport": "stdio", "entrypoint": "./secretary-plugin", "args": []},
+  "tools": [],
+  "settings_title": "Secretary",
+  "settings": [
+    {
+      "key": "desk_file",
+      "type": "string",
+      "label": "Desk file",
+      "default": "~/.local/share/secretary/desk.dct",
+      "help": "Absolute path to the private Docket project, outside repositories. Open an existing desk or create a new one from the board."
+    },
+    {
+      "key": "codex_server",
+      "type": "string",
+      "label": "Codex server",
+      "default": "",
+      "help": "Address of the app-server that owns your Codex sessions. Use unix:///absolute/socket/path or a loopback URL such as ws://127.0.0.1:42881. Leave blank to show unknown."
+    }
+  ],
+  "ui": {
+    "ipc_messages": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open"],
+    "panels": [{
+      "name": "board",
+      "kind": "godot_scene",
+      "entry_scene": "ui/Board.tscn",
+      "scripts": ["ui/board.gd"],
+      "ipc_channels": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open"],
+      "save_mode": "none"
+    }]
+  },
+  "permissions": {
+    "host_capabilities": [
+      "host.settings.get",
+      "mcp.proxy:minerva_docket_project_list",
+      "mcp.proxy:minerva_docket_project_add",
+      "mcp.proxy:minerva_docket_query",
+      "mcp.proxy:minerva_docket_get",
+      "mcp.proxy:minerva_docket_comment",
+      "mcp.proxy:minerva_docket_transition",
+      "mcp.proxy:minerva_docket_gui_open",
+      "mcp.proxy:minerva_terminal_list",
+      "mcp.proxy:minerva_list_chats"
+    ],
+    "network": {"mode": "localhost"},
+    "filesystem": {"mode": "none", "paths": []}
+  },
+  "setup": {
+    "requires": [{"tool": "go", "min": "1.22"}],
+    "steps": [{"type": "go_build", "package": "./", "output": "secretary-plugin"}]
+  }
+}

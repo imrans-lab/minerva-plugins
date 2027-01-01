@@ -58,11 +58,12 @@ type Store struct {
 	// across it. Its residual limit is stated in architecture.md §5.3.2 — a
 	// chat whose owning document has not been opened at all since the restart is
 	// a chat this process has no way to place.
-	chatProject map[string]string
-	chatPending map[string]string
-	chatCouncil map[string]string
-	chatSeq     int
-	chatActive  map[*chatScope]struct{}
+	chatProject    map[string]string
+	chatPending    map[string]string
+	chatCouncil    map[string]string
+	chatSeq        int
+	chatActive     map[*chatScope]struct{}
+	chatOperations map[string]*chatOperation
 
 	// live holds one handle per run this engine is executing, keyed by
 	// (session_id, run_id) — a run id is only unique within its session, so the

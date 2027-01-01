@@ -115,13 +115,6 @@ jobs:
   package:
     timeout-minutes: 10
     name: council (${{ matrix.target }})
-    # ONE target on purpose. manifest.json's `release_targets` declares
-    # linux-x86_64 alone, and scripts/test_registry.py holds this matrix to that
-    # declaration in both directions — the registry advertises a download URL
-    # per declared target, so a target listed and not built is a 404 at install
-    # time, and a target built and not declared is an asset nothing points at.
-    # Adding one means validating it on that platform (the panel is a CEF
-    # surface and the binary is untested elsewhere), not editing this list.
     strategy:
       fail-fast: false
       matrix:
@@ -131,6 +124,15 @@ jobs:
             goos: linux
             goarch: amd64
             ext: ""
+          - target: macos-universal
+            runs-on: macos-15
+            goos: darwin
+            ext: ""
+          - target: windows-x86_64
+            runs-on: windows-2022
+            goos: windows
+            goarch: amd64
+            ext: .exe
     runs-on: ${{ matrix.runs-on }}
     defaults:
       run:
@@ -158,19 +160,29 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          TARGET: ${{ matrix.target }}
+          EXT: ${{ matrix.ext }}
         # -trimpath keeps the builder's absolute module path out of the
         # binary, which is the last thing that would differ between two builds
         # of one commit on two machines. The archive around it is already
         # byte-reproducible; this makes the payload so too.
         run: |
           mkdir -p build
-          go build -trimpath -o "build/council-plugin${{ matrix.ext }}" .
+          if [[ "$TARGET" == macos-universal ]]; then
+            GOARCH=amd64 go build -trimpath -o build/council-amd64 .
+            GOARCH=arm64 go build -trimpath -o build/council-arm64 .
+            lipo -create build/council-amd64 build/council-arm64 -output build/council-plugin
+          else
+            go build -trimpath -o "build/council-plugin$EXT" .
+          fi
 
       - name: Pack release tarball
+        env:
+          PYTHON: python
         run: |
           bash scripts/pack-release.sh "${{ matrix.target }}" "build/council-plugin${{ matrix.ext }}" dist
           ARCHIVE=$(bash scripts/pack-release.sh --print-name "${{ matrix.target }}")
-          python3 ../scripts/verify-packed-manifest.py manifest.json "dist/${ARCHIVE%.tar.gz}/manifest.json"
+          python ../scripts/verify-packed-manifest.py manifest.json "dist/${ARCHIVE%.tar.gz}/manifest.json"
 
       # The archive's only gate, and the one that decides the acceptance
       # criteria: the layout against the manifest's declared paths, `setup`
@@ -183,7 +195,9 @@ jobs:
       # smoke against the build tree would not have shown it.
       - name: Verify the archive a marketplace user would install
         if: github.event_name == 'workflow_dispatch'
-        run: python3 scripts/verify-archive.py "dist/$(bash scripts/pack-release.sh --print-name "${{ matrix.target }}")" --smoke ../scripts/smoke/mcp_smoke.py
+        env:
+          PYTHON: python
+        run: python scripts/verify-archive.py "dist/$(bash scripts/pack-release.sh --print-name "${{ matrix.target }}")" --smoke ../scripts/smoke/mcp_smoke.py
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

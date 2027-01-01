@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- Generated panel. Edit ui/src and run node ui/build.mjs. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Music Studio</title>
+    <style>
+      /* @include panel.css */
+    </style>
+  </head>
+  <body>
+    <div id="top">
+      <span id="song-title">Music Studio</span>
+      <button type="button" id="own-sounds">Open my own sounds</button>
+      <input id="soundfont-file" type="file" accept=".sf2" hidden />
+      <label
+        >Tempo
+        <input
+          id="bpm"
+          type="number"
+          min="60"
+          max="200"
+          step="0.5"
+          style="width: 72px"
+      /></label>
+      <label
+        >Meter
+        <select id="meter">
+          <option value="16">4/4</option>
+          <option value="12">3/4</option>
+        </select></label
+      >
+      <label>Key <select id="key-signature"></select></label>
+      <span class="sep"></span
+      ><button id="mSel" class="on" title="Esc">Select</button
+      ><button id="mWr" title="N">Write notes</button
+      ><span id="durs" class="row"></span
+      ><button id="del" title="Delete">Delete</button
+      ><button id="undo" title="Ctrl+Z">Undo</button
+      ><button id="redo" title="Ctrl+Shift+Z">Redo</button>
+      <span class="sep"></span><button id="keep">Keep a version</button
+      ><button id="export">Export</button
+      ><select id="ver" aria-label="Version to compare"></select
+      ><button id="ab">Hear / see it</button
+      ><button id="back">Go back to it</button>
+    </div>
+    <div id="tp">
+      <button id="home" title="Back to the start (Home key)">Start</button
+      ><button id="play" title="Space bar">Play</button
+      ><button
+        id="loop"
+        title="Repeat the selected bars, or drag across the strip (L key)"
+      >
+        Loop</button
+      ><button id="fol" class="on" title="Keep the red line in view">
+        Follow</button
+      ><label
+        title="How big the sheet is. Whole band shows every instrument at once"
+        >Sheet
+        <select id="zm">
+          <option value="0">Whole band</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+          <option value=".8">80%</option>
+          <option value=".6">60%</option>
+        </select></label
+      ><span id="tm"></span>
+      <div id="timeline-controls">
+        <svg
+          id="tl"
+          role="img"
+          aria-label="The whole song. Click to jump there, drag to loop"
+        ></svg>
+        <div class="row" role="group" aria-label="Song length">
+          <button id="add-bar" aria-label="Add bar" title="Add an empty bar at the end">+</button>
+          <button id="remove-bar" aria-label="Remove last bar" title="Remove the last bar and its notes">−</button>
+        </div>
+      </div>
+    </div>
+    <div id="band"></div>
+    <div id="main">
+      <div id="side"></div>
+      <div id="score"></div>
+    </div>
+    <div id="bulk">
+      <span id="bN"></span
+      ><button
+        data-b="all"
+        title="Every note of the instrument chosen above (Ctrl+A)"
+      >
+        Whole part</button
+      ><span class="sep"></span
+      ><button data-b="dn" title="Down arrow">Lower</button
+      ><button data-b="up" title="Up arrow">Higher</button
+      ><label
+        >by
+        <select id="bAmt">
+          <option value="1">1 step</option>
+          <option value="3" selected>1/4 octave</option>
+          <option value="6">1/2 octave</option>
+          <option value="12">1 octave</option>
+        </select></label
+      ><label
+        title="Moves to the nearest notes of the song's key, so nothing sounds out of tune"
+        ><input type="checkbox" id="bKey" checked /> Stay in key</label
+      ><span class="sep"></span><button data-b="soft">Softer</button
+      ><button data-b="loud">Louder</button><button data-b="fin">Fade in</button
+      ><button data-b="fout">Fade out</button><span class="sep"></span
+      ><button data-b="del">Delete</button
+      ><button data-b="none">Clear selection</button>
+    </div>
+    <div id="bot">
+      <div style="flex: 1">
+        <div class="lg" id="where"></div>
+        <div class="lg" style="margin-top: 4px">
+          <b style="background: var(--you)">you</b>
+          <b style="background: var(--cl)">agent</b> show who changed a note.
+          <button id="clr" style="padding: 1px 7px; font-size: 12px">
+            Clear colors</button
+          ><span id="st" role="status"></span
+          ><button id="retry" hidden>Retry edit</button>
+        </div>
+      </div>
+    </div>
+    <div id="pick"><div></div></div>
+    <script>
+      /* @include instruments.js */
+      /* @include sounds.js */
+      /* @include audio.js */
+      /* @include score.js */
+      /* @include editor.js */
+      /* @include document.js */
+      /* @include tools.js */
+      /* @include mix.tools.js */
+    </script>
+  </body>
+</html>

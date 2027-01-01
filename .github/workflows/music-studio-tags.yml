@@ -1,0 +1,11 @@
+name: Music Studio tagged release
+on:
+  push:
+    tags:
+      - music_studio-v*
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    uses: ./.github/workflows/music-studio.yml

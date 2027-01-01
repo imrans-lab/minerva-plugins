@@ -11,10 +11,9 @@ import (
 // Council as a native chat provider.
 //
 // The host hands one turn to the registered generate tool as
-// {chat_id, text, entry_id} (PluginProvider.gd:106-113) and expects back one of
-// three shapes: answer, question with options, or error
-// (PluginProvider.gd:194-221). Cancellation arrives at the registered
-// cancel_tool carrying ONLY {chat_id} (PluginProvider.gd:286).
+// {chat_id, text, entry_id} and optionally a resumable operation token and
+// wait budget. A pending reply with that token asks the host to resume the
+// same turn. Cancellation with a token addresses only that operation.
 //
 // chat_id is therefore the whole of the binding, and it is a parameter rather
 // than an ambient: there is no code path here that could learn which tab is
@@ -32,6 +31,7 @@ const (
 	ChatAnswer   = "answer"
 	ChatQuestion = "question"
 	ChatError    = "error"
+	ChatPending  = "pending"
 )
 
 // The directives a turn may carry, and the reader for each, are in
@@ -41,9 +41,11 @@ const (
 
 // ChatTurn is one turn handed over by the host's chat provider.
 type ChatTurn struct {
-	ChatID  string
-	EntryID string
-	Text    string
+	ChatID         string
+	EntryID        string
+	Text           string
+	OperationToken string
+	Resume         bool
 }
 
 // ChatOption is one choice offered back to the user. Label is what the button
@@ -61,6 +63,7 @@ type ChatReply struct {
 	Options          []ChatOption `json:"options,omitempty"`
 	PromptTokens     int          `json:"prompt_tokens,omitempty"`
 	CompletionTokens int          `json:"completion_tokens,omitempty"`
+	OperationToken   string       `json:"operation_token,omitempty"`
 }
 
 func chatErrorf(format string, args ...any) ChatReply {
@@ -80,6 +83,7 @@ type ChatTurnResult struct {
 	Reply     ChatReply
 	SessionID string
 	RunID     string
+	pending   bool
 }
 
 // ChatTurnFor answers one provider turn.
@@ -89,13 +93,24 @@ type ChatTurnResult struct {
 // receives; a round that outruns it keeps running and the answer says so rather
 // than timing out silently.
 func (s *Store) ChatTurnFor(turn ChatTurn, wait time.Duration) ChatTurnResult {
-	scope := s.beginChat(strings.TrimSpace(turn.ChatID), false)
+	turn.ChatID = strings.TrimSpace(turn.ChatID)
+	scope := s.beginChatOperation(turn, false)
 	defer scope.close()
 	result := scope.turn(turn, wait)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if scope.generation != s.generation {
 		return ChatTurnResult{Reply: chatErrorf("The Council document changed during this turn. Ask again in the intended document.")}
+	}
+	if scope.operation != nil && s.chatOperations[turn.ChatID] == scope.operation {
+		if result.pending && !scope.cancelled {
+			result.Reply = ChatReply{Kind: ChatPending, OperationToken: turn.OperationToken}
+			return result
+		}
+		delete(s.chatOperations, turn.ChatID)
+	}
+	if scope.cancelled && scope.operation != nil {
+		result.Reply = chatErrorf("This Council turn was stopped.")
 	}
 	return result
 }
@@ -105,6 +120,12 @@ func (s *chatScope) turn(turn ChatTurn, wait time.Duration) ChatTurnResult {
 	if !idPattern.MatchString(chatID) {
 		return ChatTurnResult{Reply: chatErrorf(
 			"Council was handed a chat identity it cannot record (%q). Nothing was consulted.", turn.ChatID)}
+	}
+	if turn.Resume {
+		return s.resume(wait)
+	}
+	if turn.OperationToken != "" && (s.operation == nil || s.operation.generation != s.generation) {
+		return ChatTurnResult{Reply: chatErrorf("This Council turn is no longer current. Nothing was consulted.")}
 	}
 	text := strings.TrimSpace(turn.Text)
 	if text == "" {
@@ -170,25 +191,29 @@ func overlongQuestion(length int) ChatReply {
 		length, maxQuestionCharacters)
 }
 
-// ChatCancelFor stops whatever the named chat last started.
-//
-// The host fires cancel_tool without awaiting it and has already resolved the
-// user's turn by the time it arrives (PluginProvider.gd:270-286), so this is
-// tolerant by design: a cancel for a chat with no run, or for a run that has
-// already stopped, is a success that moves nothing.
-func (store *Store) ChatCancelFor(chatID string) ChatReply {
+// ChatCancelFor stops the named operation, or the live round for a legacy host.
+// A cancel with no matching work succeeds without changing the record.
+func (store *Store) ChatCancelFor(chatID, token string) ChatReply {
 	chatID = strings.TrimSpace(chatID)
-	s := store.beginChat(chatID, true)
+	s := store.beginChatOperation(ChatTurn{ChatID: chatID, OperationToken: token}, true)
 	defer s.close()
-	route := s.routeChat(strings.TrimSpace(chatID))
-	if route.foreign || !route.hasLive {
+	var active chatRun
+	if token == "" {
+		active = s.routeChat(chatID).live
+	} else {
+		s.mu.Lock()
+		if s.operation != nil && s.operation.generation == s.generation && s.generation == store.generation {
+			active = s.operation.recordedRun(store)
+		}
+		s.mu.Unlock()
+	}
+	if active.runID == "" {
 		// A cancel is fire-and-forget and never reaches the user, so a chat
 		// this document does not own is answered the same way as one with
 		// nothing running: there is nothing here to stop either way, and
 		// another project's round is emphatically not ours to end.
 		return ChatReply{Kind: ChatAnswer, Text: "There was nothing running for this chat."}
 	}
-	active := route.live
 	reply := s.chatCommand("run.cancel", map[string]any{
 		"session_id": active.sessionID,
 		"run_id":     active.runID,
@@ -197,6 +222,25 @@ func (store *Store) ChatCancelFor(chatID string) ChatReply {
 		return chatErrorf("The round could not be cancelled: %s", reply.Error.Message)
 	}
 	return ChatReply{Kind: ChatAnswer, Text: "The round was cancelled. Nothing further will be spent on it."}
+}
+
+func (s *chatScope) resume(wait time.Duration) ChatTurnResult {
+	s.mu.Lock()
+	if s.operation == nil {
+		s.mu.Unlock()
+		return ChatTurnResult{Reply: chatErrorf("Council no longer recognizes this turn. Look for its result in the Council editor.")}
+	}
+	if s.operation.generation != s.generation {
+		s.mu.Unlock()
+		return ChatTurnResult{Reply: chatErrorf("The Council document changed while this turn was waiting. Open the intended Council editor to see its result.")}
+	}
+	active := s.operation.recordedRun(s.Store)
+	unsent, note := s.operation.unsent, s.operation.note
+	s.mu.Unlock()
+	if active.runID == "" {
+		return ChatTurnResult{Reply: chatErrorf("Council has no recorded round for this turn. Check the Council editor before asking again.")}
+	}
+	return s.awaitChatRun(active, unsent, wait, note)
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +311,15 @@ func (s *chatScope) chatFollowUp(chatID, sessionID, prompt string, wait time.Dur
 // reply says so plainly, because a question silently dropped is worse than one
 // visibly deferred.
 func (s *chatScope) chatAwait(chatID string, active chatRun, unsent string, wait time.Duration) ChatTurnResult {
+	if s.operation != nil {
+		s.mu.Lock()
+		s.operation.run, s.operation.unsent = active, unsent
+		s.mu.Unlock()
+	}
+	return s.awaitChatRun(active, unsent, wait, nil)
+}
+
+func (s *chatScope) awaitChatRun(active chatRun, unsent string, wait time.Duration, note func(map[string]any) string) ChatTurnResult {
 	seconds := waitSecondsFor(wait)
 	reply := s.chatCommand("run.await", map[string]any{
 		"session_id": active.sessionID,
@@ -280,7 +333,7 @@ func (s *chatScope) chatAwait(chatID string, active chatRun, unsent string, wait
 			Reply:     chatErrorf("The round this chat was waiting on could not be read: %s", reply.Error.Message),
 		}
 	}
-	rendered := renderRound(reply.Payload)
+	rendered := renderChatRound(reply.Payload, note)
 	if unsent != "" && !restingStatus(str(reply.Payload["status"])) {
 		rendered.Text += "\n\nYour new question has NOT been asked — the council is still on the previous one, and starting a second round would consult the whole bench twice. Ask it again once this round lands."
 	} else if unsent != "" {
@@ -290,6 +343,7 @@ func (s *chatScope) chatAwait(chatID string, active chatRun, unsent string, wait
 		SessionID: active.sessionID,
 		RunID:     active.runID,
 		Reply:     rendered,
+		pending:   !restingStatus(str(reply.Payload["status"])),
 	}
 }
 
@@ -355,6 +409,11 @@ func (s *chatScope) chatSelectSession(chatID, sessionID string) ChatReply {
 // actually started — never from what the caller intended — and only once the
 // round exists, so a refusal is left as the actionable sentence it already is.
 func (s *chatScope) chatRound(chatID, sessionID string, payload map[string]any, wait time.Duration, note func(map[string]any) string) ChatTurnResult {
+	if s.operation != nil {
+		s.mu.Lock()
+		s.operation.note = note
+		s.mu.Unlock()
+	}
 	seconds := waitSecondsFor(wait)
 	reply := s.chatCommand("run.start", payload, true, &seconds)
 	if !reply.OK {
@@ -364,17 +423,22 @@ func (s *chatScope) chatRound(chatID, sessionID string, payload map[string]any, 
 		}
 	}
 	s.noteChat(chatID)
-	rendered := renderRound(reply.Payload)
-	if note != nil {
-		if line := note(reply.Payload); line != "" {
-			rendered.Text += "\n\n" + line
-		}
-	}
 	return ChatTurnResult{
 		SessionID: sessionID,
 		RunID:     str(reply.Payload["run_id"]),
-		Reply:     rendered,
+		Reply:     renderChatRound(reply.Payload, note),
+		pending:   !restingStatus(str(reply.Payload["status"])),
 	}
+}
+
+func renderChatRound(payload map[string]any, note func(map[string]any) string) ChatReply {
+	rendered := renderRound(payload)
+	if note != nil {
+		if line := note(payload); line != "" {
+			rendered.Text += "\n\n" + line
+		}
+	}
+	return rendered
 }
 
 // waitSecondsFor renders a wait for the envelope, inside the bound the schema
