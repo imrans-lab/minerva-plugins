@@ -45,6 +45,7 @@ var _mouth_at := Vector2.ZERO
 var _side_by_side := false
 
 var _answer := ""
+var _waiting_for_voice := false
 var _voice_request := 0
 var _line: Lines.Sentence
 var _timing: Lines.Timing
@@ -145,7 +146,7 @@ func _layout() -> void:
 		answer_width = width
 		max_height = stage_height - figure_height
 	var height := 0.0
-	if not _answer.is_empty():
+	if _answer_text.visible:
 		height += _text_height(_answer, answer_width - 48.0, 21)
 	if _status.visible:
 		height += _text_height(_status.text, answer_width - 48.0, 16) + 5.0
@@ -170,7 +171,7 @@ func _text_height(text: String, width: float, points: int) -> float:
 
 
 func _draw_tail() -> void:
-	if not _speech_box.visible or _answer.is_empty():
+	if not _speech_box.visible or not _answer_text.visible:
 		return
 	var rect := _speech_box.get_rect()
 	var start: Vector2
@@ -260,19 +261,24 @@ func on_left_chat(event: Dictionary) -> void:
 		"restore":
 			_finish_speech()
 			_show_question(str(event.get("question", "")))
-			_show_answer(str(event.get("answer", "")), false)
-			_show_status("Thinking…" if event.get("thinking") else str(event.get("error", "")))
+			var thinking: bool = event.get("thinking", false)
+			var error := str(event.get("error", ""))
+			_show_answer("" if thinking or not error.is_empty() else str(event.get("answer", "")), false)
+			_show_status("Thinking…" if thinking else error)
 		"started":
+			var was_waiting := _waiting_for_voice
 			_finish_speech()
+			_show_answer("", false)
 			_show_question(str(event.get("question", "")))
 			_show_status("Thinking…")
+			if was_waiting:
+				_request_voice_stop()
 		"finished":
-			var reply := str(event.get("answer", ""))
 			var error := str(event.get("error", ""))
-			var speak: bool = not reply.strip_edges().is_empty() and error.is_empty() and event.get("outcome") == "ok"
-			if not reply.strip_edges().is_empty():
-				_show_answer(reply, speak)
-			_show_status(error)
+			var reply := str(event.get("answer", "")) if error.is_empty() else ""
+			var speak: bool = not reply.strip_edges().is_empty() and event.get("outcome") == "ok"
+			_show_answer(reply, speak)
+			_show_status("Thinking…" if speak else error)
 			if speak:
 				_request_speech()
 		"speech_started":
@@ -282,9 +288,11 @@ func on_left_chat(event: Dictionary) -> void:
 			var paused: bool = event.get("paused", false)
 			_animate_speech(JsonNumbers.number(event.get("seconds"), 0.0), paused)
 		"speech_ended":
-			_finish_speech()
+			if not _waiting_for_voice and _timing == null:
+				return
 			var message := str(event.get("error", ""))
 			if message.is_empty():
+				_finish_speech()
 				_show_status("")
 			else:
 				_report_speech_error(message)
@@ -298,17 +306,18 @@ func _show_question(text: String) -> void:
 
 func _show_answer(text: String, waiting: bool) -> void:
 	_answer = text
+	_waiting_for_voice = waiting
 	_answer_text.text = text
 	_answer_text.visible_characters = 0 if waiting else -1
 	_page_line = 0
 	_answer_text.scroll_to_line(0)
-	_answer_text.visible = not text.is_empty()
+	_answer_text.visible = not waiting and not text.is_empty()
 
 
 func _show_status(message: String) -> void:
 	_status.text = message
 	_status.visible = not message.is_empty()
-	_speech_box.visible = not _answer.is_empty() or _status.visible
+	_speech_box.visible = _answer_text.visible or _status.visible
 	_layout()
 
 
@@ -337,7 +346,14 @@ func _on_figure_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
 		return
+	if not _waiting_for_voice and _timing == null:
+		return
 	_finish_speech()
+	_show_status("")
+	_request_voice_stop()
+
+
+func _request_voice_stop() -> void:
 	var ipc := get_node_or_null("_MinervaIPC")
 	if ipc != null:
 		var reply_id := "secretary-stop:%d" % _voice_request
@@ -346,11 +362,14 @@ func _on_figure_input(event: InputEvent) -> void:
 
 
 func _start_speech(seconds: float, timings: Dictionary) -> void:
-	if _answer.strip_edges().is_empty() or seconds <= 0.0:
+	if not _waiting_for_voice or seconds <= 0.0:
 		return
+	_waiting_for_voice = false
 	_line = Lines.verbatim(_answer)
 	_timing = Lines.answer_timing(_line, timings, seconds)
 	_answer_text.visible_characters = 0
+	_answer_text.show()
+	_show_status("")
 	set_performing(true)
 
 
@@ -370,10 +389,12 @@ func _animate_speech(heard_seconds: float, paused: bool) -> void:
 
 func _finish_speech() -> void:
 	_voice_request += 1
+	_waiting_for_voice = false
 	_line = null
 	_timing = null
 	_character.face.set_mouth_shape("rest")
 	_answer_text.visible_characters = -1
+	_answer_text.visible = not _answer.is_empty()
 	set_performing(false)
 
 

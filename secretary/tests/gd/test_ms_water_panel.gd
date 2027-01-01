@@ -2,6 +2,14 @@ extends SceneTree
 ## Run on a display with SECRETARY_W2_PANEL_DIR set to the packaged ms_water directory.
 
 
+class SpeechIPC extends Node:
+	func request_bulk(_channel: String, _payload: Dictionary, _timeout: int) -> Dictionary:
+		return {"success": true}
+
+	func await_reply(_reply_id: String) -> Dictionary:
+		return {"success": true}
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -77,6 +85,7 @@ func _draw_panel() -> String:
 	var question: Control = panel.get_node("QuestionBubble")
 	var reply_text := reply.get_child(0).get_child(0) as RichTextLabel
 	var question_text := question.get_child(0) as RichTextLabel
+	var status := reply.get_child(0).get_child(1) as Label
 	for area: Vector2 in [Vector2(310, 700), Vector2(985, 1190), Vector2(380, 1260)]:
 		panel.size = area
 		await process_frame
@@ -86,13 +95,30 @@ func _draw_panel() -> String:
 			return "The bubbles must fit within the panel and clear the figure and each other."
 	if reply_text.text != answer or question_text.text != "You said:\nHow is the tour looking?":
 		return "The bubbles did not keep the whole answer and the latest user words."
+	var ipc := SpeechIPC.new()
+	ipc.name = "_MinervaIPC"
+	panel.add_child(ipc)
+	panel.call("on_left_chat", {"kind": "started", "question": "One more question"})
+	if reply_text.visible or not reply_text.text.is_empty() or question_text.text != "You said:\nOne more question":
+		return "A new question must clear the previous answer."
+	panel.call("on_left_chat", {"kind": "finished", "answer": "An incomplete reply.", "error": "The model failed."})
+	if reply_text.visible or status.text != "The model failed.":
+		return "A failed turn should show its error alone."
+	var thinking_height := reply.size.y
+	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok"})
+	if reply_text.visible or status.text != "Thinking…" or reply.size.y > thinking_height * 1.25:
+		return "Voice preparation must keep the small Thinking bubble."
+	panel.call("on_left_chat", {"kind": "speech_ended", "cancelled": true})
+	if not reply_text.visible or reply_text.visible_characters != -1 or reply_text.text != answer or status.visible:
+		return "Stopping during synthesis must show the whole answer."
+	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok"})
 	var words: Array[Dictionary] = []
 	for index: int in answer.strip_edges().split(" ").size():
 		words.append({"s": index * 800, "e": (index + 1) * 800})
 	panel.call("on_left_chat", {"kind": "speech_started", "seconds": words.size() * 0.8,
 		"timings": {"cues": [{"words": words}]}})
 	panel.call("on_left_chat", {"kind": "speech_position", "seconds": 0.1, "paused": false})
-	if reply_text.visible_characters != 1 or not _has_both_grips(character, pointer):
+	if not reply_text.visible or status.visible or reply_text.visible_characters != 1 or not _has_both_grips(character, pointer):
 		return "Playback must reveal the active word letter by letter and keep both paws on the pointer."
 	panel.call("on_left_chat", {"kind": "speech_position", "seconds": 0.1, "paused": true})
 	if reply_text.visible_characters != 1 or character.face.mouth != 0:
@@ -103,9 +129,10 @@ func _draw_panel() -> String:
 	panel.call("_on_figure_input", click)
 	if reply_text.visible_characters != -1 or reply_text.text != answer or character.face.mouth != 0:
 		return "Clicking Ms Water must stop the performance and leave the entire answer readable."
-	panel.call("on_left_chat", {"kind": "started", "question": "One more question"})
-	if reply_text.text != answer or question_text.text != "You said:\nOne more question":
-		return "A new question replaces the human words while leaving the previous answer readable."
+	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok"})
+	panel.call("_on_figure_input", click)
+	if not reply_text.visible or reply_text.visible_characters != -1 or status.visible:
+		return "Clicking during synthesis must show the whole answer."
 	return ""
 
 
