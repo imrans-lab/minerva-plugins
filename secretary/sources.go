@@ -116,10 +116,9 @@ func claudeExecutable(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	name := "claude"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
+	// On Windows, LookPath adds each PATHEXT extension, which finds both the
+	// native claude.exe and the claude.cmd that npm installs.
+	const name = "claude"
 	if path, err := exec.LookPath(name); err == nil {
 		return path, nil
 	}
@@ -136,6 +135,9 @@ func claudeExecutable(ctx context.Context) (string, error) {
 	case "linux":
 		dirs = append(dirs, "/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin")
 	case "windows":
+		if roaming := os.Getenv("APPDATA"); filepath.IsAbs(roaming) {
+			dirs = append(dirs, filepath.Join(roaming, "npm"))
+		}
 		for _, parent := range []string{os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")} {
 			if filepath.IsAbs(parent) {
 				dirs = append(dirs, filepath.Join(parent, "Microsoft", "WinGet", "Links"), filepath.Join(parent, "WinGet", "Links"))
@@ -361,6 +363,9 @@ func codexEndpoint(raw string) (string, websocket.Dialer, error) {
 				return addr.String(), dialer, nil
 			}
 		}
+	}
+	if runtime.GOOS == "windows" {
+		return "", dialer, fmt.Errorf("set Codex server to a loopback WebSocket URL such as ws://127.0.0.1:42881")
 	}
 	return "", dialer, fmt.Errorf("set Codex server to a local app-server socket or loopback WebSocket URL")
 }

@@ -68,7 +68,7 @@ The asking agent closes the request in Docket when it has used the answer or no 
 
 ## Running sessions
 
-The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's Unix socket (`unix:///absolute/socket/path`) or loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.
+The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's loopback WebSocket address, or on Linux and macOS its Unix socket (`unix:///absolute/socket/path`). If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.
 
 Codex 0.180.0 reapplies its startup managed residency setting on every handshake. Leave **Codex server** blank to keep the board disconnected.
 

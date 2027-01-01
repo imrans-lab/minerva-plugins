@@ -22,7 +22,7 @@
       "type": "string",
       "label": "Codex server",
       "default": "",
-      "help": "Address of the app-server that owns your Codex sessions. Use unix:///absolute/socket/path or a loopback URL such as ws://127.0.0.1:42881. Leave blank to show unknown."
+      "help": "Address of the app-server that owns your Codex sessions. On Windows, use a loopback URL such as ws://127.0.0.1:42881. On Linux and macOS, unix:///absolute/socket/path also works. Leave blank to show unknown."
     },
     {
       "key": "claude_bypass",
