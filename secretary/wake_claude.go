@@ -7,12 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 func (s *server) wakeClaude(ctx context.Context, request workRequest, messageID, message string) string {
 	const peerTag = "cross-session-message"
-	if !filepath.IsAbs(request.Socket) || strings.Contains(message, peerTag) {
+	if !claudeWakes || !filepath.IsAbs(request.Socket) || strings.Contains(message, peerTag) {
 		return wakeUnsent
 	}
 	info, err := os.Lstat(request.Socket)
@@ -53,11 +52,11 @@ func (s *server) wakeClaude(ctx context.Context, request workRequest, messageID,
 	if err != nil {
 		return wakeUnsent
 	}
-	var peer *syscall.Ucred
+	var peerPID, peerUID int
 	var peerErr error
 	if err := raw.Control(func(fd uintptr) {
-		peer, peerErr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
-	}); err != nil || peerErr != nil || peer == nil || int(peer.Pid) != pid || int(peer.Uid) != os.Getuid() {
+		peerPID, peerUID, peerErr = socketPeer(int(fd))
+	}); err != nil || peerErr != nil || peerPID != pid || peerUID != os.Getuid() {
 		return wakeUnsent
 	}
 	stop := context.AfterFunc(ctx, func() { connection.Close() })

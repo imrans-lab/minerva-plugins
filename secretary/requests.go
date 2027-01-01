@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +45,7 @@ type workRequest struct {
 	Earlier      *comment   `json:"earlier_reply,omitempty"`
 	State        string     `json:"state,omitempty"`
 	WakeAccepted bool       `json:"-"`
+	Wakeable     bool       `json:"wakeable,omitempty"`
 	Binding      string     `json:"binding,omitempty"`
 	age          time.Time
 }
@@ -96,6 +96,7 @@ func (item docketItem) request(d desk) workRequest {
 		req.AskedBy, req.AskedAt, req.Session.Source, req.Session.ID)
 	req.Binding = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
 	req.age, req.Asked = asked, displayTime(asked)
+	req.Wakeable = req.Session.Source == "Codex" || (claudeWakes && req.Session.Source == "Claude Code")
 	return req
 }
 
@@ -322,7 +323,7 @@ func (s *server) replyToRequest(ctx context.Context, action boardAction) (map[st
 	if err := s.sameDesk(ctx, d); err != nil {
 		return nil, fmt.Errorf("%s", notConfirmed)
 	}
-	if runtime.GOOS != "linux" || req.State == wakePickedUp {
+	if !req.Wakeable || req.State == wakePickedUp {
 		return map[string]any{"ok": true, "state": req.State}, nil
 	}
 	prefix := strconv.FormatInt(int64(replyID), 10) + " "

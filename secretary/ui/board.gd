@@ -273,7 +273,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 	var send: Button = card.get_node("Actions/Send")
 	var retry: Button = card.get_node("Actions/Retry")
 	var notice: Label = card.get_node("Notice")
-	var can_wake := OS.get_name() == "Linux"
+	var can_wake: bool = request_row.get("wakeable", false)
 	if not can_wake:
 		send.text = "Save reply"
 	var draft_key := str(request_row.get("draft_key", ""))
@@ -307,7 +307,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 		saved.show()
 		var detail := state
 		if not can_wake and (state == "Saved" or state == "Saved, not woken"):
-			detail = "Saved. This version can wake agents only on Linux."
+			detail = "Saved. Secretary cannot wake this session, so let it know yourself."
 		elif state == "Wake sent" and session.get("source") == "Claude Code":
 			detail = "Wake sent. The session may be holding it for your review."
 		status.text += " · " + detail
