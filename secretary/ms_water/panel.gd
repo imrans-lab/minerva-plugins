@@ -47,6 +47,7 @@ var _side_by_side := false
 var _answer := ""
 var _waiting_for_voice := false
 var _voice_request := 0
+var _speech_turn := -1
 var _line: Lines.Sentence
 var _timing: Lines.Timing
 var _page_line := 0
@@ -266,13 +267,10 @@ func on_left_chat(event: Dictionary) -> void:
 			_show_answer("" if thinking or not error.is_empty() else Lines.readable_answer(str(event.get("answer", ""))), false)
 			_show_status("Thinking…" if thinking else error)
 		"started":
-			var was_waiting := _waiting_for_voice
 			_finish_speech()
 			_show_answer("", false)
 			_show_question(str(event.get("question", "")))
 			_show_status("Thinking…")
-			if was_waiting:
-				_request_voice_stop()
 		"finished":
 			var error := str(event.get("error", ""))
 			var reply := Lines.readable_answer(str(event.get("answer", ""))) if error.is_empty() else ""
@@ -280,7 +278,7 @@ func on_left_chat(event: Dictionary) -> void:
 			_show_answer(reply, speak)
 			_show_status("Thinking…" if speak else error)
 			if speak:
-				_request_speech()
+				_request_speech(event.get("turn_token", -1))
 		"speech_started":
 			var timings: Dictionary = event.get("timings", {})
 			_start_speech(JsonNumbers.number(event.get("seconds"), 0.0), timings)
@@ -321,15 +319,17 @@ func _show_status(message: String) -> void:
 	_layout()
 
 
-func _request_speech() -> void:
+func _request_speech(turn_token: int) -> void:
 	var ipc := get_node_or_null("_MinervaIPC")
 	if ipc == null or not ipc.has_method("request_bulk"):
 		_report_speech_error("Update Minerva to use her voice.")
 		return
 	_voice_request += 1
 	var generation := _voice_request
+	_speech_turn = turn_token
 	var result: Dictionary = await ipc.call("request_bulk", SPEECH_CHANNEL, {
-		"op": "speak", "text": _answer, "voice": "Ms Water", "backend": "voxcpm2", "style": "neutral"
+		"op": "speak", "text": _answer, "voice": "Ms Water", "backend": "voxcpm2", "style": "neutral",
+		"turn_token": turn_token
 	}, 10000)
 	if generation != _voice_request:
 		return
@@ -348,16 +348,17 @@ func _on_figure_input(event: InputEvent) -> void:
 		return
 	if not _waiting_for_voice and _timing == null:
 		return
+	var turn_token := _speech_turn
 	_finish_speech()
 	_show_status("")
-	_request_voice_stop()
+	_request_voice_stop(turn_token)
 
 
-func _request_voice_stop() -> void:
+func _request_voice_stop(turn_token: int) -> void:
 	var ipc := get_node_or_null("_MinervaIPC")
 	if ipc != null:
 		var reply_id := "secretary-stop:%d" % _voice_request
-		request.emit(SPEECH_CHANNEL, {"op": "stop"}, reply_id)
+		request.emit(SPEECH_CHANNEL, {"op": "stop", "turn_token": turn_token}, reply_id)
 		await ipc.call("await_reply", reply_id)
 
 
@@ -389,6 +390,7 @@ func _animate_speech(heard_seconds: float, paused: bool) -> void:
 
 func _finish_speech() -> void:
 	_voice_request += 1
+	_speech_turn = -1
 	_waiting_for_voice = false
 	_line = null
 	_timing = null

@@ -4,9 +4,11 @@ extends SceneTree
 
 class SpeechIPC extends Node:
 	var spoken := ""
+	var speech_turn: int = -1
 
 	func request_bulk(_channel: String, payload: Dictionary, _timeout: int) -> Dictionary:
 		spoken = str(payload.get("text", ""))
+		speech_turn = payload.get("turn_token", -1)
 		return {"success": true}
 
 	func await_reply(_reply_id: String) -> Dictionary:
@@ -108,13 +110,13 @@ func _draw_panel() -> String:
 	if reply_text.visible or status.text != "The model failed.":
 		return "A failed turn should show its error alone."
 	var thinking_height := reply.size.y
-	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok"})
+	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok", "turn_token": 42})
 	if reply_text.visible or status.text != "Thinking…" or reply.size.y > thinking_height * 1.25:
 		return "Voice preparation must keep the small Thinking bubble."
 	panel.call("on_left_chat", {"kind": "speech_ended", "cancelled": true})
 	if not reply_text.visible or reply_text.visible_characters != -1 or reply_text.text != answer or status.visible:
 		return "Stopping during synthesis must show the whole answer."
-	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok"})
+	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok", "turn_token": 42})
 	var words: Array[Dictionary] = []
 	for index: int in answer.strip_edges().split(" ").size():
 		words.append({"s": index * 800, "e": (index + 1) * 800})
@@ -132,7 +134,7 @@ func _draw_panel() -> String:
 	panel.call("_on_figure_input", click)
 	if reply_text.visible_characters != -1 or reply_text.text != answer or character.face.mouth != 0:
 		return "Clicking Ms Water must stop the performance and leave the entire answer readable."
-	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok"})
+	panel.call("on_left_chat", {"kind": "finished", "answer": answer, "outcome": "ok", "turn_token": 42})
 	panel.call("_on_figure_input", click)
 	if not reply_text.visible or reply_text.visible_characters != -1 or status.visible:
 		return "Clicking during synthesis must show the whole answer."
@@ -141,9 +143,9 @@ func _draw_panel() -> String:
 	var markdown := "\n".join(["## The tour ##", "- **Bring** *water* and " + code + ".",
 		"1. Read the [plant notes](https://example.com/plants)."]) + literal_lines
 	var plain := "The tour\nBring water and label_2 **as written**.\nRead the plant notes." + literal_lines
-	panel.call("on_left_chat", {"kind": "finished", "answer": markdown, "outcome": "ok"})
-	if reply_text.text != plain or ipc.spoken != plain:
-		return "The answer bubble and voice must use the same readable text."
+	panel.call("on_left_chat", {"kind": "finished", "answer": markdown, "outcome": "ok", "turn_token": 42})
+	if reply_text.text != plain or ipc.spoken != plain or ipc.speech_turn != 42:
+		return "Speech must carry its originating turn and use the same readable text as the answer bubble."
 	panel.call("on_left_chat", {"kind": "restore", "question": "The tour", "answer": markdown})
 	if reply_text.text != plain:
 		return "A restored answer must use the same readable text."
