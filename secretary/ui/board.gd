@@ -297,6 +297,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 	status.tooltip_text = str(asked.get("exact", ""))
 	var reply: Dictionary = request_row.get("reply", {})
 	var prior: Dictionary = request_row.get("earlier_reply", {})
+	var session: Dictionary = request_row.get("session", {})
 	if not prior.is_empty():
 		earlier.text = "Answer to the earlier request\n" + str(prior.get("text", ""))
 		earlier.show()
@@ -307,8 +308,10 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 		var detail := state
 		if not can_wake and (state == "Saved" or state == "Saved, not woken"):
 			detail = "Saved. This version can wake agents only on Linux."
+		elif state == "Wake sent" and session.get("source") == "Claude Code":
+			detail = "Wake sent. The session may be holding it for your review."
 		status.text += " · " + detail
-		retry.visible = can_wake and not request_row.get("wake_accepted", false) and state != "Picked up"
+		retry.visible = can_wake and state != "Picked up"
 		editor.visible = not draft.is_empty()
 		send.visible = editor.visible and draft != saved.text
 	editor.text = draft

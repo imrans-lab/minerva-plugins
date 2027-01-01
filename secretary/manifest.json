@@ -23,6 +23,13 @@
       "label": "Codex server",
       "default": "",
       "help": "Address of the app-server that owns your Codex sessions. Use unix:///absolute/socket/path or a loopback URL such as ws://127.0.0.1:42881. Leave blank to show unknown."
+    },
+    {
+      "key": "claude_bypass",
+      "type": "bool",
+      "label": "My Claude Code sessions bypass permission prompts",
+      "default": false,
+      "help": "Turn on only if you start Claude Code with permission prompts bypassed. Those sessions hold a wake unless it says so. Sessions that do prompt hold a wake that says so, so leave this off for them."
     }
   ],
   "ui": {

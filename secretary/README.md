@@ -60,7 +60,9 @@ An unanswered request appears below its work in **Waiting for you**. Missing wor
 
 On Linux, Codex wakes use the configured local app-server and require the exact thread to be loaded. Claude Code requires `"claude_socket"` in the request, taken from the requesting session's `CLAUDE_CODE_MESSAGING_SOCKET` with inbound messages enabled. Secretary checks the connected socket's process ID against the current listing before writing the pointer. Update the socket if the session moves. Minerva terminal requests and replies made on macOS or Windows remain **Saved, not woken**.
 
-**Wake sent** means the pointer reached a Claude Code socket or a Codex queue. To mark it **Picked up**, the requesting agent replies to the owner comment in Docket as the exact `asked_by` name, with `Secretary: picked up <source> <full session id>`. Docket comment authors are declared by their callers.
+Claude Code holds a wake for your review when its declared permission mode does not match the session's. Turn on **Secretary → My Claude Code sessions bypass permission prompts** if you start Claude Code that way; leave it off for sessions that prompt. The setting covers every session, so with a mix, wakes to the other kind are held.
+
+**Wake sent** means the pointer reached a Claude Code socket or a Codex queue, not that the agent has read it. Claude Code sends no receipt, so **Retry wake** stays until the reply is picked up. To mark it **Picked up**, the requesting agent replies to the owner comment in Docket as the exact `asked_by` name, with `Secretary: picked up <source> <full session id>`. Docket comment authors are declared by their callers.
 
 The asking agent closes the request in Docket when it has used the answer or no longer needs it. Closed requests remain in Docket and disappear from the board.
 

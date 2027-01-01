@@ -29,7 +29,7 @@ func (s *server) wakeRequest(ctx context.Context, d desk, request workRequest, r
 	defer cancel()
 	switch request.Session.Source {
 	case "Claude Code":
-		return wakeClaude(ctx, request, messageID, message)
+		return s.wakeClaude(ctx, request, messageID, message)
 	case "Codex":
 		return s.wakeCodex(ctx, request.Session.ID, messageID, message)
 	default:

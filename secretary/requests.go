@@ -45,7 +45,7 @@ type workRequest struct {
 	Reply        *comment   `json:"reply,omitempty"`
 	Earlier      *comment   `json:"earlier_reply,omitempty"`
 	State        string     `json:"state,omitempty"`
-	WakeAccepted bool       `json:"wake_accepted,omitempty"`
+	WakeAccepted bool       `json:"-"`
 	Binding      string     `json:"binding,omitempty"`
 	age          time.Time
 }
@@ -322,7 +322,7 @@ func (s *server) replyToRequest(ctx context.Context, action boardAction) (map[st
 	if err := s.sameDesk(ctx, d); err != nil {
 		return nil, fmt.Errorf("%s", notConfirmed)
 	}
-	if runtime.GOOS != "linux" || req.WakeAccepted || req.State == wakePickedUp {
+	if runtime.GOOS != "linux" || req.State == wakePickedUp {
 		return map[string]any{"ok": true, "state": req.State}, nil
 	}
 	prefix := strconv.FormatInt(int64(replyID), 10) + " "

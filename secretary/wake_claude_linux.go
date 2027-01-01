@@ -10,7 +10,7 @@ import (
 	"syscall"
 )
 
-func wakeClaude(ctx context.Context, request workRequest, messageID, message string) string {
+func (s *server) wakeClaude(ctx context.Context, request workRequest, messageID, message string) string {
 	const peerTag = "cross-session-message"
 	if !filepath.IsAbs(request.Socket) || strings.Contains(message, peerTag) {
 		return wakeUnsent
@@ -21,6 +21,10 @@ func wakeClaude(ctx context.Context, request workRequest, messageID, message str
 	}
 	sessions, err := readClaudeSessions(ctx)
 	if err != nil {
+		return wakeUnsent
+	}
+	var setting struct{ Value bool }
+	if err := s.capability(ctx, "host.settings.get", map[string]any{"key": "claude_bypass"}, &setting); err != nil {
 		return wakeUnsent
 	}
 	pid := 0
@@ -63,7 +67,13 @@ func wakeClaude(ctx context.Context, request workRequest, messageID, message str
 	}
 	// Claude's existing local inbox protocol consumes one newline-delimited
 	// frame and closes without a delivery acknowledgement.
-	content := "<" + peerTag + " from-name=\"secretary\">\n" + message + "\n</" + peerTag + ">"
+	// A session holds a wake whose from-mode does not match its own permission
+	// mode, and one that bypasses prompts also holds a wake that declares none.
+	mode := ""
+	if setting.Value {
+		mode = " from-mode=\"bypass\""
+	}
+	content := "<" + peerTag + " from-name=\"secretary\"" + mode + ">\n" + message + "\n</" + peerTag + ">"
 	if err := json.NewEncoder(connection).Encode(map[string]any{
 		"type": "user", "session_id": request.Session.ID, "msg_id": messageID, "priority": "next",
 		"message": map[string]string{"role": "user", "content": content},
