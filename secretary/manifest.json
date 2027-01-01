@@ -8,6 +8,7 @@
   "price": {"amount_minor": 0, "currency": "USD"},
   "backend": {"transport": "stdio", "entrypoint": "./secretary-plugin", "args": []},
   "tools": [],
+  "events": [{"name": "secretary.board_changed"}],
   "settings_title": "Secretary",
   "settings": [
     {
@@ -89,6 +90,7 @@
     }]
   },
   "permissions": {
+    "host_events": ["chat.directory_changed"],
     "host_capabilities": [
       "host.settings.get",
       "host.chat.view_context",

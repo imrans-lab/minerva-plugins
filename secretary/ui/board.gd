@@ -44,6 +44,7 @@ var _session_board: Dictionary = {}
 var _sessions_stale := true
 var _session_menu_row := ""
 var _menu_delayed_refresh := false
+var _pending_board_push := false
 var _session_labels: Array[Label] = []
 var _desk_path := ""
 var _create_desk := false
@@ -57,7 +58,7 @@ func _ready() -> void:
 			return
 		if _reply_feedback_id.is_empty():
 			_clear_action_feedback()
-		_refresh())
+		_refresh(true))
 	_show_done.toggled.connect(func(_shown: bool) -> void:
 		if _reply_feedback_id.is_empty():
 			_clear_action_feedback()
@@ -78,7 +79,7 @@ func _on_panel_loaded(_context: Dictionary) -> void:
 	_unavailable = true
 	_sessions_stale = true
 	_poll.start()
-	_refresh()
+	_refresh(true)
 
 
 func _on_panel_unload() -> void:
@@ -88,13 +89,22 @@ func _on_panel_unload() -> void:
 	_poll.stop()
 	_session_expiry.stop()
 	_menu_delayed_refresh = false
+	_pending_board_push = false
+
+
+func receive(channel: String, _payload: Dictionary) -> void:
+	if channel == "secretary.board_changed":
+		if _busy:
+			_pending_board_push = true
+		else:
+			_refresh()
 
 
 func _same_panel(generation: int) -> bool:
 	return is_inside_tree() and generation == _panel_generation
 
 
-func _refresh() -> void:
+func _refresh(fresh: bool = false) -> void:
 	if _busy:
 		return
 	if _session_menu_open():
@@ -104,10 +114,13 @@ func _refresh() -> void:
 	_update_actions()
 	var generation := _panel_generation
 	var began_at := Time.get_ticks_msec()
-	var reply := await _send("secretary_board", {})
+	var reply := await _send("secretary_board", {"fresh": fresh})
 	if not _same_panel(generation):
 		return
 	_busy = false
+	if _pending_board_push:
+		_pending_board_push = false
+		_refresh.call_deferred()
 	if not reply.get("ok", false) or not reply.get("rows") is Array:
 		var was_available := not _unavailable
 		_unavailable = true
@@ -132,14 +145,17 @@ func _refresh() -> void:
 	_unavailable = false
 	_desk_path = ""
 	_desk_setup.hide()
-	var time_left := MAX_SESSION_AGE_SECONDS - (Time.get_ticks_msec() - began_at) / 1000.0
+	_checked_at = reply.get("checked_at", {})
+	var now := Time.get_unix_time_from_system()
+	var reading_age := now - float(_checked_at.get("unix", now))
+	var request_age := (Time.get_ticks_msec() - began_at) / 1000.0
+	var time_left := MAX_SESSION_AGE_SECONDS - maxf(reading_age, request_age)
 	_sessions_stale = time_left <= 0.0
 	if _sessions_stale:
 		_session_expiry.stop()
 	else:
 		_session_expiry.start(time_left)
 	_has_read = true
-	_checked_at = reply.get("checked_at", {})
 	_read_only = str(reply.get("read_only", ""))
 	var rows: Array = reply["rows"]
 	_check_reply_feedback(rows)
@@ -392,7 +408,7 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 	else:
 		_action_feedback.text = str(response.get("state", "Saved"))
 		_action_feedback.show()
-	_refresh()
+	_refresh(true)
 
 
 func _evidence(record: Dictionary) -> String:
@@ -513,7 +529,7 @@ func _change_done() -> void:
 	if not _same_panel(generation):
 		return
 	_busy = false
-	_refresh()
+	_refresh(true)
 
 
 func _setup_desk() -> void:
@@ -529,7 +545,7 @@ func _setup_desk() -> void:
 		_report_action_error(str(reply.get("error", "Could not open the desk.")), generation, action)
 	if _same_panel(generation):
 		_busy = false
-		_refresh()
+		_refresh(true)
 
 
 func _link_args() -> Dictionary:
@@ -584,7 +600,8 @@ func _report_action_error(message: String, generation: int, action: int) -> void
 
 
 func _draw_unassigned(heading: String) -> void:
-	var sessions: Array = _session_board.get("unassigned", [])
+	var sessions: Array = _session_board.get("unassigned", []).filter(
+		func(session: Dictionary) -> bool: return not session.get("link_only", false))
 	if _sessions_stale or sessions.is_empty():
 		return
 	var group := VBoxContainer.new()
@@ -610,6 +627,9 @@ func _session_text(session: Dictionary) -> String:
 	var activity: Dictionary = session.get("activity", {})
 	if not activity.is_empty():
 		facts.append(activity_label + _age(activity))
+	var started: Dictionary = session.get("started", {})
+	if not started.is_empty():
+		facts.append("Started " + _age(started))
 	var who := str(session.get("who", ""))
 	if not who.is_empty():
 		facts.append(who)
@@ -718,7 +738,7 @@ func _change_session_link(index: int) -> void:
 		_report_action_error(str(reply.get("error", "Could not save the link.")), generation, action)
 	if _same_panel(generation):
 		_busy = false
-		_refresh()
+		_refresh(true)
 
 
 func _expire_sessions() -> void:

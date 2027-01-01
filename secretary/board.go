@@ -92,6 +92,7 @@ type boardAction struct {
 	Create    *bool      `json:"create"`
 	ReplyID   commentID  `json:"reply_id"`
 	ReplyText string     `json:"reply_text"`
+	Fresh     bool       `json:"fresh"`
 }
 
 func (s *server) docket(ctx context.Context, tool string, args map[string]any, target any) error {
@@ -255,14 +256,48 @@ func (s *server) boardRows(ctx context.Context) (desk, []row, error) {
 	return d, rows, nil
 }
 
-func (s *server) board(ctx context.Context) (map[string]any, error) {
-	d, rows, err := s.boardRows(ctx)
-	if err != nil {
-		return nil, err
+type boardReading struct {
+	body       map[string]any
+	err        error
+	summary    boardContext
+	readAt     time.Time
+	epoch      *int
+	generation uint64
+}
+
+func (s *server) readSharedBoard(ctx context.Context, maxAge time.Duration) boardReading {
+	s.boardMu.Lock()
+	defer s.boardMu.Unlock()
+	generation := s.boardGeneration.Load()
+	if s.lastBoard.generation == generation && time.Since(s.lastBoard.readAt) < maxAge {
+		return s.lastBoard
 	}
-	sessions := showSessions(ctx, d, rows, s.observe(ctx))
-	return map[string]any{"ok": true, "rows": rows, "read_only": d.ReadOnly, "session_board": sessions,
-		"checked_at": displayTime(time.Now())}, nil
+	sources := make(chan map[string]sourceRead, 1)
+	go func() { sources <- s.observe(ctx) }()
+	d, rows, err := s.boardRows(ctx)
+	evidence := <-sources
+	sessions := showSessions(ctx, d, rows, evidence)
+	readAt := time.Now()
+	reading := boardReading{
+		body: map[string]any{"ok": true, "rows": rows, "read_only": d.ReadOnly,
+			"session_board": sessions, "checked_at": displayTime(readAt)},
+		err: err, summary: formatBoardContext(rows, sessions, evidence, err),
+		readAt: readAt, generation: generation, epoch: evidence["Minerva chats"].epoch,
+	}
+	s.lastBoard = reading
+	return reading
+}
+
+func (s *server) board(ctx context.Context, fresh bool) (map[string]any, error) {
+	maxAge := 15 * time.Second
+	if fresh {
+		maxAge = 0
+	}
+	reading := s.readSharedBoard(ctx, maxAge)
+	if reading.generation != s.boardGeneration.Load() {
+		reading = s.readSharedBoard(ctx, maxAge)
+	}
+	return reading.body, reading.err
 }
 
 func (s *server) checkedItem(ctx context.Context, action boardAction) (desk, docketItem, error) {

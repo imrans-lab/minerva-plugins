@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,10 +34,14 @@ type outbound struct {
 }
 
 type server struct {
-	output  chan outbound
-	replies sync.Mutex
-	pending map[string]chan message
-	next    int
+	output          chan outbound
+	replies         sync.Mutex
+	pending         map[string]chan message
+	next            int
+	boardChanged    chan struct{}
+	boardGeneration atomic.Uint64
+	boardMu         sync.Mutex
+	lastBoard       boardReading
 }
 
 func (s *server) writeOutput(ctx context.Context, encoder *json.Encoder) {
@@ -144,7 +149,7 @@ func (s *server) handle(ctx context.Context, msg message) {
 	if err == nil {
 		switch call.Name {
 		case "secretary_board":
-			body, err = s.board(workCtx)
+			body, err = s.board(workCtx, call.Arguments.Fresh)
 		case "secretary_done":
 			err = s.setDone(workCtx, call.Arguments)
 			body = map[string]any{"ok": true}
@@ -178,7 +183,7 @@ func (s *server) handle(ctx context.Context, msg message) {
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := &server{output: make(chan outbound, 8), pending: make(map[string]chan message)}
+	s := &server{output: make(chan outbound, 8), pending: make(map[string]chan message), boardChanged: make(chan struct{}, 1)}
 	go s.writeOutput(ctx, json.NewEncoder(os.Stdout))
 	var startBoardContext sync.Once
 	lines := bufio.NewScanner(os.Stdin)
@@ -202,8 +207,20 @@ func main() {
 			continue
 		}
 		if len(msg.ID) == 0 {
-			if msg.Method == "notifications/initialized" {
+			switch msg.Method {
+			case "notifications/initialized":
 				startBoardContext.Do(func() { go s.publishBoardContext(ctx) })
+			case "minerva/host_event":
+				var notice struct {
+					Event string `json:"event"`
+				}
+				if json.Unmarshal(msg.Params, &notice) == nil && notice.Event == "chat.directory_changed" {
+					s.boardGeneration.Add(1)
+					select {
+					case s.boardChanged <- struct{}{}:
+					default:
+					}
+				}
 			}
 			continue
 		}

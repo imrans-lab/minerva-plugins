@@ -37,15 +37,22 @@ type sessionView struct {
 	sessionRef
 	State         string     `json:"state"`
 	Activity      *localTime `json:"activity,omitempty"`
+	Started       *localTime `json:"started,omitempty"`
 	Changed       bool       `json:"changed,omitempty"`
+	LinkOnly      bool       `json:"link_only,omitempty"`
+	pid           int
+	group         int
+	harness       string
+	primary       sessionKey
 	leftView      string
 	confirmedLink bool
 }
 
 type sourceRead struct {
-	name string
-	rows []sessionView
-	err  error
+	name  string
+	rows  []sessionView
+	err   error
+	epoch *int
 }
 
 func (s *server) observe(ctx context.Context) map[string]sourceRead {
@@ -53,20 +60,22 @@ func (s *server) observe(ctx context.Context) map[string]sourceRead {
 	defer cancel()
 	sources := map[string]func(context.Context) ([]sessionView, error){
 		"Claude Code": claudeSessions, "Codex": s.codexSessions,
-		"Minerva terminals": s.terminalSessions, "Minerva chats": s.chatSessions,
+		"Minerva terminals": s.terminalSessions, "Harness programs": processSessions,
 	}
-	results := make(chan sourceRead, len(sources))
+	results := make(chan sourceRead, len(sources)+1)
+	go func() { results <- s.chatSessions(ctx) }()
 	for name, read := range sources {
 		go func(name string, read func(context.Context) ([]sessionView, error)) {
 			rows, err := read(ctx)
-			results <- sourceRead{name, rows, err}
+			results <- sourceRead{name: name, rows: rows, err: err}
 		}(name, read)
 	}
-	found := make(map[string]sourceRead, len(sources))
-	for range sources {
+	found := make(map[string]sourceRead, len(sources)+1)
+	for range len(sources) + 1 {
 		result := <-results
 		found[result.name] = result
 	}
+	joinProcesses(found)
 	return found
 }
 
@@ -133,8 +142,10 @@ func claudeSessions(ctx context.Context) ([]sessionView, error) {
 	}
 	rows := make([]sessionView, 0, len(listed))
 	for _, item := range listed {
-		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD,
-			item.displayState(), millis(item.UpdatedAt)))
+		session := newSession("Claude Code", item.ID, item.Name, item.CWD,
+			item.displayState(), millis(item.UpdatedAt))
+		session.pid = item.PID
+		rows = append(rows, session)
 	}
 	return rows, nil
 }
@@ -191,6 +202,7 @@ func (s *server) terminalSessions(ctx context.Context) ([]sessionView, error) {
 			Alive    *bool
 			CWD      string
 			Harness  string
+			PID      int   `json:"foreground_pid"`
 			Created  int64 `json:"created_at_ms"`
 			Input    int64 `json:"last_input_ms"`
 		}
@@ -209,6 +221,10 @@ func (s *server) terminalSessions(ctx context.Context) ([]sessionView, error) {
 				state = "Harness in terminal"
 			}
 			session := newSession("Minerva terminals", item.ID, item.Name, item.CWD, state, millis(item.Input))
+			session.group = item.PID
+			if item.Harness == "codex" {
+				session.harness = "Codex"
+			}
 			if item.Created > 0 {
 				session.Instance = strconv.FormatInt(item.Created, 10)
 			}
@@ -218,30 +234,39 @@ func (s *server) terminalSessions(ctx context.Context) ([]sessionView, error) {
 	return rows, nil
 }
 
-func (s *server) chatSessions(ctx context.Context) ([]sessionView, error) {
+func (s *server) chatSessions(ctx context.Context) sourceRead {
+	source := sourceRead{name: "Minerva chats"}
 	var listing struct {
+		Epoch *int `json:"directory_epoch"`
 		Chats []struct {
-			ID       string `json:"chat_id"`
-			Name     string
-			Archived bool
-			LeftView string `json:"left_view"`
+			ID        string `json:"chat_id"`
+			Name      string
+			Archived  bool
+			AgentMode bool   `json:"agent_mode"`
+			LeftView  string `json:"left_view"`
 		}
 	}
 	if err := s.capability(ctx, "mcp.proxy:minerva_list_chats", map[string]any{}, &listing); err != nil {
-		return nil, err
+		source.err = err
+		return source
 	}
 	if listing.Chats == nil {
-		return nil, fmt.Errorf("Minerva did not return a chat list")
+		source.err = fmt.Errorf("Minerva did not return a chat list")
+		return source
 	}
-	rows := make([]sessionView, 0, len(listing.Chats))
+	source.epoch = listing.Epoch
 	for _, item := range listing.Chats {
 		if !item.Archived {
 			session := newSession("Minerva chats", item.ID, item.Name, "", "Open chat", nil)
 			session.leftView = item.LeftView
-			rows = append(rows, session)
+			session.LinkOnly = !item.AgentMode || item.LeftView == "secretary/ms_water"
+			if item.AgentMode {
+				session.State = "Agent mode"
+			}
+			source.rows = append(source.rows, session)
 		}
 	}
-	return rows, nil
+	return source
 }
 
 func millis(stamp int64) *localTime {
@@ -480,5 +505,62 @@ func codexCall(ctx context.Context, conn *websocket.Conn, id int, method string,
 			return nil
 		}
 		return json.Unmarshal(reply.Result, target)
+	}
+}
+
+var errProcessUnavailable = errors.New("Harness program discovery is not available here")
+
+func joinProcesses(sources map[string]sourceRead) {
+	programs := sources["Harness programs"].rows
+	terminals := sources["Minerva terminals"].rows
+	claude := sources["Claude Code"].rows
+	byGroup := make(map[int]sessionView)
+	for _, program := range programs {
+		byGroup[program.group] = program
+	}
+	claudeKeys := make(map[int]sessionKey)
+	for _, session := range claude {
+		if session.pid > 0 && session.ID != "" {
+			claudeKeys[session.pid] = session.key()
+		}
+	}
+	terminalKeys := make(map[int]sessionKey)
+	for i, terminal := range terminals {
+		if terminal.group <= 0 || terminal.ID == "" {
+			continue
+		}
+		program := byGroup[terminal.group]
+		key := claudeKeys[terminal.group]
+		if key.id == "" && program.harness == "Claude Code" {
+			key = claudeKeys[program.pid]
+		}
+		terminals[i].primary = key
+		if program.harness != "" {
+			terminals[i].harness = program.harness
+			terminals[i].State = program.harness + " in terminal"
+			terminals[i].Started = program.Started
+		}
+		if key.id == "" {
+			key = terminal.key()
+		}
+		terminalKeys[terminal.group] = key
+	}
+	for i, program := range programs {
+		key := terminalKeys[program.group]
+		if key.id == "" && program.harness == "Claude Code" {
+			key = claudeKeys[program.pid]
+		}
+		programs[i].primary = key
+	}
+	// A terminal can identify a Codex program, but the app-server does
+	// not expose a PID to match that program to a specific Codex session.
+	if len(sources["Codex"].rows) > 0 {
+		for _, list := range [][]sessionView{programs, terminals} {
+			for i, session := range list {
+				if session.primary.id == "" && session.harness == "Codex" {
+					list[i].State += " (maybe the same as a listed Codex session)"
+				}
+			}
+		}
 	}
 }

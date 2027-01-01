@@ -24,6 +24,13 @@ func (ref sessionRef) provesRunning() bool {
 	return ref.Source == "Claude Code" || ref.Source == "Codex"
 }
 
+func (view sessionView) displayKey() sessionKey {
+	if view.primary.id != "" {
+		return view.primary
+	}
+	return view.key()
+}
+
 type sessionBoard struct {
 	Unassigned  []sessionView `json:"unassigned"`
 	Unavailable []string      `json:"unavailable"`
@@ -39,6 +46,9 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 			result.Unavailable = append(result.Unavailable, errCodexPartial.Error())
 		} else if source.err != nil {
 			status := source.name + " unavailable"
+			if errors.Is(source.err, errProcessUnavailable) {
+				status = errProcessUnavailable.Error()
+			}
 			if errors.Is(source.err, errClaudeNotFound) {
 				status = "Claude Code not installed or not found"
 			}
@@ -77,7 +87,7 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 		r.applySessions(picks, observed, evidence, ambiguous, used)
 	}
 	for key, session := range observed {
-		if !used[key] {
+		if !used[key] && (session.primary.id == "" || observed[session.primary].ID == "") {
 			result.Unassigned = append(result.Unassigned, session)
 		}
 	}
@@ -91,6 +101,7 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 	evidence map[string]sourceRead, ambiguous, used map[sessionKey]bool) {
 	r.Picks = picks
 	confirmed := make(map[sessionKey]bool)
+	displayed := make(map[sessionKey]bool)
 	presentPeople := make(map[string]bool)
 	anyRunning, allAbsent := false, true
 	for _, ref := range append(slices.Clone(picks), r.SessionRefs...) {
@@ -103,6 +114,7 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		if seen && ref.verifiable() {
 			view.confirmedLink = true
 			used[key] = true
+			used[view.displayKey()] = true
 			allAbsent = false
 			if ref.provesRunning() {
 				anyRunning = true
@@ -119,7 +131,11 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 			}
 			allAbsent = false
 		}
-		r.Sessions = append(r.Sessions, view)
+		display := view.displayKey()
+		if !displayed[display] {
+			displayed[display] = true
+			r.Sessions = append(r.Sessions, view)
+		}
 	}
 	for _, who := range r.Who {
 		if !presentPeople[who] {
@@ -220,7 +236,7 @@ func (s *server) changeLink(ctx context.Context, action boardAction) error {
 	}
 	snapshot := s.observe(ctx)
 	source, supported := snapshot[pick.Source]
-	if !supported || source.err != nil {
+	if !supported || (source.err != nil && !errors.Is(source.err, errCodexPartial)) {
 		return fmt.Errorf("The selected session source is unavailable")
 	}
 	var match []sessionRef
