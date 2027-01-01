@@ -178,6 +178,9 @@ func (r *workRequest) readReply(comments []comment) {
 			r.State = state
 		}
 	}
+	if r.Session.Source == "Codex" && r.WakeAccepted {
+		r.State = wakeSent
+	}
 	r.RetryFailed = attempts[latest] == wakeUnsent && r.State != wakeUnsent
 }
 
@@ -338,7 +341,7 @@ func (s *server) replyToRequest(ctx context.Context, action boardAction) (map[st
 	// attempt is recorded. A lost write or response cannot become "not woken".
 	attempt, err := s.addRequestComment(ctx, d, item.ID, wakeAuthor, prefix+wakeStarted)
 	if err != nil {
-		return map[string]any{"ok": true, "state": req.State, "warning": "The wake attempt could not be recorded"}, nil
+		return map[string]any{"ok": true, "state": "Saved", "warning": "No wake was sent this time because the attempt could not be recorded"}, nil
 	}
 	if err := s.sameDesk(ctx, d); err != nil {
 		return nil, fmt.Errorf("%s", notConfirmed)
@@ -356,7 +359,9 @@ func (s *server) replyToRequest(ctx context.Context, action boardAction) (map[st
 	if err := s.sameDesk(ctx, d); err == nil {
 		receipt := prefix + strconv.FormatInt(int64(attempt), 10) + " " + state
 		if _, err := s.addRequestComment(ctx, d, item.ID, wakeAuthor, receipt); err == nil {
-			if req.State != wakeUnknown {
+			if req.Session.Source == "Codex" && req.WakeAccepted && state == wakeUnsent {
+				result["state"], result["warning"] = wakeSent, "The last retry did not reach the session"
+			} else if req.State != wakeUnknown || (req.Session.Source == "Codex" && state == wakeSent) {
 				result["state"] = state
 			}
 			return result, nil
