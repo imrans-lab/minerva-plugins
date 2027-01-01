@@ -204,7 +204,7 @@ func main() {
 		switch msg.Method {
 		case "initialize":
 			s.reply(ctx, msg, map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}},
-				"serverInfo": map[string]string{"name": "secretary", "version": "0.1.0"}})
+				"serverInfo": map[string]string{"name": "secretary", "version": "0.2.0"}})
 		case "tools/list":
 			s.reply(ctx, msg, map[string]any{"tools": []any{}})
 		case "tools/call":

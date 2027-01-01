@@ -261,7 +261,7 @@ func (s *server) openCodex(ctx context.Context, experimental bool) (*websocket.C
 		// This app-server identity skips writes to the process originator,
 		// User-Agent suffix and automatic gateway-login initialization.
 		"capabilities": map[string]bool{"experimentalApi": experimental},
-		"clientInfo":   map[string]string{"name": "codex_app_server_daemon", "title": "Secretary", "version": "0.1.0"},
+		"clientInfo":   map[string]string{"name": "codex_app_server_daemon", "title": "Secretary", "version": "0.2.0"},
 	}, nil); err != nil {
 		return nil, err
 	}
