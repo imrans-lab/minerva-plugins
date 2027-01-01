@@ -63,10 +63,14 @@ func (s *server) wakeCodex(ctx context.Context, threadID, messageID, message str
 			ClientUserMessageID string `json:"clientUserMessageId"`
 		}
 	}
-	if err := codexCall(ctx, conn, 3, "thread/queue/add", map[string]any{
+	err = codexCall(ctx, conn, 3, "thread/queue/add", map[string]any{
 		"threadId": threadID, "clientUserMessageId": messageID,
 		"input": []map[string]string{{"type": "text", "text": message}},
-	}, &receipt); err != nil || receipt.QueuedSubmission.ID == "" ||
+	}, &receipt)
+	if err == errCodexRefused {
+		return wakeUnsent
+	}
+	if err != nil || receipt.QueuedSubmission.ID == "" ||
 		receipt.QueuedSubmission.ClientUserMessageID != messageID {
 		return wakeUnknown
 	}

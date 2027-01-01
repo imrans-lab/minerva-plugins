@@ -378,6 +378,8 @@ func codexEndpoint(raw string) (string, websocket.Dialer, error) {
 	return "", dialer, codexAddressError(advice)
 }
 
+var errCodexRefused = errors.New("Codex request refused")
+
 func codexCall(ctx context.Context, conn *websocket.Conn, id int, method string, params map[string]any, target any) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -389,7 +391,10 @@ func codexCall(ctx context.Context, conn *websocket.Conn, id int, method string,
 		var reply struct {
 			ID     int
 			Result json.RawMessage
-			Error  json.RawMessage
+			Error  *struct {
+				Code    *int
+				Message *string
+			}
 		}
 		_, data, err := conn.ReadMessage()
 		if err != nil {
@@ -398,8 +403,12 @@ func codexCall(ctx context.Context, conn *websocket.Conn, id int, method string,
 		if err := json.Unmarshal(data, &reply); err != nil || reply.ID != id {
 			continue
 		}
-		if len(reply.Error) != 0 || len(reply.Result) == 0 {
-			return fmt.Errorf("Codex refused %s", method)
+		if reply.Error != nil && reply.Error.Code != nil && reply.Error.Message != nil &&
+			(len(reply.Result) == 0 || string(reply.Result) == "null") {
+			return errCodexRefused
+		}
+		if reply.Error != nil || len(reply.Result) == 0 {
+			return fmt.Errorf("missing or invalid Codex result for %s", method)
 		}
 		if target == nil {
 			return nil
