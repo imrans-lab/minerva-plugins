@@ -62,6 +62,8 @@ On Linux, Codex wakes use the configured local app-server and require the exact 
 
 **Wake sent** means the pointer reached a Claude Code socket or a Codex queue. To mark it **Picked up**, the requesting agent replies to the owner comment in Docket as the exact `asked_by` name, with `Secretary: picked up <source> <full session id>`. Docket comment authors are declared by their callers.
 
+The asking agent closes the request in Docket when it has used the answer or no longer needs it. Closed requests remain in Docket and disappear from the board.
+
 ## Running sessions
 
 The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's Unix socket (`unix:///absolute/socket/path`) or loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.

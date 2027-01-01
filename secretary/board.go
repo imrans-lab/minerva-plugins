@@ -221,6 +221,7 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 		"filter": map[string]any{"conditions": []map[string]any{
 			{"field": "tags", "op": "eq", "value": workTag},
 			{"field": "tags", "op": "eq", "value": requestTag, "conj": "or"},
+			{"field": "status", "op": "neq", "value": "done"},
 		}},
 	}, &listing); err != nil {
 		return nil, fmt.Errorf("Could not read desk: %w", err)
@@ -232,7 +233,9 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 	var requests []docketItem
 	for _, item := range listing.Items {
 		if slices.Contains(item.Tags, requestTag) {
-			requests = append(requests, item)
+			if item.Status != "done" {
+				requests = append(requests, item)
+			}
 			continue
 		}
 		r := item.row(d)

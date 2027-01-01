@@ -6,11 +6,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
 func wakeClaude(ctx context.Context, request workRequest, messageID, message string) string {
-	if !filepath.IsAbs(request.Socket) {
+	const peerTag = "cross-session-message"
+	if !filepath.IsAbs(request.Socket) || strings.Contains(message, peerTag) {
 		return wakeUnsent
 	}
 	info, err := os.Lstat(request.Socket)
@@ -61,9 +63,10 @@ func wakeClaude(ctx context.Context, request workRequest, messageID, message str
 	}
 	// Claude's existing local inbox protocol consumes one newline-delimited
 	// frame and closes without a delivery acknowledgement.
+	content := "<" + peerTag + " from-name=\"secretary\">\n" + message + "\n</" + peerTag + ">"
 	if err := json.NewEncoder(connection).Encode(map[string]any{
 		"type": "user", "session_id": request.Session.ID, "msg_id": messageID, "priority": "next",
-		"message": map[string]string{"role": "user", "content": message},
+		"message": map[string]string{"role": "user", "content": content},
 	}); err != nil {
 		return wakeUnknown
 	}

@@ -315,7 +315,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 	editor.set_meta("draft_key", draft_key)
 	var request_changed: bool = not draft.is_empty() and remembered.get("binding") != binding
 	if request_changed:
-		notice.text = "The request changed. Review and edit your draft before sending. Replies carry no approval authority."
+		notice.text = "The request changed. Review and edit your draft before sending. Your answer here does not approve anything."
 	send.set_meta("request_changed", request_changed)
 	editor.text_changed.connect(func() -> void:
 		if editor.text.is_empty():
@@ -323,7 +323,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 		else:
 			_reply_drafts[draft_key] = {"text": editor.text, "binding": binding}
 		send.set_meta("request_changed", false)
-		notice.text = "Replies carry no approval authority."
+		notice.text = "Your answer here does not approve anything."
 		send.visible = reply.is_empty() or editor.text != saved.text
 		_update_actions())
 	if not focus_key.is_empty() and focus_key == draft_key and editor.visible:

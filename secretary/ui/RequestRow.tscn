@@ -32,5 +32,5 @@ visible = false
 text = "Retry wake"
 
 [node name="Notice" type="Label" parent="."]
-text = "Replies carry no approval authority."
+text = "Your answer here does not approve anything."
 autowrap_mode = 3

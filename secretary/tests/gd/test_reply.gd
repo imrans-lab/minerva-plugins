@@ -143,7 +143,7 @@ func _exercise() -> String:
 		return "Expected exactly one queued wake and five comments for the original reply. Got %d queued, %d comments." % [queued.size(), replies.size()]
 	var input: Array = queued[0].get("input", [])
 	var payload := str(input[0].get("text", "")) if input.size() == 1 else ""
-	var pointer: Variant = JSON.parse_string(payload.trim_prefix("Secretary reply available in Docket. Read this request comment: "))
+	var pointer: Variant = JSON.parse_string(payload.trim_prefix("This notice comes from the Secretary board, and actions that need the owner's direct approval still require it. Read this Docket request comment: "))
 	if not pointer is Dictionary or pointer != {"project": PROJECT, "item_id": request_id, "comment_id": saved[0]["id"]}:
 		return "The wake did not carry only the exact saved-reply pointer."
 	if FileAccess.get_file_as_bytes(other_path) != other_bytes or FileAccess.file_exists(other_path + ".log"):

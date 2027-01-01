@@ -237,6 +237,9 @@ func (s *server) getRequest(ctx context.Context, d desk, id string) (docketItem,
 	if id == "" || item.ID != id || !slices.Contains(item.Tags, requestTag) {
 		return docketItem{}, fmt.Errorf("The request changed. Refresh and try again")
 	}
+	if item.Status == "done" {
+		return docketItem{}, fmt.Errorf("This question was closed")
+	}
 	return item, nil
 }
 
@@ -302,7 +305,10 @@ func (s *server) replyToRequest(ctx context.Context, action boardAction) (map[st
 		return nil, fmt.Errorf("%s", notConfirmed)
 	}
 	checked, err := s.getRequest(ctx, d, item.ID)
-	if err != nil || checked.Description != item.Description || checked.Type != item.Type || checked.Storage != item.Storage {
+	if err != nil {
+		return nil, fmt.Errorf("%s. %w", notConfirmed, err)
+	}
+	if checked.Description != item.Description || checked.Type != item.Type || checked.Storage != item.Storage {
 		return nil, fmt.Errorf("%s", notConfirmed)
 	}
 	comments, err := s.requestComments(ctx, d, item.ID)
@@ -330,8 +336,11 @@ func (s *server) replyToRequest(ctx context.Context, action boardAction) (map[st
 		return nil, fmt.Errorf("%s", notConfirmed)
 	}
 	current, err := s.getRequest(ctx, d, item.ID)
+	if err != nil {
+		return nil, fmt.Errorf("%s. %w", notConfirmed, err)
+	}
 	route := current.request(d)
-	if err != nil || route.Binding != req.Binding {
+	if route.Binding != req.Binding {
 		return nil, fmt.Errorf("%s", notConfirmed)
 	}
 	state := s.wakeRequest(ctx, d, route, replyID)

@@ -24,7 +24,7 @@ func (s *server) wakeRequest(ctx context.Context, d desk, request workRequest, r
 	nonce[6] = (nonce[6] & 0x0f) | 0x40
 	nonce[8] = (nonce[8] & 0x3f) | 0x80
 	messageID := fmt.Sprintf("%x-%x-%x-%x-%x", nonce[:4], nonce[4:6], nonce[6:8], nonce[8:10], nonce[10:])
-	message := "Secretary reply available in Docket. Read this request comment: " + string(pointer)
+	message := "This notice comes from the Secretary board, and actions that need the owner's direct approval still require it. Read this Docket request comment: " + string(pointer)
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	switch request.Session.Source {
