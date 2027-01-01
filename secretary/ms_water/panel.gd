@@ -278,7 +278,8 @@ func on_left_chat(event: Dictionary) -> void:
 			_show_answer(reply, speak)
 			_show_status("Thinking…" if speak else error)
 			if speak:
-				_request_speech(int(event.get("turn_token", -1)))
+				var turn_token: int = event.get("turn_token", -1)
+				_request_speech(turn_token)
 		"speech_started":
 			var timings: Dictionary = event.get("timings", {})
 			_start_speech(JsonNumbers.number(event.get("seconds"), 0.0), timings)
