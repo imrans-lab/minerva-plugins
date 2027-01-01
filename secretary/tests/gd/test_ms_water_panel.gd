@@ -91,7 +91,7 @@ func _draw_panel() -> String:
 	var reply_text := reply.get_child(0).get_child(0) as RichTextLabel
 	var question_text := question.get_child(0) as RichTextLabel
 	var status := reply.get_child(0).get_child(1) as Label
-	for area: Vector2 in [Vector2(310, 700), Vector2(985, 1190), Vector2(380, 1260)]:
+	for area: Vector2 in [Vector2(310, 700), Vector2(985, 1190), Vector2(650, 255), Vector2(380, 1260)]:
 		panel.size = area
 		await process_frame
 		var bounds := Rect2(Vector2.ZERO, area)
@@ -100,6 +100,16 @@ func _draw_panel() -> String:
 			return "The bubbles must fit within the panel and clear the figure and each other."
 	if reply_text.text != answer or question_text.text != "You said:\nHow is the tour looking?":
 		return "The bubbles did not keep the whole answer and the latest user words."
+	if not reply_text.scroll_active:
+		return "An answer taller than the available area must scroll."
+	var figure := panel.get_node("Frame") as Control
+	var figure_rect := figure.get_rect()
+	panel.call("on_left_chat", {"kind": "restore", "question": "How is the tour looking?",
+		"answer": "The seedlings are ready. Start the tour by the south window."})
+	await process_frame
+	if reply_text.scroll_active or reply_text.get_content_height() > reply_text.size.y \
+			or figure.get_rect() != figure_rect or reply.get_rect().end.y > figure.position.y:
+		return "A short answer must fit above the unchanged figure without scrolling."
 	var ipc := SpeechIPC.new()
 	ipc.name = "_MinervaIPC"
 	panel.add_child(ipc)
@@ -142,8 +152,9 @@ func _draw_panel() -> String:
 	var literal_lines := "\n- - -\n" + char(96).repeat(3) + "\n# **literal**\n" + char(96).repeat(3)
 	var markdown := "\n".join(["## The tour ##", "- **Bring** *water* and " + code + ".",
 		"1. Read the [plant notes](https://example.com/plants).",
+		"2) Bring the key.",
 		"Choose **A** or **B**. Choose *A* or *B*."]) + literal_lines
-	var plain := "The tour\nBring water and label_2 **as written**.\nRead the plant notes.\nChoose A or B. Choose A or B." + literal_lines
+	var plain := "The tour\nBring water and label_2 **as written**.\n1. Read the plant notes.\n2) Bring the key.\nChoose A or B. Choose A or B." + literal_lines
 	panel.call("on_left_chat", {"kind": "finished", "answer": markdown, "outcome": "ok", "turn_token": 42})
 	if reply_text.text != plain or ipc.spoken != plain or ipc.speech_turn != 42:
 		return "Speech must carry its originating turn and use the same readable text as the answer bubble."

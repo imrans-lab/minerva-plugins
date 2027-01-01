@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="Pointer.tscn" id="4_pointer"]
 
 [node name="MsWaterPanel" type="Control"]
+custom_minimum_size = Vector2(0, 215)
 size_flags_horizontal = 3
 size_flags_vertical = 3
 script = ExtResource("1_panel")
@@ -32,10 +33,10 @@ settle_posture = false
 visible = false
 
 [node name="Camera" type="Camera3D" parent="Viewport"]
-position = Vector3(0, -2.2, 18)
+position = Vector3(0, -2.0, 18)
 current = true
 projection = 1
-size = 11.8
+size = 7.7
 
 [node name="Frame" type="Control" parent="."]
 layout_mode = 0

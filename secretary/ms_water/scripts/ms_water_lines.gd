@@ -26,7 +26,7 @@ static var _voice_word: RegEx = RegEx.create_from_string(r"(*UCP)\S+")
 
 static var _reply_fence := RegEx.create_from_string(r"^ {0,3}(\x60{3,}|~{3,})(.*)$")
 static var _reply_heading := RegEx.create_from_string(r"^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
-static var _reply_list := RegEx.create_from_string(r"^ {0,3}(?!(?:-[ \t]*){3,}$|\*(?:[ \t]*\*){2,}[ \t]*$)(?:[-+*]|\d{1,9}[.)])[ \t]+")
+static var _reply_list := RegEx.create_from_string(r"^ {0,3}(?!(?:-[ \t]*){3,}$|\*(?:[ \t]*\*){2,}[ \t]*$)[-+*][ \t]+")
 static var _reply_code := RegEx.create_from_string(r"(?<![\\\x60])(\x60+)([^\x60\r\n]+)\1(?!\x60)")
 static var _reply_link := RegEx.create_from_string(r"(?<![!\\])\[([^\[\]\r\n]+)\]\((?:[^\s()]|\([^\s()]*\))+\)")
 static var _reply_bold := RegEx.create_from_string(r"(?<![\\\w*_])(\*\*|__)(?=\S)(.*?\S)\1(?![\w*_])")

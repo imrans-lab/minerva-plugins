@@ -210,10 +210,10 @@ func (item docketItem) row(d desk) row {
 	return r
 }
 
-func (s *server) board(ctx context.Context) (map[string]any, error) {
+func (s *server) boardRows(ctx context.Context) (desk, []row, error) {
 	d, err := s.resolveDesk(ctx)
 	if err != nil {
-		return nil, err
+		return d, nil, err
 	}
 	var listing struct{ Items []docketItem }
 	if err := s.docket(ctx, "query", map[string]any{
@@ -224,10 +224,10 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 			{"field": "status", "op": "neq", "value": "done"},
 		}},
 	}, &listing); err != nil {
-		return nil, fmt.Errorf("Could not read desk: %w", err)
+		return d, nil, fmt.Errorf("Could not read desk: %w", err)
 	}
 	if listing.Items == nil {
-		return nil, fmt.Errorf("Docket returned no work record list")
+		return d, nil, fmt.Errorf("Docket returned no work record list")
 	}
 	rows := make([]row, 0, len(listing.Items))
 	var requests []docketItem
@@ -244,7 +244,7 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 	}
 	rows = s.addRequestRows(ctx, d, rows, requests)
 	if err := s.sameDesk(ctx, d); err != nil {
-		return nil, err
+		return d, nil, err
 	}
 	slices.SortFunc(rows, func(a, b row) int {
 		if order := a.age.Compare(b.age); order != 0 {
@@ -252,7 +252,15 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	sessions := s.showSessions(ctx, d, rows)
+	return d, rows, nil
+}
+
+func (s *server) board(ctx context.Context) (map[string]any, error) {
+	d, rows, err := s.boardRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sessions := showSessions(ctx, d, rows, s.observe(ctx))
 	return map[string]any{"ok": true, "rows": rows, "read_only": d.ReadOnly, "session_board": sessions,
 		"checked_at": displayTime(time.Now())}, nil
 }

@@ -30,8 +30,7 @@ type sessionBoard struct {
 	ChoiceError string        `json:"choice_error,omitempty"`
 }
 
-func (s *server) showSessions(ctx context.Context, d desk, rows []row) sessionBoard {
-	evidence := s.observe(ctx)
+func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]sourceRead) sessionBoard {
 	result := sessionBoard{Unassigned: []sessionView{}, Unavailable: []string{}}
 	observed := make(map[sessionKey]sessionView)
 	ambiguous := make(map[sessionKey]bool)

@@ -32,6 +32,7 @@ type sessionView struct {
 	State    string     `json:"state"`
 	Activity *localTime `json:"activity,omitempty"`
 	Changed  bool       `json:"changed,omitempty"`
+	leftView string
 }
 
 type sourceRead struct {
@@ -195,6 +196,7 @@ func (s *server) chatSessions(ctx context.Context) ([]sessionView, error) {
 			ID       string `json:"chat_id"`
 			Name     string
 			Archived bool
+			LeftView string `json:"left_view"`
 		}
 	}
 	if err := s.capability(ctx, "mcp.proxy:minerva_list_chats", map[string]any{}, &listing); err != nil {
@@ -206,7 +208,9 @@ func (s *server) chatSessions(ctx context.Context) ([]sessionView, error) {
 	rows := make([]sessionView, 0, len(listing.Chats))
 	for _, item := range listing.Chats {
 		if !item.Archived {
-			rows = append(rows, newSession("Minerva chats", item.ID, item.Name, "", "Open chat", nil))
+			session := newSession("Minerva chats", item.ID, item.Name, "", "Open chat", nil)
+			session.leftView = item.LeftView
+			rows = append(rows, session)
 		}
 	}
 	return rows, nil
