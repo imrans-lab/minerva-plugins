@@ -107,6 +107,40 @@ static func sentence(style: String, marked_text: String, problem: Array[String])
 	return out
 
 
+## Chat answers retain their punctuation, spacing and newlines. The voice counts whole words,
+## so pronunciation substitutions with the same word count keep these written offsets.
+static func verbatim(text: String) -> Sentence:
+	var line := Sentence.new()
+	line.text = text
+	for token: RegExMatch in _voice_word.search_all(text):
+		var written := token.get_string()
+		line.words.append(Word.new(token.get_start(), written.length(),
+			MsWaterSpeech.beats(written.rstrip(TRAILING_PUNCTUATION))))
+	return line
+
+
+## The service may segment one reply into several cues. Match by word position, as with
+## an authored cue, then use the same typing and mouth progression as Chalkatoon.
+static func answer_timing(line: Sentence, timings: Dictionary, seconds: float) -> Timing:
+	var words: Array = []
+	for cue: Dictionary in timings.get("cues", []):
+		var cue_words: Array = cue.get("words", [])
+		words.append_array(cue_words)
+	var notes: Array[String] = []
+	var stitched := {"duration_ms": seconds * 1000.0, "words_available": not words.is_empty(),
+		"cues": [{"start_ms": 0.0, "end_ms": seconds * 1000.0, "words": words}]}
+	return from_voice([line], stitched, notes)[0]
+
+
+## The playing part of MsWaterSpeaker uses the word at the current sound position.
+static func speaking_mouth(line: Sentence, timing: Timing, at: float) -> StringName:
+	for index: int in line.words.size():
+		var window: Vector2 = timing.words[index]
+		if at >= window.x and at < window.y:
+			return mouth_at(line.words[index], at - window.x, window.y - window.x)
+	return &"rest"
+
+
 ## The voice request for these sentences: [{style, text}]. A style in `avoid` is asked for as the neutral one.
 static func request(sentences: Array[Sentence], avoid: PackedStringArray, pronunciation: MsWaterSayAs = null,
 		neutral_voice: bool = false) -> Array[Dictionary]:

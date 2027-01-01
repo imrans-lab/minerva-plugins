@@ -9,7 +9,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var problem := await _draw_panel()
 	if problem.is_empty():
-		print("PASS: Ms Water draws from the packaged panel files alone.")
+		print("PASS: The packaged Ms Water panel draws, holds the pointer and keeps both bubbles readable.")
 		print("=== Results: 1 passed, 0 failed ===")
 		quit()
 	else:
@@ -46,6 +46,7 @@ func _draw_panel() -> String:
 		return "The standalone panel scene could not load."
 	var panel := scene.instantiate() as Control
 	root.add_child(panel)
+	panel.size = Vector2(320, 660)
 	var viewport := panel.get_node_or_null("Viewport") as SubViewport
 	var frame := panel.get_node_or_null("Frame/Square/Image") as TextureRect
 	if viewport == null or frame == null or frame.texture != viewport.get_texture():
@@ -53,15 +54,72 @@ func _draw_panel() -> String:
 	await create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	var image := viewport.get_texture().get_image()
-	if image == null or image.is_empty() or image.get_size() != Vector2i(320, 480):
-		return "The figure's viewport did not render at its packaged size."
+	if image == null or image.is_empty() or image.get_size() != viewport.size:
+		return "The figure's viewport did not render."
+	var expected_height := roundi(minf(frame.size.y, frame.size.x * 1.5))
+	if absi(viewport.size.y - expected_height) > 1 or absi(viewport.size.x - roundi(expected_height / 1.5)) > 1:
+		return "The figure must render at its display size and original proportions."
 	var colors := {}
-	for x in range(80, 240, 8):
-		for y in range(48, 432, 8):
+	for x: int in range(floori(viewport.size.x * 0.25), floori(viewport.size.x * 0.75), 8):
+		for y: int in range(floori(viewport.size.y * 0.1), floori(viewport.size.y * 0.9), 8):
 			var pixel := image.get_pixel(x, y)
 			if pixel.a > 0.5:
 				colors[pixel.to_rgba32()] = true
-	return "The canvas did not draw the figure." if colors.size() < 20 else ""
+	if colors.size() < 20:
+		return "The canvas did not draw the figure."
+	var character: Node3D = panel.get_node("Viewport/Stage/MsWater")
+	var pointer: Node3D = panel.get_node("Viewport/Stage/Pointer")
+	if not pointer.visible or not _has_both_grips(character, pointer):
+		return "Both paws need to close around the visible wooden pointer at rest."
+	var answer := "The seedlings are ready. ".repeat(50)
+	panel.call("on_left_chat", {"kind": "restore", "question": "How is the tour looking?", "answer": answer})
+	var reply: Control = panel.get_node("ReplyBubble")
+	var question: Control = panel.get_node("QuestionBubble")
+	var reply_text := reply.get_child(0).get_child(0) as RichTextLabel
+	var question_text := question.get_child(0) as RichTextLabel
+	for area: Vector2 in [Vector2(310, 700), Vector2(985, 1190), Vector2(380, 1260)]:
+		panel.size = area
+		await process_frame
+		var bounds := Rect2(Vector2.ZERO, area)
+		if not bounds.encloses(reply.get_rect()) or not bounds.encloses(question.get_rect()) \
+				or reply.get_rect().intersects(question.get_rect()) or reply.get_rect().intersects(panel.get_node("Frame").get_rect()):
+			return "The bubbles must fit within the panel and clear the figure and each other."
+	if reply_text.text != answer or question_text.text != "You said:\nHow is the tour looking?":
+		return "The bubbles did not keep the whole answer and the latest user words."
+	var words: Array[Dictionary] = []
+	for index: int in answer.strip_edges().split(" ").size():
+		words.append({"s": index * 800, "e": (index + 1) * 800})
+	panel.call("on_left_chat", {"kind": "speech_started", "seconds": words.size() * 0.8,
+		"timings": {"cues": [{"words": words}]}})
+	panel.call("on_left_chat", {"kind": "speech_position", "seconds": 0.1, "paused": false})
+	if reply_text.visible_characters != 1 or not _has_both_grips(character, pointer):
+		return "Playback must reveal the active word letter by letter and keep both paws on the pointer."
+	panel.call("on_left_chat", {"kind": "speech_position", "seconds": 0.1, "paused": true})
+	if reply_text.visible_characters != 1 or character.face.mouth != 0:
+		return "A paused sound must hold the displayed letters and rest her mouth."
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	panel.call("_on_figure_input", click)
+	if reply_text.visible_characters != -1 or reply_text.text != answer or character.face.mouth != 0:
+		return "Clicking Ms Water must stop the performance and leave the entire answer readable."
+	panel.call("on_left_chat", {"kind": "started", "question": "One more question"})
+	if reply_text.text != answer or question_text.text != "You said:\nOne more question":
+		return "A new question replaces the human words while leaving the previous answer readable."
+	return ""
+
+
+func _has_both_grips(character: Node3D, pointer: Node3D) -> bool:
+	var body: Node = character.get("body")
+	var arms: Array = body.limbs.arms
+	for index: int in arms.size():
+		var distance := 0.3 if index == 0 else 1.3
+		var arm: Variant = arms[index]
+		var grip: Vector3 = body.skeleton.to_global(arm.moved_hand() * arm.rod_in_hand * Vector3(distance, 0.0, 0.0))
+		var wood := pointer.to_global(Vector3(distance / 1.25, 0.0, 0.0))
+		if grip.distance_to(wood) > 0.08 or arm.grip != 1.0:
+			return false
+	return arms.size() == 2
 
 
 func _copy_panel_files(source: String, destination: String) -> bool:

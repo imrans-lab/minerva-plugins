@@ -2,7 +2,7 @@
   "id": "secretary",
   "name": "Secretary",
   "version": "0.3.0",
-  "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Ms Water shares a limited board summary with the model selected for her chat. Requires Docket.",
+  "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Ms Water shares a limited board summary with the model selected for her chat. Requires Docket and a Minerva build with left-view speech.",
   "release_targets": ["linux-x86_64", "linux-arm64", "macos-universal", "windows-x86_64"],
   "host_api_version": "2",
   "price": {"amount_minor": 0, "currency": "USD"},
@@ -33,7 +33,7 @@
     }
   ],
   "ui": {
-    "ipc_messages": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open"],
+    "ipc_messages": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open", "capability:host.chat.view_speech"],
     "panels": [{
       "name": "board",
       "kind": "godot_scene",
@@ -47,7 +47,8 @@
       "entry_scene": "ms_water/Panel.tscn",
       "left_view": {
         "id": "ms_water",
-        "label": "Ms Water",
+        "label": "Assistant",
+        "chat_name": "Ms Water",
         "prompt": "You are Ms Water, a friendly cat who works as an assistant in Minerva. You help the person you work for keep track of their work. Answer in plain words, in one to three short sentences unless they ask for more. You have no tools here. A summary of their work board may follow. Answer about their work only from it, say when it does not have the answer, and never guess. You cannot see files or other chats. You cannot approve, send or change anything for them."
       },
       "scripts": [
@@ -83,7 +84,7 @@
         "ms_water/scripts/ringed_shape.gd",
         "ms_water/scripts/torso_surface.gd"
       ],
-      "ipc_channels": [],
+      "ipc_channels": ["capability:host.chat.view_speech"],
       "save_mode": "none"
     }]
   },
@@ -91,6 +92,7 @@
     "host_capabilities": [
       "host.settings.get",
       "host.chat.view_context",
+      "host.chat.view_speech",
       "mcp.proxy:minerva_docket_project_list",
       "mcp.proxy:minerva_docket_project_add",
       "mcp.proxy:minerva_docket_query",
