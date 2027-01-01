@@ -133,9 +133,8 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 			}
 			changed := (ref.Name != "" && view.Name != "" && ref.Name != view.Name) ||
 				(ref.Folder != "" && view.Folder != "" && ref.Folder != view.Folder)
-			// The saved link still identifies the terminal. Show the named
-			// Claude session when its listing confirms what is in the terminal.
-			if ref.Source == "Minerva terminals" && view.primary.source == "Claude Code" {
+			// Use the matched session for display and retain the saved link.
+			if view.primary.source == "Claude Code" {
 				if matched, ok := observed[view.primary]; ok {
 					view = matched
 				}
@@ -154,9 +153,13 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		if index, exists := displayed[display]; !exists {
 			displayed[display] = len(r.Sessions)
 			r.Sessions = append(r.Sessions, view)
-		} else if view.confirmedLink && key == display {
-			// Prefer the direct link's details when both links show this agent.
-			r.Sessions[index] = view
+		} else {
+			changed := r.Sessions[index].Changed || view.Changed
+			if view.confirmedLink && key == display {
+				// Prefer the direct link's details when both links show this agent.
+				r.Sessions[index] = view
+			}
+			r.Sessions[index].Changed = changed
 		}
 	}
 	for _, who := range r.Who {
