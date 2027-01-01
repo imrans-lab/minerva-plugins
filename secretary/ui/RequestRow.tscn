@@ -6,6 +6,11 @@
 autowrap_mode = 3
 
 [node name="Status" type="Label" parent="."]
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+
+[node name="Asked" type="Label" parent="."]
+visible = false
 mouse_filter = 1
 autowrap_mode = 3
 

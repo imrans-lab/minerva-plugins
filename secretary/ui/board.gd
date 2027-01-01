@@ -38,6 +38,8 @@ var _read_only := ""
 var _reply_seq := 0
 var _panel_generation := 0
 var _action_generation := 0
+var _reply_feedback_id := ""
+var _reply_feedback_state := ""
 var _session_board: Dictionary = {}
 var _sessions_stale := true
 var _session_menu_row := ""
@@ -138,6 +140,7 @@ func _refresh() -> void:
 	_checked_at = reply.get("checked_at", {})
 	_read_only = str(reply.get("read_only", ""))
 	var rows: Array = reply["rows"]
+	_check_reply_feedback(rows)
 	var sessions: Dictionary = reply.get("session_board", {})
 	if redraw or _sessions_stale or rows != _rows or sessions != _session_board:
 		_rows = rows
@@ -267,6 +270,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 	parent.add_child(card)
 	var question: Label = card.get_node("Question")
 	var status: Label = card.get_node("Status")
+	var asked_by: Label = card.get_node("Asked")
 	var saved: Label = card.get_node("SavedReply")
 	var earlier: Label = card.get_node("EarlierReply")
 	var editor: TextEdit = card.get_node("Reply")
@@ -293,8 +297,10 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 		notice.hide()
 		return
 	var asked: Dictionary = request_row.get("asked", {})
-	status.text = "%s · %s" % [request_row.get("asked_by", ""), _age(asked)]
-	status.tooltip_text = str(asked.get("exact", ""))
+	asked_by.text = "%s · %s" % [request_row.get("asked_by", ""), _age(asked)]
+	asked_by.tooltip_text = str(asked.get("exact", ""))
+	asked_by.show()
+	status.text = "Waiting for your answer"
 	var reply: Dictionary = request_row.get("reply", {})
 	var prior: Dictionary = request_row.get("earlier_reply", {})
 	var session: Dictionary = request_row.get("session", {})
@@ -305,14 +311,14 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 	if not reply.is_empty():
 		saved.text = str(reply.get("text", ""))
 		saved.show()
-		var detail := state
+		var detail := "Your agent has your answer" if state == "Picked up" else state
 		if not can_wake and (state == "Saved" or state == "Saved, not woken"):
 			detail = "Saved. Secretary cannot wake this session, so let it know yourself."
 		elif request_row.get("retry_failed", false):
 			detail = state + ". The last retry did not reach the session."
 		elif state == "Wake sent" and session.get("source") == "Claude Code":
 			detail = "Wake sent. The session may be holding it for your review."
-		status.text += " · " + detail
+		status.text = detail
 		retry.visible = can_wake and state != "Picked up"
 		editor.visible = not draft.is_empty()
 		send.visible = editor.visible and draft != saved.text
@@ -336,6 +342,7 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 		editor.set_caret_line(caret.x)
 		editor.set_caret_column(caret.y)
 	send.set_meta("draft", editor)
+	send.set_meta("notice", notice)
 	send.pressed.connect(_reply_to_request.bind(request_row, editor, false))
 	retry.pressed.connect(_reply_to_request.bind(request_row, editor, true))
 	_reply_buttons.append(send)
@@ -377,6 +384,8 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 	var current_draft: Dictionary = _reply_drafts.get(draft_key, {})
 	if not retry and current_draft.get("text") == draft and current_draft.get("binding") == request_row.get("binding"):
 		_reply_drafts.erase(draft_key)
+	_reply_feedback_id = str(request_row["id"])
+	_reply_feedback_state = str(response.get("state", "Saved"))
 	if response.has("warning"):
 		_report_action_error("%s. %s" % [response.get("state", "Saved"), response["warning"]], generation, action)
 	else:
@@ -483,6 +492,8 @@ func _update_actions() -> void:
 			or (draft != null and draft.text.strip_edges().is_empty())
 		if draft != null:
 			draft.editable = not _unavailable and _read_only.is_empty()
+			var notice: Label = button.get_meta("notice")
+			notice.visible = draft.visible and draft.editable
 
 
 func _change_done() -> void:
@@ -542,8 +553,22 @@ func _open_link() -> void:
 
 func _clear_action_feedback() -> void:
 	_action_generation += 1
+	_reply_feedback_id = ""
+	_reply_feedback_state = ""
 	_action_feedback.hide()
 	_action_feedback.text = ""
+
+
+func _check_reply_feedback(rows: Array) -> void:
+	if _reply_feedback_id.is_empty():
+		return
+	for work: Dictionary in rows:
+		for request_row: Dictionary in work.get("requests", []):
+			if request_row.get("id") == _reply_feedback_id:
+				if request_row.get("state") != _reply_feedback_state:
+					_clear_action_feedback()
+				return
+	_clear_action_feedback()
 
 
 func _report_action_error(message: String, generation: int, action: int) -> void:
