@@ -342,9 +342,10 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 		cursor = page.NextCursor
 	}
 	result := rows[:0]
+	var readError error
 	for _, row := range rows {
 		var metadata struct {
-			Thread struct {
+			Thread *struct {
 				Name      string
 				CWD       string
 				UpdatedAt int64 `json:"updatedAt"`
@@ -357,21 +358,28 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 			"threadId": row.ID, "includeTurns": false,
 		}, &metadata)
 		id++
-		if err == nil {
-			thread := metadata.Thread
-			if thread.Status.Type == "notLoaded" {
-				continue
+		if err != nil || metadata.Thread == nil {
+			readError = errCodexPartial
+			if ctx.Err() != nil {
+				break
 			}
-			row.Name, row.Folder = thread.Name, thread.CWD
-			row.State = thread.Status.displayState()
-			if thread.UpdatedAt > 0 {
-				row.Activity = displayTime(time.Unix(thread.UpdatedAt, 0))
-			}
+			continue
+		}
+		thread := metadata.Thread
+		if thread.Status.Type == "notLoaded" {
+			continue
+		}
+		row.Name, row.Folder = thread.Name, thread.CWD
+		row.State = thread.Status.displayState()
+		if thread.UpdatedAt > 0 {
+			row.Activity = displayTime(time.Unix(thread.UpdatedAt, 0))
 		}
 		result = append(result, row)
 	}
-	return result, nil
+	return result, readError
 }
+
+var errCodexPartial = errors.New("Codex could be read only in part")
 
 type codexThreadStatus struct {
 	Type        string   `json:"type"`

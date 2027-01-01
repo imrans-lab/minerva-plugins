@@ -35,7 +35,9 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 	observed := make(map[sessionKey]sessionView)
 	ambiguous := make(map[sessionKey]bool)
 	for _, source := range evidence {
-		if source.err != nil {
+		if errors.Is(source.err, errCodexPartial) {
+			result.Unavailable = append(result.Unavailable, errCodexPartial.Error())
+		} else if source.err != nil {
 			status := source.name + " unavailable"
 			if errors.Is(source.err, errClaudeNotFound) {
 				status = "Claude Code not installed or not found"
