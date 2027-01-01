@@ -305,8 +305,7 @@ func on_left_chat(event: Dictionary) -> bool:
 		"finished":
 			var error := str(event.get("error", ""))
 			var reply := Lines.readable_answer(str(event.get("answer", ""))) if error.is_empty() else ""
-			var speak: bool = not reply.strip_edges().is_empty() and event.get("outcome") == "ok" \
-				and event.get("caller_driven", false) != true
+			var speak: bool = not reply.strip_edges().is_empty() and event.get("outcome") == "ok"
 			_show_answer(reply, speak)
 			_show_status("Thinking…" if speak else error)
 			if speak:
