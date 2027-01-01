@@ -39,7 +39,7 @@ var _reply_seq := 0
 var _panel_generation := 0
 var _action_generation := 0
 var _reply_feedback_id := ""
-var _reply_feedback_state := ""
+var _reply_feedback_row: Dictionary = {}
 var _session_board: Dictionary = {}
 var _sessions_stale := true
 var _session_menu_row := ""
@@ -55,10 +55,12 @@ func _ready() -> void:
 	_refresh_button.pressed.connect(func() -> void:
 		if _busy:
 			return
-		_clear_action_feedback()
+		if _reply_feedback_id.is_empty():
+			_clear_action_feedback()
 		_refresh())
 	_show_done.toggled.connect(func(_shown: bool) -> void:
-		_clear_action_feedback()
+		if _reply_feedback_id.is_empty():
+			_clear_action_feedback()
 		_draw())
 	_done.pressed.connect(_change_done)
 	_open_item.pressed.connect(_open_link)
@@ -385,7 +387,6 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 	if not retry and current_draft.get("text") == draft and current_draft.get("binding") == request_row.get("binding"):
 		_reply_drafts.erase(draft_key)
 	_reply_feedback_id = str(request_row["id"])
-	_reply_feedback_state = str(response.get("state", "Saved"))
 	if response.has("warning"):
 		_report_action_error("%s. %s" % [response.get("state", "Saved"), response["warning"]], generation, action)
 	else:
@@ -554,7 +555,7 @@ func _open_link() -> void:
 func _clear_action_feedback() -> void:
 	_action_generation += 1
 	_reply_feedback_id = ""
-	_reply_feedback_state = ""
+	_reply_feedback_row = {}
 	_action_feedback.hide()
 	_action_feedback.text = ""
 
@@ -565,7 +566,11 @@ func _check_reply_feedback(rows: Array) -> void:
 	for work: Dictionary in rows:
 		for request_row: Dictionary in work.get("requests", []):
 			if request_row.get("id") == _reply_feedback_id:
-				if request_row.get("state") != _reply_feedback_state:
+				if request_row.get("state") == "Picked up":
+					_clear_action_feedback()
+				elif _reply_feedback_row.is_empty():
+					_reply_feedback_row = request_row
+				elif request_row != _reply_feedback_row:
 					_clear_action_feedback()
 				return
 	_clear_action_feedback()

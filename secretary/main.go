@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const pluginVersion = "0.3.0"
+
 type message struct {
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
@@ -208,7 +210,7 @@ func main() {
 		switch msg.Method {
 		case "initialize":
 			s.reply(ctx, msg, map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}},
-				"serverInfo": map[string]string{"name": "secretary", "version": "0.2.1"}})
+				"serverInfo": map[string]string{"name": "secretary", "version": pluginVersion}})
 		case "tools/list":
 			s.reply(ctx, msg, map[string]any{"tools": []any{}})
 		case "tools/call":
