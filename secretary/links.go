@@ -112,17 +112,23 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		confirmed[key] = true
 		view, seen := observed[key]
 		if seen && ref.verifiable() {
-			view.confirmedLink = true
 			used[key] = true
-			used[view.displayKey()] = true
 			allAbsent = false
 			if ref.provesRunning() {
 				anyRunning = true
 				presentPeople[ref.Who] = true
 			}
-			view.Changed = (ref.Name != "" && view.Name != "" && ref.Name != view.Name) ||
+			changed := (ref.Name != "" && view.Name != "" && ref.Name != view.Name) ||
 				(ref.Folder != "" && view.Folder != "" && ref.Folder != view.Folder)
-			view.Who = ref.Who
+			// The saved link still identifies the terminal. Show the named
+			// Claude session when its listing confirms what is in the terminal.
+			if ref.Source == "Minerva terminals" && view.primary.source == "Claude Code" {
+				if matched, ok := observed[view.primary]; ok {
+					view = matched
+				}
+			}
+			used[view.displayKey()] = true
+			view.confirmedLink, view.Changed, view.Who = true, changed, ref.Who
 		} else {
 			view = sessionView{sessionRef: ref, State: "Unknown"}
 			source, known := evidence[ref.Source]

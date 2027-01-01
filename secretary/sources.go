@@ -122,6 +122,7 @@ func readClaudeSessions(ctx context.Context) ([]claudeSession, error) {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, path, "agents", "--json")
+	detachListingHelper(cmd)
 	cmd.Env = append(cmd.Environ(), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
 	cmd.WaitDelay = 500 * time.Millisecond
 	data, err := cmd.Output()

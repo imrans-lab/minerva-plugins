@@ -210,31 +210,35 @@ func sessionActivity(session sessionView) int64 {
 	return session.Activity.Unix
 }
 
+// Publish only from the serialized reader, before a fresh board response.
+// Serving the cached reading never publishes or sends another panel event.
+func (s *server) publishReading(ctx context.Context, board boardReading) {
+	if board.generation != s.boardGeneration.Load() {
+		return
+	}
+	payload, _ := json.Marshal(board.summary)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	args := map[string]any{"view_id": "ms_water", "text": boardContextHeading + string(payload),
+		"project_scoped": true}
+	if board.epoch != nil {
+		args["directory_epoch"] = *board.epoch
+	}
+	var response map[string]any
+	if err := s.capability(ctx, "host.chat.view_context", args, &response); err != nil {
+		log.Printf("publish work board context: %v", err)
+	}
+	s.answer(ctx, map[string]any{
+		"method": "minerva/plugin_event", "params": map[string]any{"event": "secretary.board_changed", "payload": map[string]any{}},
+	})
+}
+
 func (s *server) publishBoardContext(ctx context.Context) {
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		readCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
-		board := s.readSharedBoard(readCtx, time.Second)
-		cancel()
-		payload, _ := json.Marshal(board.summary)
-		writeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		args := map[string]any{"view_id": "ms_water", "text": boardContextHeading + string(payload),
-			"project_scoped": true}
-		if board.epoch != nil {
-			args["directory_epoch"] = *board.epoch
-		}
-		// Even when the directory is unreadable, its former names must not
-		// be republished. A project change invalidates every scoped write.
-		if board.generation == s.boardGeneration.Load() {
-			var response map[string]any
-			if err := s.capability(writeCtx, "host.chat.view_context", args, &response); err != nil {
-				log.Printf("publish work board context: %v", err)
-			}
-			s.answer(writeCtx, map[string]any{
-				"method": "minerva/plugin_event", "params": map[string]any{"event": "secretary.board_changed", "payload": map[string]any{}},
-			})
-		}
+		s.readSharedBoard(readCtx, time.Second)
 		cancel()
 		select {
 		case <-ticker.C:

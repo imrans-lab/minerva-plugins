@@ -285,6 +285,7 @@ func (s *server) readSharedBoard(ctx context.Context, maxAge time.Duration) boar
 		readAt: readAt, generation: generation, epoch: evidence["Minerva chats"].epoch,
 	}
 	s.lastBoard = reading
+	s.publishReading(ctx, reading)
 	return reading
 }
 

@@ -4,12 +4,19 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
+
+// The list helper is never a foreground harness, including when the plugin
+// was started from a terminal and the scan runs while the helper is alive.
+func detachListingHelper(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
 
 type harnessProcess struct {
 	pid, parent, group, terminal, foreground int
