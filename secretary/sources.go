@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -26,9 +29,9 @@ type sessionRef struct {
 
 type sessionView struct {
 	sessionRef
-	State    string `json:"state"`
-	Activity string `json:"activity,omitempty"`
-	Changed  bool   `json:"changed,omitempty"`
+	State    string     `json:"state"`
+	Activity *localTime `json:"activity,omitempty"`
+	Changed  bool       `json:"changed,omitempty"`
 }
 
 type sourceRead struct {
@@ -60,7 +63,11 @@ func (s *server) observe(ctx context.Context) map[string]sourceRead {
 }
 
 func claudeSessions(ctx context.Context) ([]sessionView, error) {
-	cmd := exec.CommandContext(ctx, "claude", "agents", "--json")
+	path, err := claudeExecutable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, path, "agents", "--json")
 	cmd.Env = append(cmd.Environ(), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
 	cmd.WaitDelay = 500 * time.Millisecond
 	data, err := cmd.Output()
@@ -90,6 +97,43 @@ func claudeSessions(ctx context.Context) ([]sessionView, error) {
 		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD, state, millis(item.UpdatedAt)))
 	}
 	return rows, nil
+}
+
+var errClaudeNotFound = errors.New("Claude Code not found")
+
+func claudeExecutable() (string, error) {
+	name := "claude"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if path, err := exec.LookPath(name); err == nil {
+		return path, nil
+	}
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+		if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
+			dirs = append(dirs, filepath.Join(home, ".npm-global", "bin"))
+		}
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+	case "linux":
+		dirs = append(dirs, "/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin")
+	case "windows":
+		for _, parent := range []string{os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")} {
+			if filepath.IsAbs(parent) {
+				dirs = append(dirs, filepath.Join(parent, "Microsoft", "WinGet", "Links"), filepath.Join(parent, "WinGet", "Links"))
+			}
+		}
+	}
+	for _, dir := range dirs {
+		if path, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return path, nil
+		}
+	}
+	return "", errClaudeNotFound
 }
 
 func (s *server) terminalSessions(ctx context.Context) ([]sessionView, error) {
@@ -143,20 +187,20 @@ func (s *server) chatSessions(ctx context.Context) ([]sessionView, error) {
 	rows := make([]sessionView, 0, len(listing.Chats))
 	for _, item := range listing.Chats {
 		if !item.Archived {
-			rows = append(rows, newSession("Minerva chats", item.ID, item.Name, "", "Open chat", ""))
+			rows = append(rows, newSession("Minerva chats", item.ID, item.Name, "", "Open chat", nil))
 		}
 	}
 	return rows, nil
 }
 
-func millis(stamp int64) string {
+func millis(stamp int64) *localTime {
 	if stamp <= 0 {
-		return ""
+		return nil
 	}
-	return time.UnixMilli(stamp).UTC().Format(time.RFC3339)
+	return displayTime(time.UnixMilli(stamp))
 }
 
-func newSession(source, id, name, folder, state, activity string) sessionView {
+func newSession(source, id, name, folder, state string, activity *localTime) sessionView {
 	return sessionView{sessionRef: sessionRef{Source: source, ID: id, Name: name, Folder: folder},
 		State: state, Activity: activity}
 }
@@ -223,7 +267,7 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 			return nil, fmt.Errorf("Codex did not return a loaded-thread list")
 		}
 		for _, id := range page.Data {
-			rows = append(rows, newSession("Codex", id, "", "", "Loaded", ""))
+			rows = append(rows, newSession("Codex", id, "", "", "Loaded", nil))
 		}
 		if page.NextCursor == nil {
 			break
@@ -256,7 +300,7 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 				row.State += " · reported " + thread.Status.Type
 			}
 			if thread.UpdatedAt > 0 {
-				row.Activity = time.Unix(thread.UpdatedAt, 0).UTC().Format(time.RFC3339)
+				row.Activity = displayTime(time.Unix(thread.UpdatedAt, 0))
 			}
 		}
 		result = append(result, row)

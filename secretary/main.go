@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -148,12 +149,20 @@ func (s *server) handle(ctx context.Context, msg message) {
 		case "secretary_link_session":
 			err = s.changeLink(workCtx, call.Arguments)
 			body = map[string]any{"ok": true}
+		case "secretary_setup_desk":
+			err = s.setupDesk(workCtx, call.Arguments)
+			body = map[string]any{"ok": true}
 		default:
 			err = fmt.Errorf("unknown Secretary panel channel %q", call.Name)
 		}
 	}
 	if err != nil {
 		body = map[string]any{"ok": false, "error": err.Error()}
+		var setup *deskSetupNeeded
+		if call.Name == "secretary_board" && errors.As(err, &setup) {
+			body["desk_path"] = setup.Path
+			body["create_desk"] = setup.Create
+		}
 	}
 	data, err := json.Marshal(body)
 	if err != nil {

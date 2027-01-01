@@ -24,12 +24,13 @@ const MAX_SESSION_AGE_SECONDS := 45.0
 @onready var _session_links: OptionButton = %SessionLinks
 @onready var _session_person: OptionButton = %SessionPerson
 @onready var _session_expiry: Timer = %SessionExpiry
+@onready var _desk_setup: Button = %DeskSetup
 
 var _rows: Array = []
 var _selected: Dictionary = {}
 var _selected_button: Button = null
 var _has_read := false
-var _checked_at := ""
+var _checked_at: Dictionary = {}
 var _busy := false
 var _unavailable := true
 var _read_only := ""
@@ -40,6 +41,9 @@ var _session_board: Dictionary = {}
 var _sessions_stale := true
 var _session_menu_row := ""
 var _menu_delayed_refresh := false
+var _session_labels: Array[Label] = []
+var _desk_path := ""
+var _create_desk := false
 
 
 func _ready() -> void:
@@ -53,6 +57,7 @@ func _ready() -> void:
 		_draw())
 	_done.pressed.connect(_change_done)
 	_open_item.pressed.connect(_open_link)
+	_desk_setup.pressed.connect(_setup_desk)
 	_session_links.item_selected.connect(_change_session_link)
 	_session_person.get_popup().popup_hide.connect(_session_menu_closed)
 	_session_links.get_popup().popup_hide.connect(_session_menu_closed)
@@ -101,10 +106,15 @@ func _refresh() -> void:
 		_unavailable = true
 		_sessions_stale = true
 		_session_expiry.stop()
-		var stale := "\nShowing the last successful read from %s." % _checked_at if _has_read else ""
+		var stale := "\nLast successful read %s." % _age(_checked_at) if _has_read else ""
 		_feedback.text = "%s%s" % [reply.get("error", "Desk unavailable."), stale]
+		_feedback.tooltip_text = str(_checked_at.get("exact", ""))
 		_feedback.show()
 		_session_status.hide()
+		_desk_path = str(reply.get("desk_path", ""))
+		_create_desk = reply.get("create_desk", false)
+		_desk_setup.text = "Create desk" if _create_desk else "Open desk"
+		_desk_setup.visible = not _desk_path.is_empty()
 		if was_available:
 			_draw()
 		else:
@@ -113,6 +123,8 @@ func _refresh() -> void:
 		return
 	var redraw := _unavailable or _sessions_stale
 	_unavailable = false
+	_desk_path = ""
+	_desk_setup.hide()
 	var time_left := MAX_SESSION_AGE_SECONDS - (Time.get_ticks_msec() - began_at) / 1000.0
 	_sessions_stale = time_left <= 0.0
 	if _sessions_stale:
@@ -120,7 +132,7 @@ func _refresh() -> void:
 	else:
 		_session_expiry.start(time_left)
 	_has_read = true
-	_checked_at = str(reply.get("checked_at", "an unknown time"))
+	_checked_at = reply.get("checked_at", {})
 	_read_only = str(reply.get("read_only", ""))
 	var rows: Array = reply["rows"]
 	var sessions: Dictionary = reply.get("session_board", {})
@@ -138,8 +150,9 @@ func _refresh() -> void:
 	else:
 		_feedback.text = ""
 	_feedback.visible = not _feedback.text.is_empty()
+	_feedback.tooltip_text = ""
 	var sources: Array = sessions.get("unavailable", [])
-	var message := "State unknown · %s unavailable" % ", ".join(sources) if not sources.is_empty() else ""
+	var message := "State unknown · %s" % ", ".join(sources) if not sources.is_empty() else ""
 	var choice_error := str(sessions.get("choice_error", ""))
 	_session_status.text = (message + "\n" + choice_error).strip_edges()
 	if _sessions_stale:
@@ -173,6 +186,7 @@ func _draw() -> void:
 	var scroll_top := _scroll.scroll_vertical
 	_selected = {}
 	_selected_button = null
+	_session_labels.clear()
 	for child: Node in _work.get_children():
 		_work.remove_child(child)
 		child.queue_free()
@@ -217,6 +231,12 @@ func _add_row(record: Dictionary) -> Button:
 	var waiting := str(record.get("waiting_for", "")).strip_edges()
 	summary.text = "Next step  " + _known(record, "next_step") if waiting.is_empty() else "Waiting for  " + waiting
 	evidence.text = _evidence(record)
+	var exact := PackedStringArray()
+	for key: String in ["waiting", "confirmed"]:
+		var moment: Dictionary = record.get(key, {})
+		if not moment.is_empty():
+			exact.append("%s %s" % [key.capitalize(), moment["exact"]])
+	evidence.tooltip_text = "\n".join(exact)
 	release.visible = record.get("on_main") is bool or record.get("installed") is bool or record.get("released") is bool
 	release.text = "Main %s  ·  Installed %s  ·  Released %s" % [
 		_mark(record.get("on_main")), _mark(record.get("installed")), _mark(record.get("released"))
@@ -235,11 +255,10 @@ func _evidence(record: Dictionary) -> String:
 	var facts := PackedStringArray()
 	if not who.is_empty():
 		facts.append(", ".join(who))
-	var since := str(record.get("waiting_since", ""))
-	if record.get("group") == "Waiting for you" and not since.is_empty():
-		facts.append("Waiting since " + since)
-	facts.append("As of %s%s" % [_known(record, "as_of"), _age(record)])
-	facts.append("Recorded by " + _known(record, "written_by"))
+	var waiting: Dictionary = record.get("waiting", {})
+	if not waiting.is_empty():
+		facts.append("Waiting " + _age(waiting, false))
+	facts.append("Confirmed %s by %s" % [_age(record.get("confirmed", {})), _known(record, "written_by")])
 	return " · ".join(facts)
 
 
@@ -249,28 +268,25 @@ func _update_ages() -> void:
 		if not record.is_empty():
 			var evidence: Label = card.get_node("%Evidence")
 			evidence.text = _evidence(record)
+	for label: Label in _session_labels:
+		label.text = _session_text(label.get_meta("session"))
 
 
-func _age(record: Dictionary) -> String:
-	var stamp: Variant = record.get("as_of_unix")
-	var recorded_time: float
-	if stamp is float:
-		recorded_time = stamp
-	elif stamp is int:
-		var whole_seconds: int = stamp
-		recorded_time = whole_seconds
-	else:
-		return ""
-	var elapsed := int(Time.get_unix_time_from_system() - recorded_time)
+func _age(moment: Dictionary, show_ago := true) -> String:
+	if moment.is_empty():
+		return "at an unknown time"
+	var elapsed := int(Time.get_unix_time_from_system() - float(moment["unix"]))
 	if elapsed < 0:
-		return " (in the future)"
-	if elapsed < 60:
-		return " (less than a minute ago)"
-	if elapsed < 3600:
-		return " (%dm ago)" % floori(elapsed / 60.0)
-	if elapsed < 86400:
-		return " (%dh ago)" % floori(elapsed / 3600.0)
-	return " (%dd ago)" % floori(elapsed / 86400.0)
+		return "in the future"
+	var duration := "less than a minute"
+	var units := [[86400, "day"], [3600, "hour"], [60, "minute"]]
+	for unit: Array in units:
+		var size: int = unit[0]
+		if elapsed >= size:
+			var count := floori(float(elapsed) / size)
+			duration = "%d %s%s" % [count, unit[1], "" if count == 1 else "s"]
+			break
+	return duration + " ago" if show_ago else duration
 
 
 func _mark(value: Variant) -> String:
@@ -317,6 +333,7 @@ func _update_actions() -> void:
 	_done.text = "Not done after all" if _selected.get("done", false) else "Done"
 	_done.disabled = _busy or _unavailable or _selected.is_empty() or not _read_only.is_empty()
 	_open_item.disabled = _busy or _link_args().is_empty()
+	_desk_setup.disabled = _busy
 	_session_links.disabled = _busy or _sessions_stale or _selected.is_empty() \
 		or _selected.get("done", false) or not _read_only.is_empty() or _session_links.item_count < 2
 	_session_person.disabled = _session_links.disabled
@@ -339,6 +356,22 @@ func _change_done() -> void:
 		return
 	_busy = false
 	_refresh()
+
+
+func _setup_desk() -> void:
+	if _busy or _desk_path.is_empty():
+		return
+	_clear_action_feedback()
+	_busy = true
+	_update_actions()
+	var generation := _panel_generation
+	var action := _action_generation
+	var reply := await _send("secretary_setup_desk", {"path": _desk_path, "create": _create_desk})
+	if not reply.get("ok", false):
+		_report_action_error(str(reply.get("error", "Could not open the desk.")), generation, action)
+	if _same_panel(generation):
+		_busy = false
+		_refresh()
 
 
 func _link_args() -> Dictionary:
@@ -395,22 +428,31 @@ func _session_name(session: Dictionary) -> String:
 	return "%s · %s" % [str(session.get("source", "")), session_name]
 
 
-func _add_session_label(parent: Node, session: Dictionary) -> void:
+func _session_text(session: Dictionary) -> String:
 	var activity_label := "Last input " if session.get("source") == "Minerva terminals" else "Last activity "
 	var facts := PackedStringArray([_session_name(session), _known(session, "state")])
-	var activity := str(session.get("activity", ""))
+	var activity: Dictionary = session.get("activity", {})
 	if not activity.is_empty():
-		facts.append(activity_label + activity)
+		facts.append(activity_label + _age(activity))
 	var who := str(session.get("who", ""))
 	if not who.is_empty():
 		facts.append(who)
 	if session.get("changed", false):
 		facts.append("Name or folder changed")
+	return " · ".join(facts)
+
+
+func _add_session_label(parent: Node, session: Dictionary) -> void:
 	var tooltip := str(session.get("id", ""))
 	var folder := str(session.get("folder", ""))
 	if not folder.is_empty():
 		tooltip += "\nFolder " + folder
-	var label := _add_label(parent, " · ".join(facts))
+	var activity: Dictionary = session.get("activity", {})
+	if not activity.is_empty():
+		tooltip += "\nActivity " + str(activity["exact"])
+	var label := _add_label(parent, _session_text(session))
+	label.set_meta("session", session)
+	_session_labels.append(label)
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	label.tooltip_text = tooltip
 

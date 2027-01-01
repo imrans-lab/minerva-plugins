@@ -46,6 +46,7 @@ fit_to_longest_item = false
 
 [node name="Feedback" type="Label" parent="Layout"]
 unique_name_in_owner = true
+mouse_filter = 1
 autowrap_mode = 3
 text = "Reading the desk…"
 
@@ -53,6 +54,11 @@ text = "Reading the desk…"
 unique_name_in_owner = true
 visible = false
 autowrap_mode = 3
+
+[node name="DeskSetup" type="Button" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 0
 
 [node name="ActionFeedback" type="RichTextLabel" parent="Layout"]
 unique_name_in_owner = true

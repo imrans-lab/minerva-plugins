@@ -4,11 +4,11 @@ Secretary shows work from one private Docket desk in a Minerva centre tab.
 
 ## Local install
 
-1. Open the private desk file in standalone Docket. Choose a file outside every repository.
-2. Install this directory's `manifest.json` in Minerva's Plugins panel. The local setup uses the repository's Go workspace toolchain to build the backend. Start Secretary once the build completes.
-3. Check **Secretary → Desk file**, which defaults to `~/.local/share/secretary/desk.dct`. Change it if you use a different desk, then open the Secretary board panel. For scripting, the preference scope is `plugin:secretary` and the key is `desk_file`.
+1. Install Secretary and Docket in Minerva's Plugins panel, then start both. For a source install, use this directory's `manifest.json`. The local setup builds the backend with Go.
+2. Check **Secretary → Desk file**, which defaults to `~/.local/share/secretary/desk.dct`. Choose a file outside every repository. The preference scope is `plugin:secretary` and the key is `desk_file`.
+3. Open the Secretary board. Use **Open desk** if the configured file already exists, or **Create desk** to make a new durable Docket project there. Create desk refuses an existing file.
 
-Keep the desk open in Docket while using the board. After a restart, Docket may need to be started or reattached in Minerva. An unavailable desk shows an error. Secretary never opens a different project in its place.
+Keep the desk open in Docket while using the board. After a restart, Docket may need to be started or reattached in Minerva. An unavailable desk shows an error. The board shows relative ages and puts the exact local times in tooltips.
 
 ## Work records
 

@@ -59,11 +59,24 @@ type row struct {
 	Stamp         string        `json:"stamp"`
 	Problem       string        `json:"problem,omitempty"`
 	Done          bool          `json:"done"`
-	AsOfUnix      *int64        `json:"as_of_unix,omitempty"`
+	Confirmed     *localTime    `json:"confirmed,omitempty"`
+	Waiting       *localTime    `json:"waiting,omitempty"`
 	Sessions      []sessionView `json:"session_views,omitempty"`
 	Picks         []sessionRef  `json:"picks,omitempty"`
 	Unconfirmed   []string      `json:"unconfirmed,omitempty"`
 	age           time.Time
+}
+
+type localTime struct {
+	Unix  int64  `json:"unix"`
+	Exact string `json:"exact"`
+}
+
+func displayTime(stamp time.Time) *localTime {
+	if stamp.IsZero() {
+		return nil
+	}
+	return &localTime{Unix: stamp.Unix(), Exact: stamp.Local().Format("2006-01-02 15:04:05 -07:00")}
 }
 
 type boardAction struct {
@@ -72,6 +85,8 @@ type boardAction struct {
 	Done    *bool      `json:"done"`
 	Session sessionRef `json:"session"`
 	Unlink  bool       `json:"unlink"`
+	Path    string     `json:"path"`
+	Create  *bool      `json:"create"`
 }
 
 func (s *server) docket(ctx context.Context, tool string, args map[string]any, target any) error {
@@ -96,6 +111,7 @@ func (s *server) resolveDesk(ctx context.Context) (desk, error) {
 	if !filepath.IsAbs(path) {
 		return desk{}, fmt.Errorf("Set Desk file in Secretary settings to the absolute path of the Docket project")
 	}
+	path = filepath.Clean(path)
 	var listing struct{ Projects []desk }
 	if err := s.docket(ctx, "project_list", map[string]any{}, &listing); err != nil {
 		return desk{}, fmt.Errorf("Desk unavailable: %w", err)
@@ -103,7 +119,7 @@ func (s *server) resolveDesk(ctx context.Context) (desk, error) {
 	var match desk
 	for _, project := range listing.Projects {
 		if project.Name != "" && project.Generation != "" && project.Storage == "durable" &&
-			filepath.IsAbs(project.Path) && filepath.Clean(project.Path) == filepath.Clean(path) &&
+			filepath.IsAbs(project.Path) && filepath.Clean(project.Path) == path &&
 			!strings.EqualFold(project.Name, "master") {
 			if match.Name != "" {
 				return desk{}, fmt.Errorf("The configured desk file has more than one open project")
@@ -112,7 +128,7 @@ func (s *server) resolveDesk(ctx context.Context) (desk, error) {
 		}
 	}
 	if match.Name == "" {
-		return desk{}, fmt.Errorf("Open the configured desk file in standalone Docket")
+		return desk{}, deskSetupFor(path)
 	}
 	return match, nil
 }
@@ -138,8 +154,7 @@ func (item docketItem) row(d desk) row {
 	at, timeError := time.Parse(time.RFC3339, r.AsOf)
 	if timeError == nil {
 		r.age = at
-		unix := at.Unix()
-		r.AsOfUnix = &unix
+		r.Confirmed = displayTime(at)
 	}
 	switch {
 	case bodyError != nil:
@@ -168,8 +183,10 @@ func (item docketItem) row(d desk) row {
 		r.Group = "Done"
 	case r.NeedsOwner:
 		r.Group = "Waiting for you"
+		r.Waiting = r.Confirmed
 		if waitingAge != nil {
 			r.age = *waitingAge
+			r.Waiting = displayTime(*waitingAge)
 		}
 	case r.LooksDone:
 		r.Group = "Looks finished, still open"
@@ -219,7 +236,7 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 	})
 	sessions := s.showSessions(ctx, d, rows)
 	return map[string]any{"ok": true, "rows": rows, "read_only": d.ReadOnly, "session_board": sessions,
-		"checked_at": time.Now().UTC().Format(time.RFC3339)}, nil
+		"checked_at": displayTime(time.Now())}, nil
 }
 
 func (s *server) checkedItem(ctx context.Context, action boardAction) (desk, docketItem, error) {

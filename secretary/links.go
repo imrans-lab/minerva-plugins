@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,7 +37,11 @@ func (s *server) showSessions(ctx context.Context, d desk, rows []row) sessionBo
 	ambiguous := make(map[sessionKey]bool)
 	for _, source := range evidence {
 		if source.err != nil {
-			result.Unavailable = append(result.Unavailable, source.name)
+			status := source.name + " unavailable"
+			if errors.Is(source.err, errClaudeNotFound) {
+				status = "Claude Code not installed or not found"
+			}
+			result.Unavailable = append(result.Unavailable, status)
 			continue
 		}
 		for _, session := range source.rows {

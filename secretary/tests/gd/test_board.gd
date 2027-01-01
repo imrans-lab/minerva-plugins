@@ -117,11 +117,13 @@ func _observe_board() -> String:
 	deadline = Time.get_ticks_msec() + 25000
 	var names := PackedStringArray()
 	var evidence := PackedStringArray()
+	var timestamps := PackedStringArray()
 	var summaries := PackedStringArray()
 	while Time.get_ticks_msec() < deadline and names.size() < 7:
 		await create_timer(0.1).timeout
 		names.clear()
 		evidence.clear()
+		timestamps.clear()
 		summaries.clear()
 		for entry: Node in work_list.get_children():
 			if entry is Label and entry.is_visible_in_tree():
@@ -133,6 +135,7 @@ func _observe_board() -> String:
 				if title.is_visible_in_tree() and label.is_visible_in_tree() and summary.is_visible_in_tree():
 					names.append(title.text)
 					evidence.append(label.text)
+					timestamps.append(label.tooltip_text)
 					summaries.append(summary.text)
 	var expected := PackedStringArray([
 		"Waiting for you", "Older decision", "Newer decision",
@@ -140,12 +143,25 @@ func _observe_board() -> String:
 	])
 	if names != expected:
 		return "Unexpected board order or groups: %s" % [names]
-	if (not evidence[0].contains(refreshed) or not evidence[0].contains("Waiting since " + waiting_since)
-			or not evidence[1].contains(newer) or not evidence[1].contains("(1h ago)")
-			or not evidence[0].contains("Recorded by Fixture coordinator")
+	if (not evidence[0].contains("Waiting 2 hours") or not evidence[0].contains("Confirmed 20 minutes ago by Fixture coordinator")
+			or not evidence[1].contains("Confirmed 1 hour ago")
+			or not _tooltip_time(timestamps[0], "Waiting", now - 7800)
+			or not _tooltip_time(timestamps[0], "Confirmed", now - 1200)
 			or not summaries[0].contains("Layout choice")):
 		return "The board did not display the fixture's recorded times and authors: %s" % [evidence]
 	return ""
+
+
+func _tooltip_time(tooltip: String, kind: String, expected: int) -> bool:
+	for line: String in tooltip.split("\n"):
+		if not line.begins_with(kind + " "):
+			continue
+		var stamp := line.trim_prefix(kind + " ")
+		var offset := stamp.right(6)
+		var sign := -1 if offset.begins_with("-") else 1
+		var bias := sign * (int(offset.substr(1, 2)) * 3600 + int(offset.right(2)) * 60)
+		return Time.get_unix_time_from_datetime_string(stamp.left(19)) - bias == expected
+	return false
 
 
 func _utc(seconds: int) -> String:

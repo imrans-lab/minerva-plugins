@@ -21,6 +21,7 @@ autowrap_mode = 3
 
 [node name="Evidence" type="Label" parent="Margin/Content"]
 unique_name_in_owner = true
+mouse_filter = 1
 autowrap_mode = 3
 
 [node name="Release" type="Label" parent="Margin/Content"]
