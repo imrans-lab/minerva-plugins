@@ -101,6 +101,13 @@ func (s *server) resolveDesk(ctx context.Context) (desk, error) {
 		return desk{}, err
 	}
 	path := setting.Value
+	for _, part := range strings.FieldsFunc(path, func(r rune) bool {
+		return r == '/' || (os.PathSeparator == '\\' && r == '\\')
+	}) {
+		if part == ".." {
+			return desk{}, fmt.Errorf("Set Desk file to a path without parent directory (..) components")
+		}
+	}
 	if relative, ok := strings.CutPrefix(path, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {

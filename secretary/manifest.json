@@ -15,7 +15,7 @@
       "type": "string",
       "label": "Desk file",
       "default": "~/.local/share/secretary/desk.dct",
-      "help": "Absolute path to the private, file-backed project already open in standalone Docket. Keep this file outside repositories."
+      "help": "Absolute path to the private Docket project, outside repositories. Open an existing desk or create a new one from the board."
     },
     {
       "key": "codex_server",

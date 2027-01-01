@@ -63,7 +63,7 @@ func (s *server) observe(ctx context.Context) map[string]sourceRead {
 }
 
 func claudeSessions(ctx context.Context) ([]sessionView, error) {
-	path, err := claudeExecutable()
+	path, err := claudeExecutable(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,10 @@ func claudeSessions(ctx context.Context) ([]sessionView, error) {
 
 var errClaudeNotFound = errors.New("Claude Code not found")
 
-func claudeExecutable() (string, error) {
+func claudeExecutable(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	name := "claude"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
@@ -129,6 +132,9 @@ func claudeExecutable() (string, error) {
 		}
 	}
 	for _, dir := range dirs {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if path, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
 			return path, nil
 		}

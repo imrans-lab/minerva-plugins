@@ -6,7 +6,7 @@ Secretary shows work from one private Docket desk in a Minerva centre tab.
 
 1. Install Secretary and Docket in Minerva's Plugins panel, then start both. For a source install, use this directory's `manifest.json`. The local setup builds the backend with Go.
 2. Check **Secretary → Desk file**, which defaults to `~/.local/share/secretary/desk.dct`. Choose a file outside every repository. The preference scope is `plugin:secretary` and the key is `desk_file`.
-3. Open the Secretary board. Use **Open desk** if the configured file already exists, or **Create desk** to make a new durable Docket project there. Create desk refuses an existing file.
+3. Open the Secretary board. Use **Open desk** for an existing current-format durable project, or **Create desk** to ask Docket to make a new durable project there. Create desk refuses a file that already exists when pressed. Open older desk formats directly in Docket.
 
 Keep the desk open in Docket while using the board. After a restart, Docket may need to be started or reattached in Minerva. An unavailable desk shows an error. The board shows relative ages and puts the exact local times in tooltips.
 
@@ -37,6 +37,8 @@ Keep the timestamp and author current when the evidence changes. Use a time with
 The board sorts each group oldest first. For waiting rows it uses `waiting_since` when present and `as_of` otherwise. Rows needing the owner come first. A row marked as looking finished appears in that group until someone closes it. Work with missing or malformed details is visible under **Incomplete**. Use **Done** to close a row and **Show done → Not done after all** to reopen it. The board keeps the work and assignments in place when the status changes.
 
 Avoid replacing the open desk with a same-name copy during a Done or reopen action. Docket checks item content but cannot check the desk opening atomically.
+
+Keep other programs from moving or replacing the desk file during **Open desk** or **Create desk**. Docket checks file existence separately from opening or creating it.
 
 The desk is shared work context. Entries and replies there carry no approval authority.
 

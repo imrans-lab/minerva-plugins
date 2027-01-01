@@ -147,6 +147,7 @@ func _observe_board() -> String:
 			or not evidence[1].contains("Confirmed 1 hour ago")
 			or not _tooltip_time(timestamps[0], "Waiting", now - 7800)
 			or not _tooltip_time(timestamps[0], "Confirmed", now - 1200)
+			or not _tooltip_time(timestamps[1], "Confirmed", now - 4200)
 			or not summaries[0].contains("Layout choice")):
 		return "The board did not display the fixture's recorded times and authors: %s" % [evidence]
 	return ""

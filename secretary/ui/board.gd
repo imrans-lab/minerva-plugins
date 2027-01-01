@@ -258,7 +258,8 @@ func _evidence(record: Dictionary) -> String:
 	var waiting: Dictionary = record.get("waiting", {})
 	if not waiting.is_empty():
 		facts.append("Waiting " + _age(waiting, false))
-	facts.append("Confirmed %s by %s" % [_age(record.get("confirmed", {})), _known(record, "written_by")])
+	var confirmed: Dictionary = record.get("confirmed", {})
+	facts.append("Confirmed %s by %s" % [_age(confirmed), _known(record, "written_by")])
 	return " · ".join(facts)
 
 
@@ -269,21 +270,24 @@ func _update_ages() -> void:
 			var evidence: Label = card.get_node("%Evidence")
 			evidence.text = _evidence(record)
 	for label: Label in _session_labels:
-		label.text = _session_text(label.get_meta("session"))
+		var session: Dictionary = label.get_meta("session")
+		label.text = _session_text(session)
 
 
 func _age(moment: Dictionary, show_ago := true) -> String:
-	if moment.is_empty():
+	var stamp: Variant = moment.get("unix")
+	if not (stamp is float or stamp is int):
 		return "at an unknown time"
-	var elapsed := int(Time.get_unix_time_from_system() - float(moment["unix"]))
+	var seconds: float = stamp
+	var elapsed := int(Time.get_unix_time_from_system() - seconds)
 	if elapsed < 0:
 		return "in the future"
 	var duration := "less than a minute"
 	var units := [[86400, "day"], [3600, "hour"], [60, "minute"]]
 	for unit: Array in units:
-		var size: int = unit[0]
-		if elapsed >= size:
-			var count := floori(float(elapsed) / size)
+		var unit_seconds: int = unit[0]
+		if elapsed >= unit_seconds:
+			var count := floori(float(elapsed) / unit_seconds)
 			duration = "%d %s%s" % [count, unit[1], "" if count == 1 else "s"]
 			break
 	return duration + " ago" if show_ago else duration
