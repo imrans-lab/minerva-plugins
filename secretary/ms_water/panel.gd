@@ -263,7 +263,7 @@ func on_left_chat(event: Dictionary) -> void:
 			_show_question(str(event.get("question", "")))
 			var thinking: bool = event.get("thinking", false)
 			var error := str(event.get("error", ""))
-			_show_answer("" if thinking or not error.is_empty() else str(event.get("answer", "")), false)
+			_show_answer("" if thinking or not error.is_empty() else Lines.readable_answer(str(event.get("answer", ""))), false)
 			_show_status("Thinking…" if thinking else error)
 		"started":
 			var was_waiting := _waiting_for_voice
@@ -275,7 +275,7 @@ func on_left_chat(event: Dictionary) -> void:
 				_request_voice_stop()
 		"finished":
 			var error := str(event.get("error", ""))
-			var reply := str(event.get("answer", "")) if error.is_empty() else ""
+			var reply := Lines.readable_answer(str(event.get("answer", ""))) if error.is_empty() else ""
 			var speak: bool = not reply.strip_edges().is_empty() and event.get("outcome") == "ok"
 			_show_answer(reply, speak)
 			_show_status("Thinking…" if speak else error)

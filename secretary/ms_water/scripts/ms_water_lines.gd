@@ -24,6 +24,15 @@ const TRAILING_PUNCTUATION: String = ",.;:!?\"')"
 static var _voice_word: RegEx = RegEx.create_from_string(r"(*UCP)\S+")
 
 
+static var _reply_fence := RegEx.create_from_string(r"^ {0,3}(\x60{3,}|~{3,})(.*)$")
+static var _reply_heading := RegEx.create_from_string(r"^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
+static var _reply_list := RegEx.create_from_string(r"^ {0,3}(?!(?:-[ \t]*){3,}$|\*(?:[ \t]*\*){2,}[ \t]*$)(?:[-+*]|\d{1,9}[.)])[ \t]+")
+static var _reply_code := RegEx.create_from_string(r"(?<![\\\x60])(\x60+)([^\x60\r\n]+)\1(?!\x60)")
+static var _reply_link := RegEx.create_from_string(r"(?<![!\\])\[([^\[\]\r\n]+)\]\((?:[^\s()]|\([^\s()]*\))+\)")
+static var _reply_bold := RegEx.create_from_string(r"(?<![\\\w*_])(\*\*|__)(?=\S)(.+?\S|\S)\1(?![\w*_])")
+static var _reply_italic := RegEx.create_from_string(r"(?<![\\\w*_])([*_])(?![*_]|\s)(.+?\S|\S)\1(?![\w*_])")
+
+
 class Word:
 	## Where the word sits in its sentence's text.
 	var at: int
@@ -105,6 +114,41 @@ static func sentence(style: String, marked_text: String, problem: Array[String])
 		out.words.append(Word.new(at, token.length(), MsWaterSpeech.beats(token.rstrip(TRAILING_PUNCTUATION))))
 		at += token.length() + 1
 	return out
+
+
+## The bubble and synthesizer share this text so formatting never changes their word offsets.
+static func readable_answer(answer: String) -> String:
+	var lines := answer.split("\n")
+	var fence := ""
+	for index: int in lines.size():
+		var line := lines[index]
+		var delimiter := _reply_fence.search(line)
+		if delimiter != null:
+			var marks := delimiter.get_string(1)
+			if fence.is_empty():
+				fence = marks
+			elif marks.begins_with(fence) and delimiter.get_string(2).strip_edges().is_empty():
+				fence = ""
+			continue
+		if not fence.is_empty():
+			continue
+		var heading := _reply_heading.search(line)
+		line = heading.get_string(1) if heading != null else _reply_list.sub(line, "")
+		var parts: PackedStringArray = []
+		var offset := 0
+		for code: RegExMatch in _reply_code.search_all(line):
+			parts.append(_readable_prose(line.substr(offset, code.get_start() - offset)))
+			parts.append(code.get_string(2))
+			offset = code.get_end()
+		parts.append(_readable_prose(line.substr(offset)))
+		lines[index] = "".join(parts)
+	return "\n".join(lines)
+
+
+static func _readable_prose(text: String) -> String:
+	var words := _reply_link.sub(text, "$1", true)
+	words = _reply_bold.sub(words, "$2", true)
+	return _reply_italic.sub(words, "$2", true)
 
 
 ## Chat answers retain their punctuation, spacing and newlines. The voice counts whole words,

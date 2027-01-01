@@ -3,7 +3,10 @@ extends SceneTree
 
 
 class SpeechIPC extends Node:
-	func request_bulk(_channel: String, _payload: Dictionary, _timeout: int) -> Dictionary:
+	var spoken := ""
+
+	func request_bulk(_channel: String, payload: Dictionary, _timeout: int) -> Dictionary:
+		spoken = str(payload.get("text", ""))
 		return {"success": true}
 
 	func await_reply(_reply_id: String) -> Dictionary:
@@ -133,6 +136,17 @@ func _draw_panel() -> String:
 	panel.call("_on_figure_input", click)
 	if not reply_text.visible or reply_text.visible_characters != -1 or status.visible:
 		return "Clicking during synthesis must show the whole answer."
+	var code := char(96) + "label_2 **as written**" + char(96)
+	var literal_lines := "\n- - -\n" + char(96).repeat(3) + "\n# **literal**\n" + char(96).repeat(3)
+	var markdown := "\n".join(["## The tour ##", "- **Bring** *water* and " + code + ".",
+		"1. Read the [plant notes](https://example.com/plants)."]) + literal_lines
+	var plain := "The tour\nBring water and label_2 **as written**.\nRead the plant notes." + literal_lines
+	panel.call("on_left_chat", {"kind": "finished", "answer": markdown, "outcome": "ok"})
+	if reply_text.text != plain or ipc.spoken != plain:
+		return "The answer bubble and voice must use the same readable text."
+	panel.call("on_left_chat", {"kind": "restore", "question": "The tour", "answer": markdown})
+	if reply_text.text != plain:
+		return "A restored answer must use the same readable text."
 	return ""
 
 
