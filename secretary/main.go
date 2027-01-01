@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const pluginVersion = "0.3.0"
+const pluginVersion = "0.4.0"
 
 type message struct {
 	ID     json.RawMessage `json:"id"`

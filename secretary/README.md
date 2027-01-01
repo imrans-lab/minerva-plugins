@@ -10,7 +10,7 @@ Secretary shows work from one private Docket desk in a Minerva centre tab.
 
 Keep the desk open in Docket while using the board. After a restart, Docket may need to be started or reattached in Minerva. An unavailable desk shows an error. The board shows relative ages and puts the exact local times in tooltips.
 
-Ms Water needs a Minerva build with left-view speech and the `Ms Water` voice in the connected Core voice service’s VoxCPM2 backend. Choose **View → Chats → Assistant** to ask about your desk. Click Ms Water or press Stop to stop playback and read the full answer in her speech bubble. The model selected for her chat receives a limited summary of open work with titles, states, people, next steps and waits. Recognisable paths and IDs are removed. The summary stays out of the saved chat prompt.
+Ms Water in Secretary 0.4.0 requires Minerva `f2e77dfc` or a build containing that commit. Speech uses the `Ms Water` voice in the connected Core voice service’s VoxCPM2 backend. Choose **View → Chats → Assistant** to ask about your desk. Click Ms Water or press Stop to stop playback and read the full answer in her speech bubble. The model selected for her chat receives a limited summary of open work with titles, states, people, next steps and waits. Recognisable paths and IDs are removed. The summary stays out of the saved chat prompt.
 
 ## Work records
 

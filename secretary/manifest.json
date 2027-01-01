@@ -1,7 +1,7 @@
 {
   "id": "secretary",
   "name": "Secretary",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Ms Water shares a limited board summary with the model selected for her chat. Requires Docket and a Minerva build with left-view speech.",
   "release_targets": ["linux-x86_64", "linux-arm64", "macos-universal", "windows-x86_64"],
   "host_api_version": "2",
