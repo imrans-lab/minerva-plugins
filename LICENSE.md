@@ -21,6 +21,8 @@ This Agreement does not grant any commercial-use rights. Any commercial use of t
 - All forks or derivative works must be submitted back as pull requests to the original Git repository of the Licensor.
 
 ## Intellectual Property
+The [Ms Water character and artwork notice](secretary/ms_water/NOTICE.md) governs the files it describes.
+
 The Software and all rights therein are and shall remain the exclusive intellectual property of the Licensor. Licensee retains copyright in any original code or other material it authors as part of modifications, forks, derivative works, or other contributions to the Software ("Contributions"). By submitting any Contribution to the Licensor — including but not limited to via pull request, patch, or other transmission to the Licensor's repositories — Licensee grants the Licensor a perpetual, irrevocable, worldwide, royalty-free, fully paid-up, non-exclusive, sublicensable license to use, reproduce, modify, distribute, publicly display, publicly perform, and create derivative works of the Contribution for any purpose. Licensee represents that it has the right to grant this license. Nothing in this Agreement transfers ownership of Licensee's Contributions to the Licensor.
 
 ## No Warranty

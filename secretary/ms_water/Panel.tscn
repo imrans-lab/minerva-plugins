@@ -1,0 +1,59 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="panel.gd" id="1_panel"]
+[ext_resource type="PackedScene" path="ms_water.tscn" id="2_puppet"]
+[ext_resource type="Script" path="scripts/ms_water_idle.gd" id="3_idle"]
+
+[node name="MsWaterPanel" type="Control"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("1_panel")
+
+[node name="Viewport" type="SubViewport" parent="."]
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(320, 480)
+render_target_update_mode = 0
+
+[node name="Stage" type="Node3D" parent="Viewport"]
+process_mode = 4
+
+[node name="MsWater" parent="Viewport/Stage" instance=ExtResource("2_puppet")]
+
+[node name="Idle" type="Node" parent="Viewport/Stage" node_paths=PackedStringArray("character")]
+script = ExtResource("3_idle")
+character = NodePath("../MsWater")
+
+[node name="Camera" type="Camera3D" parent="Viewport"]
+position = Vector3(0, -2.2, 18)
+current = true
+projection = 1
+size = 11.8
+
+[node name="Frame" type="AspectRatioContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch_mode = 2
+
+[node name="Square" type="Control" parent="Frame"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Image" type="TextureRect" parent="Frame/Square"]
+layout_mode = 1
+anchor_left = 0.166667
+anchor_right = 0.833333
+anchor_bottom = 1.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Clock" type="Timer" parent="."]
+
+[connection signal="timeout" from="Clock" to="." method="_draw_frame"]

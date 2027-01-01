@@ -1,0 +1,23 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="ArrayMesh" path="assets/pointer.res" id="1_stick"]
+[ext_resource type="ArrayMesh" path="assets/pointer_outline.res" id="2_outline"]
+[ext_resource type="Shader" path="shaders/toon.gdshader" id="3_toon"]
+[ext_resource type="Shader" path="shaders/line.gdshader" id="4_line"]
+
+[sub_resource type="ShaderMaterial" id="Material_stick"]
+shader = ExtResource("3_toon")
+shader_parameter/colour = Color(0.667, 0.424, 0.227, 1)
+
+[sub_resource type="ShaderMaterial" id="Material_outline"]
+shader = ExtResource("4_line")
+
+[node name="MsWaterStick" type="Node3D"]
+
+[node name="Pointer" type="MeshInstance3D" parent="."]
+mesh = ExtResource("1_stick")
+surface_material_override/0 = SubResource("Material_stick")
+
+[node name="PointerOutline" type="MeshInstance3D" parent="."]
+mesh = ExtResource("2_outline")
+surface_material_override/0 = SubResource("Material_outline")

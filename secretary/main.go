@@ -178,6 +178,7 @@ func main() {
 	defer cancel()
 	s := &server{output: make(chan outbound, 8), pending: make(map[string]chan message)}
 	go s.writeOutput(ctx, json.NewEncoder(os.Stdout))
+	var startBoardContext sync.Once
 	lines := bufio.NewScanner(os.Stdin)
 	lines.Buffer(make([]byte, 4096), 4<<20)
 	for lines.Scan() {
@@ -199,6 +200,9 @@ func main() {
 			continue
 		}
 		if len(msg.ID) == 0 {
+			if msg.Method == "notifications/initialized" {
+				startBoardContext.Do(func() { go s.publishBoardContext(ctx) })
+			}
 			continue
 		}
 		switch msg.Method {

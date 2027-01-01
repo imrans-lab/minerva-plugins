@@ -10,6 +10,8 @@ Secretary shows work from one private Docket desk in a Minerva centre tab.
 
 Keep the desk open in Docket while using the board. After a restart, Docket may need to be started or reattached in Minerva. An unavailable desk shows an error. The board shows relative ages and puts the exact local times in tooltips.
 
+Choose **View → Chats → Ms Water** to ask about your desk. The model selected for her chat receives a limited summary of open work with titles, states, people, next steps and waits. Recognisable paths and IDs are removed. The summary stays out of the saved chat prompt.
+
 ## Work records
 
 Create a durable Docket `work_item` on the desk. Set its title, add the tag `secretary:work`, and put one JSON object in its description. The title is the work's name. Use an explicit empty `who` array for work with nobody on it. Put only confirmed assignments in `who`.

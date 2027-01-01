@@ -1,0 +1,169 @@
+[gd_scene load_steps=25 format=3]
+
+[ext_resource type="PackedScene" path="assets/ms_water_body.scn" id="1_body"]
+[ext_resource type="PackedScene" path="ms_water_head.tscn" id="2_head"]
+[ext_resource type="Script" path="scripts/ms_water_body.gd" id="3_script"]
+[ext_resource type="Shader" path="shaders/toon.gdshader" id="4_toon"]
+[ext_resource type="Texture2D" path="assets/robe.res" id="5_robe"]
+[ext_resource type="Script" path="scripts/ms_water.gd" id="6_character"]
+[ext_resource type="Shader" path="shaders/tail.gdshader" id="7_tail"]
+[ext_resource type="Shader" path="shaders/tail_outline.gdshader" id="8_tail_line"]
+[ext_resource type="Shader" path="shaders/fur.gdshader" id="9_fur"]
+[ext_resource type="Shader" path="shaders/lined.gdshader" id="10_lined"]
+[ext_resource type="Shader" path="shaders/line.gdshader" id="11_line"]
+[ext_resource type="Script" path="scripts/ms_water_teacher_layout.gd" id="12_layout"]
+
+[sub_resource type="Resource" id="body_layout"]
+script = ExtResource("12_layout")
+
+[sub_resource type="ShaderMaterial" id="robe"]
+shader = ExtResource("4_toon")
+shader_parameter/albedo_tex = ExtResource("5_robe")
+shader_parameter/shade_ratio = Vector3(0.86, 0.84, 0.78)
+
+[sub_resource type="ShaderMaterial" id="sleeve"]
+shader = ExtResource("10_lined")
+shader_parameter/albedo_tex = ExtResource("5_robe")
+shader_parameter/shade_ratio = Vector3(0.86, 0.84, 0.78)
+shader_parameter/lining = Color(0.886, 0.816, 0.643, 1)
+
+[sub_resource type="ShaderMaterial" id="fur"]
+shader = ExtResource("9_fur")
+shader_parameter/colour = Color(0.827, 0.886, 0.392, 1)
+shader_parameter/stripe_colour = Color(0.627, 0.753, 0.322, 1)
+
+[sub_resource type="ShaderMaterial" id="tail"]
+shader = ExtResource("7_tail")
+shader_parameter/colour = Color(0.827, 0.886, 0.392, 1)
+shader_parameter/ring_colour = Color(0.627, 0.753, 0.322, 1)
+
+[sub_resource type="ShaderMaterial" id="tail_line"]
+shader = ExtResource("8_tail_line")
+
+[sub_resource type="ShaderMaterial" id="sash"]
+shader = ExtResource("4_toon")
+shader_parameter/colour = Color(0.486, 0.643, 0.275, 1)
+shader_parameter/shade_ratio = Vector3(0.8, 0.83, 0.74)
+
+[sub_resource type="ShaderMaterial" id="bow"]
+shader = ExtResource("4_toon")
+shader_parameter/colour = Color(0.557, 0.729, 0.337, 1)
+shader_parameter/shade_ratio = Vector3(0.74, 0.8, 0.68)
+
+[sub_resource type="ShaderMaterial" id="gold"]
+shader = ExtResource("4_toon")
+shader_parameter/colour = Color(0.886, 0.698, 0.243, 1)
+shader_parameter/shade_ratio = Vector3(0.84, 0.78, 0.6)
+
+[sub_resource type="ShaderMaterial" id="water"]
+shader = ExtResource("4_toon")
+shader_parameter/colour = Color(0.329, 0.698, 0.886, 1)
+shader_parameter/shade_ratio = Vector3(0.72, 0.8, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="claw"]
+shading_mode = 0
+albedo_color = Color(0.282, 0.345, 0.118, 1)
+
+[sub_resource type="ShaderMaterial" id="line"]
+shader = ExtResource("11_line")
+
+[node name="MsWater" type="Node3D" node_paths=PackedStringArray("face", "ears", "whiskers", "body")]
+script = ExtResource("6_character")
+face = NodePath("Body/Armature/Skeleton3D/HeadAttachment/HeadMount/Head")
+whiskers = NodePath("Body/Armature/Skeleton3D/HeadAttachment/HeadMount/Head/Whiskers")
+ears = NodePath("Body/Armature/Skeleton3D/HeadAttachment/HeadMount/Head/Ears")
+body = NodePath("BodyControl")
+
+[node name="Body" parent="." instance=ExtResource("1_body")]
+
+[node name="Robe" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("robe")
+
+[node name="RobeOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="SleeveLeft" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("sleeve")
+
+[node name="SleeveLeftOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="SleeveRight" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("sleeve")
+
+[node name="SleeveRightOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="BodyFur" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("fur")
+
+[node name="BodyFurOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="Tail" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("tail")
+
+[node name="TailOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("tail_line")
+
+[node name="Sash" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("sash")
+
+[node name="SashOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="Bow" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("bow")
+
+[node name="BowOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="SashEndA" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("bow")
+
+[node name="SashEndAOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="SashEndB" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("bow")
+
+[node name="SashEndBOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="Shoes" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("robe")
+
+[node name="ShoesOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="Claws" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("claw")
+
+[node name="Necklace" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("gold")
+
+[node name="NecklaceOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="Pendant" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("water")
+
+[node name="PendantOutline" parent="Body/Armature/Skeleton3D"]
+surface_material_override/0 = SubResource("line")
+
+[node name="HeadAttachment" type="BoneAttachment3D" parent="Body/Armature/Skeleton3D"]
+bone_name = "Head"
+
+[node name="HeadMount" type="Node3D" parent="Body/Armature/Skeleton3D/HeadAttachment"]
+
+[node name="Head" parent="Body/Armature/Skeleton3D/HeadAttachment/HeadMount" instance=ExtResource("2_head")]
+
+[node name="BodyControl" type="Node" parent="." node_paths=PackedStringArray("skeleton", "head_mount", "head_geometry")]
+script = ExtResource("3_script")
+skeleton = NodePath("../Body/Armature/Skeleton3D")
+head_mount = NodePath("../Body/Armature/Skeleton3D/HeadAttachment/HeadMount")
+head_geometry = NodePath("../Body/Armature/Skeleton3D/HeadAttachment/HeadMount/Head/Model")
+body_layout = SubResource("body_layout")
+tail_bristle_materials = Array[ShaderMaterial]([SubResource("tail"), SubResource("tail_line")])
+
+[editable path="Body"]

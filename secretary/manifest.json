@@ -1,8 +1,8 @@
 {
   "id": "secretary",
   "name": "Secretary",
-  "version": "0.2.1",
-  "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Secretary requires Docket and keeps your desk private on this computer.",
+  "version": "0.3.0",
+  "description": "See what needs your attention, who is on each piece of work, and which linked sessions are running. Ms Water shares a limited board summary with the model selected for her chat. Requires Docket.",
   "release_targets": ["linux-x86_64", "linux-arm64", "macos-universal", "windows-x86_64"],
   "host_api_version": "2",
   "price": {"amount_minor": 0, "currency": "USD"},
@@ -41,11 +41,56 @@
       "scripts": ["ui/board.gd"],
       "ipc_channels": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open"],
       "save_mode": "none"
+    }, {
+      "name": "ms_water",
+      "kind": "godot_scene",
+      "entry_scene": "ms_water/Panel.tscn",
+      "left_view": {
+        "id": "ms_water",
+        "label": "Ms Water",
+        "prompt": "You are Ms Water, a friendly cat who works as an assistant in Minerva. You help the person you work for keep track of their work. Answer in plain words, in one to three short sentences unless they ask for more. You have no tools here. A summary of their work board may follow. Answer about their work only from it, say when it does not have the answer, and never guess. You cannot see files or other chats. You cannot approve, send or change anything for them."
+      },
+      "scripts": [
+        "ms_water/assets/body_layout.gd",
+        "ms_water/assets/face_layout.gd",
+        "ms_water/panel.gd",
+        "ms_water/scripts/body_arm.gd",
+        "ms_water/scripts/body_arm_posture.gd",
+        "ms_water/scripts/body_leg.gd",
+        "ms_water/scripts/body_mechanics.gd",
+        "ms_water/scripts/body_side.gd",
+        "ms_water/scripts/cloth_on_limb.gd",
+        "ms_water/scripts/gait.gd",
+        "ms_water/scripts/json_numbers.gd",
+        "ms_water/scripts/ms_water.gd",
+        "ms_water/scripts/ms_water_body.gd",
+        "ms_water/scripts/ms_water_body_layout.gd",
+        "ms_water/scripts/ms_water_bones.gd",
+        "ms_water/scripts/ms_water_chain.gd",
+        "ms_water/scripts/ms_water_cloth.gd",
+        "ms_water/scripts/ms_water_ears.gd",
+        "ms_water/scripts/ms_water_face.gd",
+        "ms_water/scripts/ms_water_idle.gd",
+        "ms_water/scripts/ms_water_lines.gd",
+        "ms_water/scripts/ms_water_pointer_plan.gd",
+        "ms_water/scripts/ms_water_poses.gd",
+        "ms_water/scripts/ms_water_puppet.gd",
+        "ms_water/scripts/ms_water_room.gd",
+        "ms_water/scripts/ms_water_say_as.gd",
+        "ms_water/scripts/ms_water_speech.gd",
+        "ms_water/scripts/ms_water_teacher_layout.gd",
+        "ms_water/scripts/ms_water_whiskers.gd",
+        "ms_water/scripts/ringed_shape.gd",
+        "ms_water/scripts/torso_surface.gd"
+      ],
+      "ipc_channels": [],
+      "save_mode": "none"
     }]
   },
   "permissions": {
     "host_capabilities": [
       "host.settings.get",
+      "host.chat.view_context",
       "mcp.proxy:minerva_docket_project_list",
       "mcp.proxy:minerva_docket_project_add",
       "mcp.proxy:minerva_docket_query",

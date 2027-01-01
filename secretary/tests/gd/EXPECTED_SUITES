@@ -3,3 +3,6 @@ test_board.gd assertions=1
 
 # T2. The real board saves one exact reply before an explicit wake.
 test_reply.gd assertions=1
+
+# W2. The packaged figure renders with only the panel files and a display.
+test_ms_water_panel.gd assertions=1

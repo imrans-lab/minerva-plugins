@@ -1,0 +1,96 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="PackedScene" path="assets/ms_water_head.scn" id="1_model"]
+[ext_resource type="Script" path="scripts/ms_water_face.gd" id="2_face"]
+[ext_resource type="Shader" path="shaders/face.gdshader" id="3_face"]
+[ext_resource type="Shader" path="shaders/toon.gdshader" id="4_toon"]
+[ext_resource type="Texture2D" path="assets/fur_base.res" id="5_fur"]
+[ext_resource type="Texture2D" path="assets/brow.res" id="6_brow"]
+[ext_resource type="Texture2D" path="assets/eye_under.res" id="7_under"]
+[ext_resource type="Texture2D" path="assets/eye_over.res" id="8_over"]
+[ext_resource type="Texture2D" path="assets/iris.res" id="9_iris"]
+[ext_resource type="Texture2D" path="assets/mouth.res" id="10_mouth"]
+[ext_resource type="Texture2D" path="assets/ear.res" id="11_ear"]
+[ext_resource type="Script" path="scripts/ms_water_ears.gd" id="12_ears"]
+[ext_resource type="Script" path="scripts/ms_water_whiskers.gd" id="13_whiskers"]
+[ext_resource type="Shader" path="shaders/whisker.gdshader" id="14_whisker"]
+[ext_resource type="Shader" path="shaders/line.gdshader" id="15_line"]
+
+[sub_resource type="ShaderMaterial" id="face"]
+shader = ExtResource("3_face")
+shader_parameter/fur_tex = ExtResource("5_fur")
+shader_parameter/brow_tex = ExtResource("6_brow")
+shader_parameter/eye_under_tex = ExtResource("7_under")
+shader_parameter/eye_over_tex = ExtResource("8_over")
+shader_parameter/iris_tex = ExtResource("9_iris")
+shader_parameter/mouth_tex = ExtResource("10_mouth")
+
+[sub_resource type="ShaderMaterial" id="ear"]
+shader = ExtResource("4_toon")
+shader_parameter/albedo_tex = ExtResource("11_ear")
+shader_parameter/shade_ratio = Vector3(0.86, 0.8, 0.78)
+
+[sub_resource type="ShaderMaterial" id="fluff"]
+shader = ExtResource("4_toon")
+shader_parameter/colour = Color(1, 0.941, 0.808, 1)
+shader_parameter/shade_ratio = Vector3(0.9, 0.86, 0.76)
+
+[sub_resource type="ShaderMaterial" id="line"]
+shader = ExtResource("15_line")
+
+[sub_resource type="ShaderMaterial" id="whisker"]
+shader = ExtResource("14_whisker")
+
+[node name="MsWaterHead" type="Node3D" node_paths=PackedStringArray("head_mesh")]
+script = ExtResource("2_face")
+head_mesh = NodePath("Model/Head")
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Head" parent="Model" index="0"]
+surface_material_override/0 = SubResource("face")
+
+[node name="HeadOutline" parent="Model"]
+surface_material_override/0 = SubResource("line")
+
+[node name="EarL" parent="Model/EarPivotL"]
+surface_material_override/0 = SubResource("ear")
+
+[node name="EarLOutline" parent="Model/EarPivotL"]
+surface_material_override/0 = SubResource("line")
+
+[node name="EarFluffL" parent="Model/EarPivotL"]
+surface_material_override/0 = SubResource("fluff")
+
+[node name="EarFluffLOutline" parent="Model/EarPivotL"]
+surface_material_override/0 = SubResource("line")
+
+[node name="EarR" parent="Model/EarPivotR"]
+surface_material_override/0 = SubResource("ear")
+
+[node name="EarROutline" parent="Model/EarPivotR"]
+surface_material_override/0 = SubResource("line")
+
+[node name="EarFluffR" parent="Model/EarPivotR"]
+surface_material_override/0 = SubResource("fluff")
+
+[node name="EarFluffROutline" parent="Model/EarPivotR"]
+surface_material_override/0 = SubResource("line")
+
+[node name="WhiskersL" parent="Model/WhiskerPivotL"]
+surface_material_override/0 = SubResource("whisker")
+
+[node name="WhiskersR" parent="Model/WhiskerPivotR"]
+surface_material_override/0 = SubResource("whisker")
+
+[node name="Ears" type="Node" parent="." node_paths=PackedStringArray("left_pivot", "right_pivot")]
+script = ExtResource("12_ears")
+left_pivot = NodePath("../Model/EarPivotL")
+right_pivot = NodePath("../Model/EarPivotR")
+
+[node name="Whiskers" type="Node" parent="." node_paths=PackedStringArray("left_pivot", "right_pivot")]
+script = ExtResource("13_whiskers")
+left_pivot = NodePath("../Model/WhiskerPivotL")
+right_pivot = NodePath("../Model/WhiskerPivotR")
+
+[editable path="Model"]
