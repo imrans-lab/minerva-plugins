@@ -356,7 +356,6 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 	_busy = true
 	_update_actions()
 	var generation := _panel_generation
-	var action := _action_generation
 	var response := await _send("secretary_reply", {
 		"id": request_row["id"], "stamp": request_row["stamp"],
 		"reply_id": reply_id, "reply_text": draft
@@ -364,6 +363,8 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 	if not _same_panel(generation):
 		return
 	_busy = false
+	# The reply result still belongs to this panel after a selection or redraw.
+	var action := _action_generation
 	if not response.get("ok", false):
 		_report_action_error(str(response.get("error", "Reply not confirmed.")), generation, action)
 		_update_actions()
@@ -373,7 +374,7 @@ func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -
 		_reply_drafts.erase(draft_key)
 	if response.has("warning"):
 		_report_action_error("%s. %s" % [response.get("state", "Saved"), response["warning"]], generation, action)
-	elif action == _action_generation:
+	else:
 		_action_feedback.text = str(response.get("state", "Saved"))
 		_action_feedback.show()
 	_refresh()
