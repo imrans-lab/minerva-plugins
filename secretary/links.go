@@ -87,9 +87,18 @@ func showSessions(ctx context.Context, d desk, rows []row, evidence map[string]s
 		r.applySessions(picks, observed, evidence, ambiguous, used)
 	}
 	for key, session := range observed {
-		if !used[key] && (session.primary.id == "" || observed[session.primary].ID == "") {
-			result.Unassigned = append(result.Unassigned, session)
+		if used[key] {
+			continue
 		}
+		if session.primary.id != "" && observed[session.primary].ID != "" {
+			if session.Source != "Minerva terminals" {
+				continue
+			}
+			// The agent represents this terminal on the board. Keep the
+			// terminal identity available for a link that can outlive it.
+			session.LinkOnly = true
+		}
+		result.Unassigned = append(result.Unassigned, session)
 	}
 	slices.SortFunc(result.Unassigned, func(a, b sessionView) int {
 		return strings.Compare(a.Source+"\x00"+a.Name+"\x00"+a.ID, b.Source+"\x00"+b.Name+"\x00"+b.ID)
