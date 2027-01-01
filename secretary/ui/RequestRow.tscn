@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[node name="RequestRow" type="VBoxContainer"]
+
+[node name="Question" type="Label" parent="."]
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="."]
+mouse_filter = 1
+autowrap_mode = 3
+
+[node name="SavedReply" type="Label" parent="."]
+visible = false
+autowrap_mode = 3
+
+[node name="Reply" type="TextEdit" parent="."]
+custom_minimum_size = Vector2(0, 66)
+placeholder_text = "Write a reply"
+wrap_mode = 1
+
+[node name="Actions" type="HBoxContainer" parent="."]
+
+[node name="Send" type="Button" parent="Actions"]
+text = "Save and wake"
+
+[node name="Retry" type="Button" parent="Actions"]
+visible = false
+text = "Retry wake"
+
+[node name="Notice" type="Label" parent="."]
+text = "Replies carry no approval authority."
+autowrap_mode = 3

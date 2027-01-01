@@ -28,6 +28,7 @@ type docketItem struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	Status      string   `json:"status"`
+	Storage     string   `json:"storage"`
 	Updated     string   `json:"updated_at"`
 	Tags        []string `json:"tags"`
 	Token       string   `json:"item_token"`
@@ -64,6 +65,8 @@ type row struct {
 	Sessions      []sessionView `json:"session_views,omitempty"`
 	Picks         []sessionRef  `json:"picks,omitempty"`
 	Unconfirmed   []string      `json:"unconfirmed,omitempty"`
+	Requests      []workRequest `json:"requests,omitempty"`
+	RequestOnly   bool          `json:"request_only,omitempty"`
 	age           time.Time
 }
 
@@ -80,13 +83,15 @@ func displayTime(stamp time.Time) *localTime {
 }
 
 type boardAction struct {
-	ID      string     `json:"id"`
-	Stamp   string     `json:"stamp"`
-	Done    *bool      `json:"done"`
-	Session sessionRef `json:"session"`
-	Unlink  bool       `json:"unlink"`
-	Path    string     `json:"path"`
-	Create  *bool      `json:"create"`
+	ID        string     `json:"id"`
+	Stamp     string     `json:"stamp"`
+	Done      *bool      `json:"done"`
+	Session   sessionRef `json:"session"`
+	Unlink    bool       `json:"unlink"`
+	Path      string     `json:"path"`
+	Create    *bool      `json:"create"`
+	ReplyID   commentID  `json:"reply_id"`
+	ReplyText string     `json:"reply_text"`
 }
 
 func (s *server) docket(ctx context.Context, tool string, args map[string]any, target any) error {
@@ -215,25 +220,28 @@ func (s *server) board(ctx context.Context) (map[string]any, error) {
 		"project": d.Name, "detail": "full",
 		"filter": map[string]any{"conditions": []map[string]any{
 			{"field": "tags", "op": "eq", "value": workTag},
+			{"field": "tags", "op": "eq", "value": requestTag, "conj": "or"},
 		}},
 	}, &listing); err != nil {
 		return nil, fmt.Errorf("Could not read desk: %w", err)
-	}
-	current, err := s.resolveDesk(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := d.check(current); err != nil {
-		return nil, err
 	}
 	if listing.Items == nil {
 		return nil, fmt.Errorf("Docket returned no work record list")
 	}
 	rows := make([]row, 0, len(listing.Items))
+	var requests []docketItem
 	for _, item := range listing.Items {
+		if slices.Contains(item.Tags, requestTag) {
+			requests = append(requests, item)
+			continue
+		}
 		r := item.row(d)
 		r.RecordedGroup = r.Group
 		rows = append(rows, r)
+	}
+	rows = s.addRequestRows(ctx, d, rows, requests)
+	if err := s.sameDesk(ctx, d); err != nil {
+		return nil, err
 	}
 	slices.SortFunc(rows, func(a, b row) int {
 		if order := a.age.Compare(b.age); order != 0 {

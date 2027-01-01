@@ -152,6 +152,8 @@ func (s *server) handle(ctx context.Context, msg message) {
 		case "secretary_setup_desk":
 			err = s.setupDesk(workCtx, call.Arguments)
 			body = map[string]any{"ok": true}
+		case "secretary_reply":
+			body, err = s.replyToRequest(workCtx, call.Arguments)
 		default:
 			err = fmt.Errorf("unknown Secretary panel channel %q", call.Name)
 		}

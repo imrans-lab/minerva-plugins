@@ -42,6 +42,26 @@ Keep other programs from moving or replacing the desk file during **Open desk** 
 
 The desk is shared work context. Entries and replies there carry no approval authority.
 
+## Requests and replies
+
+Create a durable Docket `work_item` tagged `secretary:request` on the same private desk. Its description is one JSON object. Use the full ID of the work item, the session's full ID, and an explicit time zone.
+
+```json
+{
+  "work_id": "0123456789abcdef0123456789abcdef",
+  "question": "Which drawing layout should I keep?",
+  "asked_by": "Design reviewer",
+  "asked_at": "2027-01-01T16:00:00Z",
+  "session": {"source": "Codex", "id": "12345678-1234-4234-8234-123456789abc"}
+}
+```
+
+An unanswered request appears below its work in **Waiting for you**. Missing work and incomplete requests remain visible. **Save and wake** adds the exact reply as a Docket comment, confirms it on the configured desk, then tries one wake with the request and comment IDs. **Retry wake** reuses the saved comment. If Docket would interpret a literal backslash-n or backslash-t in the draft, Secretary leaves the draft in place and asks you to edit it before saving.
+
+Codex wakes use the configured local app-server and require the exact thread to be loaded. Claude Code on Linux also requires `"claude_socket"` in the request, taken from the requesting session's `CLAUDE_CODE_MESSAGING_SOCKET` with inbound messages enabled. Secretary checks the connected socket's process ID against the current listing before writing the pointer. Update the socket if the session moves. A Minerva terminal request can be answered from the board and remains **Saved, not woken**.
+
+**Wake sent** means the pointer reached a Claude Code socket or a Codex queue. To mark it **Picked up**, the requesting agent replies to the owner comment in Docket as the exact `asked_by` name, with `Secretary: picked up <source> <full session id>`. Docket comment authors are declared by their callers.
+
 ## Running sessions
 
 The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's Unix socket (`unix:///absolute/socket/path`) or loopback WebSocket address. If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.
@@ -65,3 +85,5 @@ For a Minerva terminal link, add `instance` as the decimal string of `created_at
 ## Board check
 
 Build the candidate before the check. Run `scripts/run-gd-tests.sh --plugin secretary /path/to/isolated/Minerva` in an isolated Linux container with Minerva's native terminal extension and schema helper. Set `SECRETARY_T1_CANDIDATE` to the staged plugin directory with the built `secretary-plugin`, `SECRETARY_T1_DOCKET_DIR` to the installed Docket plugin package, and `SECRETARY_T1_DOCKET_BIN` to the standalone Docket executable in that package. Set `SECRETARY_T1_PROFILE` to the exact, fresh Minerva user-data directory for the run. T1 starts its own Docket on container loopback and creates only synthetic work records there.
+
+Set `SECRETARY_T2_CODEX` to the prebuilt Codex 0.180.0 executable in the same disposable container. T2 starts a local app-server, closes and reopens its own synthetic thread, and checks the queued pointer without contacting an external model.

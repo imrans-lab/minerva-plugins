@@ -7,6 +7,7 @@ const GROUPS := [
 	"Looks finished, still open", "Agents with no known work", "Incomplete", "Done"
 ]
 const WORK_ROW := preload("WorkRow.tscn")
+const REQUEST_ROW := preload("RequestRow.tscn")
 const OPEN_ITEM := "capability:mcp.proxy:minerva_docket_gui_open"
 const MAX_SESSION_AGE_SECONDS := 45.0
 
@@ -44,6 +45,8 @@ var _menu_delayed_refresh := false
 var _session_labels: Array[Label] = []
 var _desk_path := ""
 var _create_desk := false
+var _reply_drafts: Dictionary = {}
+var _reply_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -184,9 +187,14 @@ func _send(channel: String, args: Dictionary) -> Dictionary:
 func _draw() -> void:
 	var selected_id := str(_selected.get("id", ""))
 	var scroll_top := _scroll.scroll_vertical
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var edit: TextEdit = focus as TextEdit
+	var draft_key := str(edit.get_meta("draft_key", "")) if edit != null else ""
+	var caret := Vector2i(edit.get_caret_line(), edit.get_caret_column()) if not draft_key.is_empty() else Vector2i.ZERO
 	_selected = {}
 	_selected_button = null
 	_session_labels.clear()
+	_reply_buttons.clear()
 	for child: Node in _work.get_children():
 		_work.remove_child(child)
 		child.queue_free()
@@ -207,6 +215,8 @@ func _draw() -> void:
 				continue
 			count += 1
 			var title := _add_row(record)
+			for request_row: Dictionary in record.get("requests", []):
+				_add_request(title.get_parent(), request_row, draft_key, caret)
 			if record.get("id") == selected_id:
 				title.set_pressed_no_signal(true)
 				_selected = record
@@ -231,6 +241,8 @@ func _add_row(record: Dictionary) -> Button:
 	var waiting := str(record.get("waiting_for", "")).strip_edges()
 	summary.text = "Next step  " + _known(record, "next_step") if waiting.is_empty() else "Waiting for  " + waiting
 	evidence.text = _evidence(record)
+	summary.visible = not record.get("request_only", false)
+	evidence.visible = summary.visible
 	var exact := PackedStringArray()
 	for key: String in ["waiting", "confirmed"]:
 		var moment: Dictionary = record.get(key, {})
@@ -248,6 +260,101 @@ func _add_row(record: Dictionary) -> Button:
 		if not missing.is_empty():
 			_add_label(release.get_parent(), "No confirmed running session · " + ", ".join(missing))
 	return title
+
+
+func _add_request(parent: Node, request_row: Dictionary, focus_key: String, caret: Vector2i) -> void:
+	var card := REQUEST_ROW.instantiate() as VBoxContainer
+	parent.add_child(card)
+	var question: Label = card.get_node("Question")
+	var status: Label = card.get_node("Status")
+	var saved: Label = card.get_node("SavedReply")
+	var editor: TextEdit = card.get_node("Reply")
+	var send: Button = card.get_node("Actions/Send")
+	var retry: Button = card.get_node("Actions/Retry")
+	question.text = str(request_row.get("question", ""))
+	question.visible = not question.text.is_empty()
+	var problem := str(request_row.get("problem", ""))
+	if not problem.is_empty():
+		status.text = "Incomplete request · " + problem
+		editor.hide()
+		var actions: HBoxContainer = card.get_node("Actions")
+		var notice: Label = card.get_node("Notice")
+		actions.hide()
+		notice.hide()
+		return
+	var asked: Dictionary = request_row.get("asked", {})
+	status.text = "%s · %s" % [request_row.get("asked_by", ""), _age(asked)]
+	status.tooltip_text = str(asked.get("exact", ""))
+	var draft_key := str(request_row.get("draft_key", ""))
+	var reply: Dictionary = request_row.get("reply", {})
+	var state := str(request_row.get("state", ""))
+	var draft := str(_reply_drafts.get(draft_key, ""))
+	if not reply.is_empty():
+		saved.text = str(reply.get("text", ""))
+		saved.show()
+		status.text += " · " + state
+		retry.visible = state != "Wake sent" and state != "Picked up"
+		editor.visible = not draft.is_empty()
+		send.visible = editor.visible and draft != saved.text
+	editor.text = draft
+	editor.set_meta("draft_key", draft_key)
+	editor.text_changed.connect(func() -> void:
+		if editor.text.is_empty():
+			_reply_drafts.erase(draft_key)
+		else:
+			_reply_drafts[draft_key] = editor.text
+		send.visible = reply.is_empty() or editor.text != saved.text
+		_update_actions())
+	if not focus_key.is_empty() and focus_key == draft_key and editor.visible:
+		editor.grab_focus()
+		editor.set_caret_line(caret.x)
+		editor.set_caret_column(caret.y)
+	send.set_meta("draft", editor)
+	send.pressed.connect(_reply_to_request.bind(request_row, editor, false))
+	retry.pressed.connect(_reply_to_request.bind(request_row, editor, true))
+	_reply_buttons.append(send)
+	_reply_buttons.append(retry)
+
+
+func _reply_to_request(request_row: Dictionary, editor: TextEdit, retry: bool) -> void:
+	if _busy or _unavailable or not _read_only.is_empty():
+		return
+	var saved: Dictionary = request_row.get("reply", {})
+	var reply_id := 0
+	if retry:
+		var value: Variant = saved.get("id")
+		if not (value is int or value is float):
+			return
+		var number: float = value
+		if number <= 0 or number != floorf(number):
+			return
+		reply_id = int(number)
+	var draft := str(saved.get("text", "")) if retry else editor.text
+	_clear_action_feedback()
+	_busy = true
+	_update_actions()
+	var generation := _panel_generation
+	var action := _action_generation
+	var response := await _send("secretary_reply", {
+		"id": request_row["id"], "stamp": request_row["stamp"],
+		"reply_id": reply_id, "reply_text": draft
+	})
+	if not _same_panel(generation):
+		return
+	_busy = false
+	if not response.get("ok", false):
+		_report_action_error(str(response.get("error", "Reply not confirmed.")), generation, action)
+		_update_actions()
+		return
+	if not retry and editor.text == draft:
+		_reply_drafts.erase(request_row["draft_key"])
+		editor.text = ""
+	if response.has("warning"):
+		_report_action_error("%s. %s" % [response.get("state", "Saved"), response["warning"]], generation, action)
+	elif action == _action_generation:
+		_action_feedback.text = str(response.get("state", "Saved"))
+		_action_feedback.show()
+	_refresh()
 
 
 func _evidence(record: Dictionary) -> String:
@@ -336,11 +443,17 @@ func _update_actions() -> void:
 	_refresh_button.disabled = _busy
 	_done.text = "Not done after all" if _selected.get("done", false) else "Done"
 	_done.disabled = _busy or _unavailable or _selected.is_empty() or not _read_only.is_empty()
+	_done.disabled = _done.disabled or _selected.get("request_only", false)
 	_open_item.disabled = _busy or _link_args().is_empty()
 	_desk_setup.disabled = _busy
 	_session_links.disabled = _busy or _sessions_stale or _selected.is_empty() \
-		or _selected.get("done", false) or not _read_only.is_empty() or _session_links.item_count < 2
+		or _selected.get("request_only", false) or _selected.get("done", false) or not _read_only.is_empty() or _session_links.item_count < 2
 	_session_person.disabled = _session_links.disabled
+	for button: Button in _reply_buttons:
+		var draft: TextEdit = button.get_meta("draft", null) if button.has_meta("draft") else null
+		button.disabled = _busy or _unavailable or not _read_only.is_empty() or (draft != null and draft.text.strip_edges().is_empty())
+		if draft != null:
+			draft.editable = not _unavailable and _read_only.is_empty()
 
 
 func _change_done() -> void:

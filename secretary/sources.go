@@ -62,7 +62,17 @@ func (s *server) observe(ctx context.Context) map[string]sourceRead {
 	return found
 }
 
-func claudeSessions(ctx context.Context) ([]sessionView, error) {
+type claudeSession struct {
+	ID        string `json:"sessionId"`
+	PID       int    `json:"pid"`
+	Name      string `json:"name"`
+	CWD       string `json:"cwd"`
+	UpdatedAt int64  `json:"updatedAt"`
+	Status    string `json:"status"`
+	State     string `json:"state"`
+}
+
+func readClaudeSessions(ctx context.Context) ([]claudeSession, error) {
 	path, err := claudeExecutable(ctx)
 	if err != nil {
 		return nil, err
@@ -74,16 +84,17 @@ func claudeSessions(ctx context.Context) ([]sessionView, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list Claude Code sessions: %w", err)
 	}
-	var listed []struct {
-		ID        string `json:"sessionId"`
-		Name      string `json:"name"`
-		CWD       string `json:"cwd"`
-		UpdatedAt int64  `json:"updatedAt"`
-		Status    string `json:"status"`
-		State     string `json:"state"`
-	}
+	var listed []claudeSession
 	if err := json.Unmarshal(data, &listed); err != nil || listed == nil {
 		return nil, fmt.Errorf("Claude Code did not return an active-session list")
+	}
+	return listed, nil
+}
+
+func claudeSessions(ctx context.Context) ([]sessionView, error) {
+	listed, err := readClaudeSessions(ctx)
+	if err != nil {
+		return nil, err
 	}
 	rows := make([]sessionView, 0, len(listed))
 	for _, item := range listed {
@@ -211,7 +222,7 @@ func newSession(source, id, name, folder, state string, activity *localTime) ses
 		State: state, Activity: activity}
 }
 
-func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
+func (s *server) openCodex(ctx context.Context, experimental bool) (*websocket.Conn, error) {
 	var setting struct{ Value string }
 	if err := s.capability(ctx, "host.settings.get", map[string]any{"key": "codex_server"}, &setting); err != nil {
 		return nil, err
@@ -229,9 +240,12 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 		}
 		return nil, fmt.Errorf("connect to Codex: %w", err)
 	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
+	ready := false
+	defer func() {
+		if !ready {
+			conn.Close()
+		}
+	}()
 	conn.SetReadLimit(1 << 20)
 	deadline := time.Now().Add(4 * time.Second)
 	if end, ok := ctx.Deadline(); ok {
@@ -246,13 +260,26 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 	if err := codexCall(ctx, conn, 1, "initialize", map[string]any{
 		// This app-server identity skips writes to the process originator,
 		// User-Agent suffix and automatic gateway-login initialization.
-		"clientInfo": map[string]string{"name": "codex_app_server_daemon", "title": "Secretary", "version": "0.1.0"},
+		"capabilities": map[string]bool{"experimentalApi": experimental},
+		"clientInfo":   map[string]string{"name": "codex_app_server_daemon", "title": "Secretary", "version": "0.1.0"},
 	}, nil); err != nil {
 		return nil, err
 	}
 	if err := conn.WriteJSON(map[string]string{"method": "initialized"}); err != nil {
 		return nil, err
 	}
+	ready = true
+	return conn, nil
+}
+
+func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
+	conn, err := s.openCodex(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	var rows []sessionView
 	var cursor *string
 	id := 2

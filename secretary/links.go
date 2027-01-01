@@ -62,7 +62,7 @@ func (s *server) showSessions(ctx context.Context, d desk, rows []row) sessionBo
 	used := make(map[sessionKey]bool)
 	for i := range rows {
 		r := &rows[i]
-		if r.Done {
+		if r.Done || r.RequestOnly {
 			continue
 		}
 		picks, err := readPicks(ctx, d, r.ID)

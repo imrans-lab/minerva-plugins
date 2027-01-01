@@ -26,13 +26,13 @@
     }
   ],
   "ui": {
-    "ipc_messages": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "capability:mcp.proxy:minerva_docket_gui_open"],
+    "ipc_messages": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open"],
     "panels": [{
       "name": "board",
       "kind": "godot_scene",
       "entry_scene": "ui/Board.tscn",
       "scripts": ["ui/board.gd"],
-      "ipc_channels": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "capability:mcp.proxy:minerva_docket_gui_open"],
+      "ipc_channels": ["secretary_board", "secretary_done", "secretary_link_session", "secretary_setup_desk", "secretary_reply", "capability:mcp.proxy:minerva_docket_gui_open"],
       "save_mode": "none"
     }]
   },
@@ -43,6 +43,7 @@
       "mcp.proxy:minerva_docket_project_add",
       "mcp.proxy:minerva_docket_query",
       "mcp.proxy:minerva_docket_get",
+      "mcp.proxy:minerva_docket_comment",
       "mcp.proxy:minerva_docket_transition",
       "mcp.proxy:minerva_docket_gui_open",
       "mcp.proxy:minerva_terminal_list",
