@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,22 +102,23 @@ func checkDeskHeader(path string) error {
 	}
 	defer file.Close()
 	lines := bufio.NewScanner(file)
-	var header struct {
-		Type    string `json:"_type"`
-		Version string `json:"version"`
-		Counter *int64 `json:"counter"`
-		Prefix  string `json:"id_prefix"`
-		Project string `json:"project"`
-		Storage string `json:"project_storage_mode"`
+	unsupported := errors.New("Secretary opens current durable Docket files only. Open this file in Docket directly")
+	// Docket reads these keys case-sensitively. Go's struct decoder does not.
+	var header map[string]any
+	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &header) != nil {
+		return unsupported
 	}
-	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &header) != nil ||
-		header.Type != "meta" || header.Version != "2.0.0" || header.Counter == nil ||
-		*header.Counter < 0 || strings.TrimSpace(header.Prefix) == "" ||
-		(header.Storage != "" && header.Storage != "durable") {
-		return fmt.Errorf("Secretary opens current durable Docket files only. Open this file in Docket directly")
+	counter, hasCounter := header["counter"].(float64)
+	prefix, _ := header["id_prefix"].(string)
+	project, _ := header["project"].(string)
+	storage, hasStorage := header["project_storage_mode"]
+	if header["_type"] != "meta" || header["version"] != "2.0.0" ||
+		!hasCounter || counter < 0 || math.Trunc(counter) != counter || strings.TrimSpace(prefix) == "" ||
+		(hasStorage && storage != "" && storage != "durable") {
+		return unsupported
 	}
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	if strings.EqualFold(header.Project, "master") || (header.Project == "" && strings.EqualFold(name, "master")) {
+	if strings.EqualFold(project, "master") || (project == "" && strings.EqualFold(name, "master")) {
 		return fmt.Errorf("Choose a private desk project other than master")
 	}
 	return nil
