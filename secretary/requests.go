@@ -46,6 +46,7 @@ type workRequest struct {
 	State        string     `json:"state,omitempty"`
 	WakeAccepted bool       `json:"-"`
 	Wakeable     bool       `json:"wakeable,omitempty"`
+	RetryFailed  bool       `json:"retry_failed,omitempty"`
 	Binding      string     `json:"binding,omitempty"`
 	age          time.Time
 }
@@ -96,7 +97,7 @@ func (item docketItem) request(d desk) workRequest {
 		req.AskedBy, req.AskedAt, req.Session.Source, req.Session.ID)
 	req.Binding = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
 	req.age, req.Asked = asked, displayTime(asked)
-	req.Wakeable = req.Session.Source == "Codex" || (claudeWakes && req.Session.Source == "Claude Code")
+	req.Wakeable = req.Session.Source == "Codex" || (claudeWakes && req.Session.Source == "Claude Code" && req.Socket != "")
 	return req
 }
 
@@ -164,7 +165,9 @@ func (r *workRequest) readReply(comments []comment) {
 			attempts[commentID(attemptID)] = state
 		}
 	}
-	for _, state := range attempts {
+	var latest commentID
+	for id, state := range attempts {
+		latest = max(latest, id)
 		if state == wakeSent {
 			r.WakeAccepted = true
 			if r.State != wakeUnknown {
@@ -175,6 +178,7 @@ func (r *workRequest) readReply(comments []comment) {
 			r.State = state
 		}
 	}
+	r.RetryFailed = attempts[latest] == wakeUnsent && r.State != wakeUnsent
 }
 
 func (s *server) addRequestRows(ctx context.Context, d desk, rows []row, items []docketItem) []row {
@@ -193,7 +197,10 @@ func (s *server) addRequestRows(ctx context.Context, d desk, rows []row, items [
 			}
 		}
 		i, linked := workRows[req.WorkID]
-		needsAttention := req.Problem == "" && !req.WakeAccepted && req.State != wakePickedUp
+		// Codex confirms that it queued a wake. Claude Code confirms nothing and
+		// may be holding it for the owner, so that request waits for pickup.
+		handled := req.State == wakePickedUp || (req.WakeAccepted && req.Session.Source == "Codex")
+		needsAttention := req.Problem == "" && !handled
 		if !linked {
 			i = len(rows)
 			group := "Waiting for you"

@@ -308,6 +308,8 @@ func _add_request(parent: Node, request_row: Dictionary, focus_key: String, care
 		var detail := state
 		if not can_wake and (state == "Saved" or state == "Saved, not woken"):
 			detail = "Saved. Secretary cannot wake this session, so let it know yourself."
+		elif request_row.get("retry_failed", false):
+			detail = state + ". The last retry did not reach the session."
 		elif state == "Wake sent" and session.get("source") == "Claude Code":
 			detail = "Wake sent. The session may be holding it for your review."
 		status.text += " · " + detail

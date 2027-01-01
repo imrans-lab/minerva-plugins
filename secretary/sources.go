@@ -343,6 +343,10 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 	return result, nil
 }
 
+type codexAddressError string
+
+func (e codexAddressError) Error() string { return string(e) }
+
 func codexEndpoint(raw string) (string, websocket.Dialer, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
 	addr, err := url.Parse(strings.TrimSpace(raw))
@@ -364,10 +368,14 @@ func codexEndpoint(raw string) (string, websocket.Dialer, error) {
 			}
 		}
 	}
-	if runtime.GOOS == "windows" {
-		return "", dialer, fmt.Errorf("set Codex server to a loopback WebSocket URL such as ws://127.0.0.1:42881")
+	if strings.TrimSpace(raw) == "" {
+		return "", dialer, errors.New("Codex server is not set")
 	}
-	return "", dialer, fmt.Errorf("set Codex server to a local app-server socket or loopback WebSocket URL")
+	advice := "Codex server address not usable, try ws://127.0.0.1:42881"
+	if runtime.GOOS != "windows" {
+		advice += " or unix:///absolute/socket/path"
+	}
+	return "", dialer, codexAddressError(advice)
 }
 
 func codexCall(ctx context.Context, conn *websocket.Conn, id int, method string, params map[string]any, target any) error {

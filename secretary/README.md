@@ -62,13 +62,13 @@ Codex wakes use the configured local app-server and require the exact thread to 
 
 Claude Code holds a wake for your review when its declared permission mode does not match the session's. Turn on **Secretary → My Claude Code sessions bypass permission prompts** if you start Claude Code that way; leave it off for sessions that prompt. The setting covers every session, so with a mix, wakes to the other kind are held.
 
-**Wake sent** means the pointer reached a Claude Code socket or a Codex queue, not that the agent has read it. Claude Code sends no receipt, so **Retry wake** stays until the reply is picked up. To mark it **Picked up**, the requesting agent replies to the owner comment in Docket as the exact `asked_by` name, with `Secretary: picked up <source> <full session id>`. Docket comment authors are declared by their callers.
+**Wake sent** means the pointer reached a Claude Code socket or a Codex queue, not that the agent has read it. Claude Code sends no receipt, so **Retry wake** stays and the request remains in **Waiting for you** until the reply is picked up. A request without `"claude_socket"` cannot be woken. To mark it **Picked up**, the requesting agent replies to the owner comment in Docket as the exact `asked_by` name, with `Secretary: picked up <source> <full session id>`. Docket comment authors are declared by their callers.
 
 The asking agent closes the request in Docket when it has used the answer or no longer needs it. Closed requests remain in Docket and disappear from the board.
 
 ## Running sessions
 
-The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's loopback WebSocket address, or on Linux and macOS its Unix socket (`unix:///absolute/socket/path`). If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.
+The board checks Claude Code's active listing, open Minerva terminals and chats, and loaded threads from the configured local Codex app-server. Set **Secretary → Codex server** to the owning server's loopback WebSocket address (`ws://127.0.0.1:42881`), or on Linux and macOS its Unix socket (`unix:///absolute/socket/path`). If the server is unavailable or the thread is unobserved, its state is **Unknown**. Status and activity timestamps appear when the source reports them. Hover over a session to see its full ID and reported folder. The terminal timestamp is its last input.
 
 Codex 0.180.0 reapplies its startup managed residency setting on every handshake. Leave **Codex server** blank to keep the board disconnected.
 

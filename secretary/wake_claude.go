@@ -64,8 +64,6 @@ func (s *server) wakeClaude(ctx context.Context, request workRequest, messageID,
 	if ctx.Err() != nil {
 		return wakeUnsent
 	}
-	// Claude's existing local inbox protocol consumes one newline-delimited
-	// frame and closes without a delivery acknowledgement.
 	// A session holds a wake whose from-mode does not match its own permission
 	// mode, and one that bypasses prompts also holds a wake that declares none.
 	mode := ""
@@ -73,6 +71,8 @@ func (s *server) wakeClaude(ctx context.Context, request workRequest, messageID,
 		mode = " from-mode=\"bypass\""
 	}
 	content := "<" + peerTag + " from-name=\"secretary\"" + mode + ">\n" + message + "\n</" + peerTag + ">"
+	// Claude's existing local inbox protocol consumes one newline-delimited
+	// frame and closes without a delivery acknowledgement.
 	if err := json.NewEncoder(connection).Encode(map[string]any{
 		"type": "user", "session_id": request.Session.ID, "msg_id": messageID, "priority": "next",
 		"message": map[string]string{"role": "user", "content": content},

@@ -41,6 +41,10 @@ func (s *server) showSessions(ctx context.Context, d desk, rows []row) sessionBo
 			if errors.Is(source.err, errClaudeNotFound) {
 				status = "Claude Code not installed or not found"
 			}
+			var address codexAddressError
+			if errors.As(source.err, &address) {
+				status = address.Error()
+			}
 			result.Unavailable = append(result.Unavailable, status)
 			continue
 		}
