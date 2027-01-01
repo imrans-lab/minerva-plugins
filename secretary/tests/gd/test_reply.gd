@@ -25,13 +25,10 @@ func _run() -> void:
 	_pending_provider.stop()
 	if _docket_pid > 0:
 		OS.kill(_docket_pid)
-	if problem.is_empty() and _completed:
-		print("PASS: The exact reply was saved first, and one retry queued exactly one pointer.")
-		print("=== Results: 1 passed, 0 failed ===")
-	else:
-		print("FAIL: ", problem)
-		print("=== Results: 0 passed, 1 failed ===")
-	quit(0 if problem.is_empty() and _completed else 1)
+	var passed := problem.is_empty() and _completed
+	print("PASS: The exact reply was saved first, and one retry queued exactly one pointer." if passed else "FAIL: " + problem)
+	print("=== Results: %d passed, %d failed ===" % [int(passed), int(not passed)])
+	quit(0 if passed else 1)
 func _exercise() -> String:
 	var profile := OS.get_environment("SECRETARY_T1_PROFILE")
 	var docket_dir := OS.get_environment("SECRETARY_T1_DOCKET_DIR")
@@ -41,8 +38,6 @@ func _exercise() -> String:
 	var desk_path := profile.path_join(PROJECT + ".dct")
 	if profile.is_empty() or OS.get_user_data_dir() != profile or FileAccess.file_exists(desk_path):
 		return "Use a fresh, explicitly named isolated profile."
-	if not FileAccess.file_exists(docket_bin) or not FileAccess.file_exists(codex):
-		return "Supply the prebuilt disposable Docket and Codex executables."
 	# Keep Codex's real turn active with an unanswered loopback provider connection.
 	# The queue stays readable, and this case makes no call to an outside model.
 	if _pending_provider.listen(PROVIDER_PORT, "127.0.0.1") != OK or not await _start_receiver(codex):
@@ -148,8 +143,12 @@ func _exercise() -> String:
 		return "The wake did not carry only the exact saved-reply pointer."
 	if FileAccess.get_file_as_bytes(other_path) != other_bytes or FileAccess.file_exists(other_path + ".log"):
 		return "The other project received a write."
-	_completed = true
-	return ""
+	var refresh: Button = board.get_node("%Refresh")
+	deadline = Time.get_ticks_msec() + 26000
+	while refresh.disabled and Time.get_ticks_msec() < deadline:
+		await create_timer(0.05).timeout
+	_completed = not refresh.disabled
+	return "" if _completed else "The board did not finish refreshing before teardown."
 func _mount(docket_dir: String, candidate: String, desk_path: String) -> Control:
 	var host: Node = root.get_node("SingletonObject")
 	host.call("initialize_mcp")

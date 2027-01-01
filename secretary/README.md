@@ -89,3 +89,5 @@ For a Minerva terminal link, add `instance` as the decimal string of `created_at
 Build the candidate before the check. Run `scripts/run-gd-tests.sh --plugin secretary /path/to/isolated/Minerva` in an isolated Linux container with Minerva's native terminal extension and schema helper. Set `SECRETARY_T1_CANDIDATE` to the staged plugin directory with the built `secretary-plugin`, `SECRETARY_T1_DOCKET_DIR` to the installed Docket plugin package, and `SECRETARY_T1_DOCKET_BIN` to the standalone Docket executable in that package. Set `SECRETARY_T1_PROFILE` to the exact, fresh Minerva user-data directory for the run. T1 starts its own Docket on container loopback and creates only synthetic work records there.
 
 Set `SECRETARY_T2_CODEX` to the prebuilt Codex 0.180.0 executable in the same disposable container. T2 starts a local app-server, closes and reopens its own synthetic thread, and checks the queued pointer without contacting an external model.
+
+Run each case with its own fresh Minerva and Docket profile.
