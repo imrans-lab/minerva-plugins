@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,12 +28,18 @@ type sessionRef struct {
 	Instance string `json:"instance,omitempty"`
 }
 
+const (
+	waitsForPermission = "waits for permission"
+	waitsForAnswer     = "waits for an answer"
+)
+
 type sessionView struct {
 	sessionRef
-	State    string     `json:"state"`
-	Activity *localTime `json:"activity,omitempty"`
-	Changed  bool       `json:"changed,omitempty"`
-	leftView string
+	State         string     `json:"state"`
+	Activity      *localTime `json:"activity,omitempty"`
+	Changed       bool       `json:"changed,omitempty"`
+	leftView      string
+	confirmedLink bool
 }
 
 type sourceRead struct {
@@ -64,13 +71,40 @@ func (s *server) observe(ctx context.Context) map[string]sourceRead {
 }
 
 type claudeSession struct {
-	ID        string `json:"sessionId"`
-	PID       int    `json:"pid"`
-	Name      string `json:"name"`
-	CWD       string `json:"cwd"`
-	UpdatedAt int64  `json:"updatedAt"`
-	Status    string `json:"status"`
-	State     string `json:"state"`
+	ID         string `json:"sessionId"`
+	PID        int    `json:"pid"`
+	Name       string `json:"name"`
+	CWD        string `json:"cwd"`
+	UpdatedAt  int64  `json:"updatedAt"`
+	Status     string `json:"status"`
+	State      string `json:"state"`
+	WaitingFor string `json:"waitingFor"`
+}
+
+func (session claudeSession) displayState() string {
+	switch session.Status {
+	case "busy":
+		return "working"
+	case "idle":
+		return "idle"
+	case "waiting":
+		switch session.WaitingFor {
+		case "permission prompt", "sandbox request":
+			return waitsForPermission
+		case "input needed":
+			return waitsForAnswer
+		default:
+			return "waiting"
+		}
+	}
+	switch session.State {
+	case "working", "done", "failed", "stopped":
+		return session.State
+	case "blocked":
+		return "waiting"
+	default:
+		return "running"
+	}
 }
 
 func readClaudeSessions(ctx context.Context) ([]claudeSession, error) {
@@ -99,14 +133,8 @@ func claudeSessions(ctx context.Context) ([]sessionView, error) {
 	}
 	rows := make([]sessionView, 0, len(listed))
 	for _, item := range listed {
-		state := "Running"
-		if item.Status != "" {
-			state += " · reported status " + item.Status
-		}
-		if item.State != "" {
-			state += " · reported state " + item.State
-		}
-		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD, state, millis(item.UpdatedAt)))
+		rows = append(rows, newSession("Claude Code", item.ID, item.Name, item.CWD,
+			item.displayState(), millis(item.UpdatedAt)))
 	}
 	return rows, nil
 }
@@ -306,7 +334,7 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 			return nil, fmt.Errorf("Codex did not return a loaded-thread list")
 		}
 		for _, id := range page.Data {
-			rows = append(rows, newSession("Codex", id, "", "", "Loaded", nil))
+			rows = append(rows, newSession("Codex", id, "", "", "loaded", nil))
 		}
 		if page.NextCursor == nil {
 			break
@@ -320,7 +348,7 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 				Name      string
 				CWD       string
 				UpdatedAt int64 `json:"updatedAt"`
-				Status    struct{ Type string }
+				Status    codexThreadStatus
 			}
 		}
 		// Decode only the display metadata. The server also sends a short
@@ -335,9 +363,7 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 				continue
 			}
 			row.Name, row.Folder = thread.Name, thread.CWD
-			if thread.Status.Type != "" {
-				row.State += " · reported " + thread.Status.Type
-			}
+			row.State = thread.Status.displayState()
 			if thread.UpdatedAt > 0 {
 				row.Activity = displayTime(time.Unix(thread.UpdatedAt, 0))
 			}
@@ -345,6 +371,34 @@ func (s *server) codexSessions(ctx context.Context) ([]sessionView, error) {
 		result = append(result, row)
 	}
 	return result, nil
+}
+
+type codexThreadStatus struct {
+	Type        string   `json:"type"`
+	ActiveFlags []string `json:"activeFlags"`
+}
+
+func (status codexThreadStatus) displayState() string {
+	switch status.Type {
+	case "active":
+		var waits []string
+		if slices.Contains(status.ActiveFlags, "waitingOnApproval") {
+			waits = append(waits, waitsForPermission)
+		}
+		if slices.Contains(status.ActiveFlags, "waitingOnUserInput") {
+			waits = append(waits, waitsForAnswer)
+		}
+		if len(waits) > 0 {
+			return strings.Join(waits, " and ")
+		}
+		return "working"
+	case "idle":
+		return "idle"
+	case "systemError":
+		return "error"
+	default:
+		return "loaded"
+	}
 }
 
 type codexAddressError string

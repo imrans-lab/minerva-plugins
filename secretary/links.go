@@ -99,6 +99,7 @@ func (r *row) applySessions(picks []sessionRef, observed map[sessionKey]sessionV
 		confirmed[key] = true
 		view, seen := observed[key]
 		if seen && ref.verifiable() {
+			view.confirmedLink = true
 			used[key] = true
 			allAbsent = false
 			if ref.provesRunning() {
